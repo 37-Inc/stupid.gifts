@@ -1,31 +1,34 @@
 # Stupid Gifts
 
-[stupid.gifts](https://stupid.gifts) is a catalog of funny, unusual and actually
-purchasable gifts. This repository retains its original `goose.gifts` name until
-the separately tracked provider/repository cleanup.
+[stupid.gifts](https://stupid.gifts) is a catalog of funny, unusual gifts you can buy.
 
-## Current Product
+## How Stupid Gifts works
 
-- **Static catalog**: homepage batches, product pages and gift guides come from
-  a reviewed snapshot. Browsing does not wake a database or call a model.
-- **Search**: explicit submit-based keyword search uses Cloudflare D1. Optional
-  Vectorize/embedding search is disabled until its separate acceptance gates pass.
-- **Catalog maintenance**: cleared permanent listings survive supplier photo,
-  price and stock expiry. The bounded D1 daily writer remains gated; the old
-  Neon writer must not be run as a fallback. See the current runbook.
-- **Operational visibility**: CLI catalog reports preserve job receipts and
-  review queues. GA4/PostHog record explicit product events; the obsolete admin
-  dashboard and detailed click writes are retired. Historical tables remain
-  intact. See `docs/SEARCH_ANALYTICS.md`.
+```mermaid
+flowchart TD
+    clock["Cloudflare clock"] --> care["Catalog care on GitHub"]
+    add["Staff adds a gift"] --> care
+    care -->|"Prepare and publish changes"| catalog["Live catalog and collections"]
+    edit["Staff reorders the homepage or /h"] -->|"Save directly"| catalog
+    catalog --> site["Storefront on Cloudflare"]
+    deploy["Deploy website code"] -->|"Change the app, not the gifts"| site
+```
 
-The old public bundle generator, bundle search endpoint, bundle permalink pages,
-and admin bundle screens have been removed from the maintained runtime path.
+**What runs automatically?** All times are Pacific.
+
+- **8:30 a.m. — Full care:** looks for new gifts, refreshes existing listings and picks the [homepage mix](docs/ops/HOMEPAGE_EDITOR.md) from published gifts: six weekly highlights and 18 daily picks. A verified Creator Connections bonus can break a tie between good gifts; it never guarantees a spot.
+- **8:30 p.m. — Photo care:** refreshes photos that are due; skips if they're current. The [clock](lib/catalog/clock-slot.mjs) gives each job a second chance two hours later without starting a duplicate batch.
+- **Daily — Traffic and sales report:** reads GA4 for visitors, GA4 and PostHog for outbound clicks, and Amazon Associates for items ordered and commissions. It doesn't change the site.
+
+**What happens when I change something?** [Reordering a collection](docs/ops/CONTENT_ADMIN.md) updates the live lineup without fetching products or rebuilding the site. Adding a new Amazon gift starts work on that item immediately: fetch its facts and photo, check for duplicates, prepare and review its copy, then publish through the same catalog writer as daily care. Search indexing and cleanup can finish afterward. A [website code deploy](.github/workflows/app-deploy.yml) is separate from both.
+
+**How do I know it worked?** [Recent catalog runs](https://github.com/37-Inc/stupid.gifts/actions/workflows/catalog-manual.yml) show what ran or skipped. Compare the run's accepted catalog release ID with `catalogReleaseId` in the [live catalog version](https://stupid.gifts/.well-known/runtime-catalog.json). For a lineup edit, check the affected page; for a failure, start with the [runbook](docs/ops/RUNBOOK.md). Planned changes live in Beads, not in this map.
 
 ## Tech Stack
 
 - Next.js 16 App Router and React 19 (Node.js 22; use `.nvmrc`)
 - Tailwind CSS
-- Cloudflare Workers static assets, D1 and optional Vectorize, on the Free plan
+- Cloudflare Workers serve the site; D1 and R2 hold catalog data, and Vectorize supports semantic search
 - Separately configured APIs for bounded editorial/embedding maintenance
 - Amazon Creators API for verified catalog discovery and refresh
 
