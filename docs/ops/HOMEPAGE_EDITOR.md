@@ -37,6 +37,13 @@ exposure. Code fills 18 slots in group order. Within each group it prefers:
 2. Fewer appearances in the last seven Pacific end-of-day lineups.
 3. The editor's original order.
 
+The judge chooses from the actual candidate IDs. A repeated or unknown spare
+is skipped, never guessed. During the week, eligible anchors keep their slots
+unless the editor reports a presentation problem; moving an anchor into the
+daily nominations does not remove it. If that leaves too few rotations, other
+gifts the judge nominated as anchors are the last spares. Without 24 distinct
+eligible picks, keep the last good edition.
+
 History comes from applied collection revisions, not drafts: one closing lineup
 per day, including carryovers, excluding today. Missing history is not a measured
 impression. An expensive item can win on its joke; we have no verified price or
