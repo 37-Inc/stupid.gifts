@@ -125,16 +125,18 @@ function homepage(){
   return{day:'2026-11-06',previous:{schemaVersion:1,day:'2026-11-05',anchors:candidates.slice(0,6).map(p=>p.id),rotation:candidates.slice(6,24).map(p=>p.id)},candidates};
 }
 test('homepage selects only accepted candidate IDs and preserves weekly anchors absent a concrete replacement',async()=>{
-  const brief=homepage(),choice={anchors:brief.previous.anchors,rotation:brief.candidates.slice(12,30).map(p=>p.id),anchorReplacements:[]};
+  const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.candidates.slice(12,30).map(p=>p.id)],anchorReplacements:[]};
   const f=editor(async request=>{
     assert.equal(request.messages[1].content.filter(c=>c.type==='image_url').length,30);return completion(choice);
   });
   const chosen=await f.editor.selectHomepage(brief);assert.deepEqual(chosen.anchors,brief.previous.anchors);
+  const changed=structuredClone(brief);changed.candidates[0].imageUrl='https://example.invalid/new.jpg';
+  await assert.rejects(editor(()=>assert.fail('do not dispatch on changed evidence'),f.store).editor.selectHomepage(changed),/homepage_input_changed/);
   const replacement={...choice,anchors:['p6',...choice.anchors.slice(1)]};
   assert.throws(()=>validateHomepageDecision(replacement,brief),/weekly_anchor_changed/);
   assert.equal(validateHomepageDecision({...replacement,anchorReplacements:[{id:'p0',reason:'The photograph shows a confusing promotional overlay.'}]},brief).anchors[0],'p6');
-  assert.throws(()=>validateHomepageDecision({...choice,rotation:['foreign',...choice.rotation.slice(1)]},brief),/homepage_invalid/);
-  assert.throws(()=>validateHomepageDecision({...choice,rotation:[...choice.anchors,...choice.rotation.slice(6)]},brief),/homepage_invalid/);
+  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[['foreign',...choice.rotationTiers[0].slice(1)]]},brief),/homepage_invalid/);
+  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[[...choice.anchors,...choice.rotationTiers[0].slice(6)]]},brief),/homepage_invalid/);
 });
 test('optional automated homepage failure preserves the prior edition without writing it',async()=>{
   const brief=homepage();let saves=0;
@@ -143,10 +145,12 @@ test('optional automated homepage failure preserves the prior edition without wr
   assert.deepEqual(result.edition,brief.previous);assert.equal(result.state,'last_good');assert.equal(saves,0);
 });
 test('homepage rejects only explicitly reviewed repeated designs, not categories or keywords',()=>{
-  const brief=homepage(),choice={anchors:brief.previous.anchors,rotation:brief.previous.rotation,anchorReplacements:[]};
+  const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.previous.rotation],anchorReplacements:[]};
   brief.candidates[0].merchandising.variantGroup='reviewed-lobster-claw-mitts';
   brief.candidates[6].merchandising.variantGroup='reviewed-lobster-claw-mitts';
   assert.throws(()=>validateHomepageDecision(choice,brief),/repeated_design/);
+  const spare={...choice,rotationTiers:[...choice.rotationTiers,['p24']]};
+  assert.deepEqual(validateHomepageDecision(spare,brief).rotation,[...brief.previous.rotation.slice(1),'p24']);
   delete brief.candidates[6].merchandising.variantGroup;
   brief.candidates[6].title=brief.candidates[0].title;
   assert.deepEqual(validateHomepageDecision(choice,brief).anchors,choice.anchors);

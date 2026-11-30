@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {currentHomepageEdition} from '../scripts/catalog/homepage-editor.mjs';
+import {automatedHomepage,currentHomepageEdition} from '../scripts/catalog/homepage-editor.mjs';
+import {createCatalogEditorial} from '../scripts/catalog/catalog-editorial.mjs';
 import fs from 'node:fs';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
@@ -11,10 +12,11 @@ import {validatePublicationConfig} from '../scripts/catalog/publish-release.ts';
 
 const fixture=JSON.parse(fs.readFileSync(new URL('../static-site/fixtures/catalog.snapshot.json',import.meta.url)));
 const edition={schemaVersion:1,day:'2026-11-03',anchors:Array.from({length:6},(_,i)=>'p'+i),rotation:Array.from({length:18},(_,i)=>'p'+(i+6))};
-function database(){
+function database(size=150){
   const sql=new DatabaseSync(':memory:');
   sql.exec('CREATE TABLE products(id TEXT PRIMARY KEY,created_at TEXT); CREATE TABLE catalog_public_products(catalog_revision TEXT,product_id TEXT,public_display_json TEXT)');
-  for(let i=0;i<150;i++){
+  sql.exec('CREATE TABLE catalog_runtime_collections(name TEXT,revision INTEGER,request_id TEXT,payload_json TEXT); CREATE TABLE content_admin_results(request_id TEXT,state TEXT,created_at TEXT)');
+  for(let i=0;i<size;i++){
     const p={...fixture.products[0],id:'p'+i,publicId:'public'+i,slug:'gift'+i,title:i===149?'Alligator Oven Mitts':'Unclassified object '+i,eligibleUntil:null,qualityScore:0.5};
     sql.prepare('INSERT INTO products VALUES(?,?)').run(p.id,i===149?'2026-11-02':null);
     sql.prepare('INSERT INTO catalog_public_products VALUES(?,?,?)').run('accepted',p.id,JSON.stringify(p));
@@ -23,6 +25,64 @@ function database(){
     batch:async statements=>Promise.all(statements.map(s=>s.all())),metrics:()=>({writes:0})};
   return{sql,db};
 }
+function publish(sql,ed,at,revision,state='applied'){
+  sql.prepare('INSERT INTO catalog_runtime_collections VALUES(?,?,?,?)').run('/collections/homepage',revision,'req'+revision,JSON.stringify({edition:ed}));
+  sql.prepare('INSERT INTO content_admin_results VALUES(?,?,?)').run('req'+revision,state,at);
+}
+const reviewedFacts=id=>({sourceTitle:'Unclassified object '+id.slice(1),sourceDescription:fixture.products[0].description});
+
+test('only source-matched standouts and current bonuses get directly considered outside the sweep',async t=>{
+  const {db,sql}=database();t.after(()=>sql.close());
+  const day='2026-11-04',excluded=new Set([...candidateSweep(Array.from({length:150},(_,i)=>'p'+i),day),...edition.anchors,...edition.rotation,'p149']);
+  const [winner,promoted,stale,changed]=Array.from({length:150},(_,i)=>'p'+i).filter(id=>!excluded.has(id));
+  const merch={[winner]:{...reviewedFacts(winner),appeal:'standout'},[promoted]:{...reviewedFacts(promoted),commissionUntil:'2026-11-05T00:00:00Z',commissionPriority:2},
+    [stale]:{...reviewedFacts(stale),commissionUntil:'2026-11-04T00:00:00Z',commissionPriority:9},[changed]:{appeal:'standout',sourceTitle:'old',sourceDescription:'old'}};
+  const {candidates,historyDays}=await homepageBrief(db,'accepted',edition,day,Date.parse(day),merch);
+  assert.equal(historyDays,0);
+  assert.deepEqual(candidates.find(p=>p.id===winner).lanes,['reviewed-standout']);
+  assert.deepEqual(candidates.find(p=>p.id===promoted).lanes,['verified-campaign']);
+  assert.ok(!candidates.some(p=>p.id===stale||p.id===changed));
+});
+
+test('seven published Pacific closings count carryovers once a day, not drafts or edition labels',async t=>{
+  const {db,sql}=database(34);t.after(()=>sql.close());
+  const replace=id=>({...edition,rotation:[id,...edition.rotation.slice(1)]});
+  publish(sql,replace('public24'),'2026-10-20T18:00:00.000Z',1);
+  publish(sql,replace('p25'),'2026-11-01T06:59:59.999Z',2); // Oct 31 close: PDT
+  publish(sql,replace('p26'),'2026-11-01T07:00:00.000Z',3);
+  publish(sql,replace('p27'),'2026-11-02T07:59:59.999Z',4); // Nov 1 close: PST
+  publish(sql,replace('p28'),'2026-11-02T08:00:00.000Z',5); // today excluded
+  publish(sql,replace('p29'),'2026-11-01T19:00:00.000Z',6,'running');
+  const {candidates,historyDays}=await homepageBrief(db,'accepted',edition,'2026-11-02');
+  assert.equal(historyDays,7);
+  assert.deepEqual(['p24','p25','p26','p27','p28','p29'].map(id=>candidates.find(p=>p.id===id).daysFeatured),[5,1,0,1,0,0]);
+});
+
+test('five mock mornings: comic merit, verified bonus, then published frequency; no forced novelty',async t=>{
+  const {db,sql}=database(33);t.after(()=>sql.close());
+  let prior=edition,calls=0;const editions=[],repeats=[];
+  // Fixture judgments: p6 is funniest; p7–p31 are interchangeable distinct jokes;
+  // p32 is an ordinary expensive product with the strongest bonus.
+  const editor=createCatalogEditorial({stages:{run:async(_task,_key,fn)=>({value:await fn()})},complete:async request=>{
+    calls++;const input=JSON.parse(request.messages[1].content[0].text.split('\n').at(-1));
+    assert.equal(input.candidates.length,33);
+    assert.ok(input.candidates.every(p=>!('lanes' in p)&&!('commissionPriority' in p)&&!('daysFeatured' in p)));
+    const peers=Array.from({length:25},(_,i)=>'p'+(i+7));
+    return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:edition.anchors,rotationTiers:[['p6'],peers,['p32']],anchorReplacements:[]})}}]};
+  }});
+  for(let i=0;i<5;i++){
+    const day='2026-11-'+String(9+i).padStart(2,'0'),at=day+'T18:00:00.000Z';
+    const merchandising={p31:{...reviewedFacts('p31'),commissionPriority:1,commissionUntil:'2026-11-12T00:00:00Z'},p32:{...reviewedFacts('p32'),commissionPriority:8,commissionUntil:'2027-01-01T00:00:00Z'}};
+    const result=await automatedHomepage({db,revision:'accepted',prior,day,now:Date.parse(at),merchandising,editor,save:async ed=>publish(sql,ed,at,i+1)});
+    assert.equal(result.state,'curated');prior=result.edition;editions.push(prior.rotation);repeats.push(result.mix.priorRotationRepeats);
+    assert.equal(result.mix.historyDays,i);assert.deepEqual(prior.anchors,edition.anchors);
+    assert.equal(prior.rotation[0],'p6');assert.ok(!prior.rotation.includes('p32'));
+    if(i<3)assert.equal(prior.rotation[1],'p31');
+  }
+  assert.equal(calls,5);assert.ok(!editions[3].includes('p31'));
+  assert.equal(new Set(editions.flat()).size,26);
+  t.diagnostic('Rotation repeats: '+repeats.join(', ')+'; 26 distinct rotation gifts in five editions.');
+});
 test('a shuffled sweep covers every catalog identity without category or title gates',()=>{
   const ids=Array.from({length:3355},(_,i)=>'p'+i),seen=new Set();
   for(let i=0;i<48;i++)for(const id of candidateSweep(ids,new Date(Date.UTC(2026,10,3+i)).toISOString().slice(0,10)))seen.add(id);
