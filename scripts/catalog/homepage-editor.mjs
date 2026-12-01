@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
-import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
+import {homepageFallbackReason,readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {resolvePublicProduct} from '../../lib/catalog/display.ts';
 import {pacificCatalogCalendar} from '../ops/catalog-daily.mjs';
 import {resolveWranglerOAuth} from './check-cloudflare-runner.ts';
@@ -12,7 +12,7 @@ import {createCatalogD1ReadOnlyRest} from './d1-write-rest.ts';
 import {routineHomepageEdition} from './daily-operator.mjs';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
 import {routineMerchandising} from './campaign-operator.mjs';
-import {merchandisingForProduct} from '../../lib/catalog/merchandising.ts';
+import {merchandisingForProduct,usableCommissionPriority} from '../../lib/catalog/merchandising.ts';
 import {runtimePresentation} from '../../lib/catalog/runtime-presentation.ts';
 
 const CARE=path.join(homedir(),'.codex/private/goose-gifts-migration/daily-catalog-care');
@@ -49,24 +49,48 @@ export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchan
   const sample=candidateSweep(ids,day),count=ids.length;
   const query='SELECT v.public_display_json FROM catalog_public_products v';
   const previous=[...prior.anchors,...prior.rotation];
-  const batches=await db.batch([
+  const signals=Object.entries(merchandising);
+  const reviewed=new Set(candidateSweep(signals.filter(([,item])=>item.appeal==='standout').map(([id])=>id),day,20));
+  const directIds=new Set([...reviewed,...signals.filter(([,item])=>usableCommissionPriority(item,now)).map(([id])=>id)]);
+  // Sample the lineup actually applied at the end of each previous Pacific day.
+  // Midnight is 07:00Z or 08:00Z; checking the civil date handles both DST transitions.
+  const cutoffs=Array.from({length:7},(_,i)=>{
+    const seven=new Date(Date.parse(day+'T07:00:00Z')-i*86400000);
+    return pacificCatalogCalendar(seven).day===seven.toISOString().slice(0,10)?seven.toISOString():new Date(+seven+3600000).toISOString();
+  });
+  const [newest,favorites,sweep,direct,closings]=await db.batch([
     db.prepare(query+' JOIN products p ON p.id=v.product_id WHERE v.catalog_revision=? AND p.created_at IS NOT NULL ORDER BY p.created_at DESC,v.product_id LIMIT 20').bind(revision),
     db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify(previous)),
     db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify(sample)),
-    db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify(Object.keys(merchandising).filter(id=>merchandising[id].commissionPriority))),
+    db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify([...directIds])),
+    db.prepare(`SELECT (SELECT c.payload_json FROM catalog_runtime_collections c
+      JOIN content_admin_results r ON r.request_id=c.request_id AND r.state='applied'
+      WHERE c.name='/collections/homepage' AND r.created_at<boundary.value
+      ORDER BY c.revision DESC LIMIT 1) AS payload FROM json_each(?) boundary`).bind(JSON.stringify(cutoffs)),
   ]);
+  const history=closings.results.flatMap(row=>{
+    const ed=row.payload&&readHomepageEdition(JSON.parse(row.payload).edition);
+    return ed?[new Set([...ed.anchors,...ed.rotation])]:[];
+  });
   const candidates=new Map();
-  for(let lane=0;lane<batches.length;lane++)for(const row of batches[lane].results){
+  for(const [lane,batch] of [['newest',newest],['previous',favorites],['rediscovery',sweep],['direct',direct]])for(const row of batch.results){
     const raw=resolvePublicProduct(JSON.parse(row.public_display_json),now);
     const p=raw&&runtimePresentation({products:[productPresentation(raw)],heldProducts:[]},edits).snapshot.products[0];
     if(!p||!p.description?.trim()||p.imageUrl.includes('gift-placeholder'))continue;
+    const matched=merchandisingForProduct(p,merchandising);
+    const signal=matched?.sourceTitle&&matched.sourceDescription?matched:undefined;
+    const commissionPriority=usableCommissionPriority(signal,now);
+    const lanes=lane==='direct'?[
+      ...(signal?.appeal==='standout'&&reviewed.has(p.id)?['reviewed-standout']:[]),...(commissionPriority?['verified-campaign']:[])]:[lane];
+    if(!lanes.length)continue;
     const item=candidates.get(p.id)||{id:p.id,title:p.title,
       description:p.description,
       imageUrl:new URL(p.imageUrl,'https://stupid.gifts').href,url:'https://stupid.gifts/gifts/'+p.slug,
-      merchandising:merchandisingForProduct(p,merchandising)??{},lanes:[]};
-    item.lanes.push(['newest','previous','rediscovery','verified-campaign'][lane]);candidates.set(p.id,item);
+      merchandising:{appeal:signal?.appeal,variantGroup:signal?.variantGroup},commissionPriority,
+      daysFeatured:history.filter(ids=>ids.has(p.id)||ids.has(p.publicId)).length,lanes:[]};
+    item.lanes.push(...lanes);candidates.set(p.id,item);
   }
-  return{day,catalogRevision:revision,catalogSize:count,previous:prior,candidates:[...candidates.values()],readOnlyUsage:db.metrics()};
+  return{day,catalogRevision:revision,catalogSize:count,previous:prior,historyDays:history.length,candidates:[...candidates.values()],readOnlyUsage:db.metrics()};
 }
 
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -89,16 +113,23 @@ export async function validateSelection(db,revision,edition,edits={}){
  */
 export async function automatedHomepage({db,revision,prior,day,merchandising={},edits={},editor,save,now=Date.now()}){
   if(typeof editor?.selectHomepage!=='function'||typeof save!=='function')throw Error('homepage_editor_capability');
+  let phase='brief';
   try{
     const brief=await homepageBrief(db,revision,prior,day,now,merchandising,edits);
+    phase='selection';
     const edition=await editor.selectHomepage(brief);
+    phase='validation';
     await validateSelection(db,revision,edition,edits);
+    phase='save';
     await save(edition);
-    return{state:'curated',edition};
-  }catch{
+    const rotation=new Set(edition.rotation);
+    return{state:'curated',edition,mix:{historyDays:brief.historyDays,
+      priorRotationRepeats:prior.rotation.filter(id=>rotation.has(id)).length,
+      sweepOnlyPicks:brief.candidates.filter(p=>rotation.has(p.id)&&p.lanes.length===1&&p.lanes[0]==='rediscovery').length}};
+  }catch(error){
     // The editor's private journal retains exact pending/error evidence. Do not
     // log product/provider bodies or erase an uncertain model dispatch here.
-    return{state:'last_good',edition:prior,attention:'homepage_editor_unavailable'};
+    return{state:'last_good',edition:prior,attention:homepageFallbackReason(error?.message,'homepage_'+phase+'_failed')};
   }
 }
 

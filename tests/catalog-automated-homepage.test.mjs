@@ -17,21 +17,23 @@ async function fixture(t){
     isActive:true,qualityScore:.5,eligibleUntil:null,indexable:true}));
   const rows=products.map(p=>({public_display_json:JSON.stringify(p)}));
   const db={prepare(query){return{bind(){return this;},async all(){return{results:query.includes('SELECT public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
-    async batch(){return[{results:rows},{results:[]},{results:[]},{results:[]}];},metrics(){return{};}};
+    async batch(){return[{results:rows},{results:[]},{results:[]},{results:[]},{results:[]}];},metrics(){return{};}};
   const prior={schemaVersion:1,day,anchors:products.slice(0,6).map(p=>p.id),rotation:products.slice(6).map(p=>p.id)};
   const runtime={base,care:path.join(base,'care'),workspace:path.join(base,'workspace'),state:createOperatorStateStore(base)};
   return{runtime,db,seal:{projectionReceipt:{catalog_revision:'test-only'}},prior,day,repository,source};
 }
 test('optional API edition is durable and an identical invocation never calls the model again',async t=>{
   const f=await fixture(t);let calls=0;
-  const complete=async()=>{calls++;return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:f.prior.anchors,rotation:f.prior.rotation,anchorReplacements:[]})}}]};};
+  const complete=async()=>{calls++;return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:f.prior.anchors,rotationTiers:[f.prior.rotation],anchorReplacements:[]})}}]};};
   const first=await curateAutomationHomepage({...f,complete});assert.equal(first.state,'curated',JSON.stringify(first));assert.equal(calls,1);
   const again=await curateAutomationHomepage({...f,complete});assert.equal(again.state,'already_curated');assert.equal(calls,1);
 });
 test('uncertain API dispatch keeps the prior edition without a repeated model call',async t=>{
   const f=await fixture(t);let calls=0;const complete=async()=>{calls++;throw Error('owned fixture network loss');};
   const first=await curateAutomationHomepage({...f,complete});assert.equal(first.state,'last_good');assert.deepEqual(first.edition,f.prior);
-  const again=await curateAutomationHomepage({...f,complete});assert.equal(again.state,'last_good');assert.equal(calls,1);
+  const changedPrior={...f.prior,anchors:[...f.prior.anchors].reverse()};
+  const again=await curateAutomationHomepage({...f,prior:changedPrior,complete});assert.equal(again.state,'last_good');
+  assert.equal(again.attention,'editorial_dispatch_uncertain');assert.equal(calls,1);
 });
 test('fresh runner finishes a saved successful response after edition-save failure without another model call',async t=>{
   const f=await fixture(t),objects=new Map();let sequence=0,calls=0;
@@ -41,8 +43,9 @@ test('fresh runner finishes a saved successful response after edition-save failu
     async compareAndSwap(key,etag,bytes){const old=objects.get(key);assert.equal(old?.etag??null,etag);return write(key,bytes);},async remove(){assert.fail('No cleanup in this fixture');}};
   const state=createOperatorStateStore(f.runtime.base,durable),editionFile=path.join(f.runtime.care,'homepage',f.day+'.json');
   const firstRuntime={...f.runtime,durable,state:{...state,async put(file,value){if(file===editionFile)throw Error('synthetic edition-save failure');return state.put(file,value);}}};
-  const complete=async()=>{calls++;return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:f.prior.anchors,rotation:f.prior.rotation,anchorReplacements:[]})}}]};};
-  assert.equal((await curateAutomationHomepage({...f,runtime:firstRuntime,complete})).state,'last_good');assert.equal(calls,1);
+  const complete=async()=>{calls++;return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:f.prior.anchors,rotationTiers:[f.prior.rotation],anchorReplacements:[]})}}]};};
+  const failed=await curateAutomationHomepage({...f,runtime:firstRuntime,complete});assert.equal(failed.state,'last_good');
+  assert.equal(failed.attention,'homepage_save_failed');assert.equal(calls,1);
   const base=await realpath(await mkdtemp(path.join(os.tmpdir(),'automated-homepage-fresh-')));t.after(()=>rm(base,{recursive:true,force:true}));
   const runtime={base,care:path.join(base,'care'),workspace:path.join(base,'workspace'),durable,state:createOperatorStateStore(base,durable)};
   const resumed=await curateAutomationHomepage({...f,runtime,complete});assert.equal(resumed.state,'curated',JSON.stringify(resumed));assert.equal(calls,1);

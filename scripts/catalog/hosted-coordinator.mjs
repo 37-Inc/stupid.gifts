@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {homepageFallbackReason} from '../../lib/catalog/homepage-edition.ts';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
@@ -111,6 +112,14 @@ function parsedOutput(stdout){
 export function hostedPublicationProgress(line){
   if(typeof line!=='string'||line.length>1024)return;
   let value;try{value=JSON.parse(line);}catch{return;}
+  if(value?.notice==='homepage_editor'){
+    const {outcome,attention,historyDays,priorRotationRepeats,sweepOnlyPicks}=value;
+    if(outcome==='curated'&&attention===null&&[historyDays,priorRotationRepeats,sweepOnlyPicks].every((n,i)=>
+      Number.isInteger(n)&&n>=0&&n<=[7,18,18][i]))return{step:'homepage',outcome,historyDays,priorRotationRepeats,sweepOnlyPicks};
+    if(outcome==='already_curated')return{step:'homepage',outcome};
+    if(outcome==='last_good')return{step:'homepage',outcome,attention:homepageFallbackReason(attention)};
+    return;
+  }
   if(exact(value,'state,phase,totalPhases,stage,elapsedMs')&&['catalog_phase_progress','catalog_application_progress'].includes(value.state)
     &&['start','complete'].includes(value.stage)&&[value.phase,value.totalPhases,value.elapsedMs].every(n=>Number.isSafeInteger(n)&&n>=0)
     &&value.phase>0&&value.phase<=value.totalPhases)

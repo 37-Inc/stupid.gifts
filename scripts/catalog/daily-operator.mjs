@@ -310,8 +310,8 @@ async function prepare(directory,calendar,photosOnly=false,admitAsins,canaryId,a
       merchandising[id]={...(old?.sourceTitle===review.sourceTitle&&old?.sourceDescription===review.sourceDescription?old:{}),...review};
     }
     if(result.titleRepair)console.log(JSON.stringify({notice:'title_repair',...result.titleRepair,catalogBlocked:false}));
-    if(result.attention)console.warn(JSON.stringify({notice:result.attention,catalogBlocked:false}));
-  }catch{console.warn(JSON.stringify({notice:'homepage_editor_unavailable',catalogBlocked:false}));}}
+    console.log(JSON.stringify({notice:'homepage_editor',outcome:result.state,attention:result.attention??null,...result.mix}));
+  }catch{console.log(JSON.stringify({notice:'homepage_editor',outcome:'last_good',attention:'homepage_editor_unavailable'}));}}
   const pool=automation?await routineFreshnessPool(db,canaryId):null;
   if(canaryId&&(pool.length!==1||pool[0].id!==canaryId||!pool[0].isActive||pool[0].duplicateOfProductId))refuse('canary_not_cleared_public');
   if(canaryId&&(await db.prepare('SELECT product_id FROM catalog_public_products WHERE catalog_revision=? AND product_id=?')
