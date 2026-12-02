@@ -150,7 +150,10 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny coworker gifts for bosses, employees, and work colleagues, with office-safe desk ideas from the goose.gifts catalog.',
     intro: 'Office gifts need a narrow lane: funny enough to land, safe enough to hand over in daylight, and useful enough to avoid the junk drawer.',
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
-    curatedProductIds: ['B0H2WPYYF4'], // AIR GAG Dumpster Fire sticky note holder
+    curatedProductIds: [
+      'B0H2WPYYF4', // AIR GAG Dumpster Fire sticky note holder
+      'B0HJYXZ7Y6', // How to Look Busy While Doing Nothing
+    ],
     includeKeywordMatches: true,
     editorialHeading: 'Choose the joke before the product',
     editorialAside: 'Useful office-gift criteria',

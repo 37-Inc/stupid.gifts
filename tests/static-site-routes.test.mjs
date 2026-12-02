@@ -91,11 +91,14 @@ test("guide membership needs every canonical title focus group, not generated ta
     select("office-prank-gifts"),
   );
 });
-test("coworker guide adds the active Dumpster Fire to its regular picks and skips it when unavailable", () => {
+test("coworker guide shows available editorial picks in order before regular matches", () => {
   const guide = giftGuides.find((g) => g.slug === "funny-gifts-for-coworkers");
   const holder = product("B0H2WPYYF4", "Dumpster Fire Sticky Note Holder");
+  const book = product("B0HJYXZ7Y6", "How to Look Busy While Doing Nothing");
   const coworker = product("calendar", "Coworker Calendar");
-  const ids = (item) => selectGuideProducts(snapshot([coworker, item]), guide).map(p => p.id);
+  const ids = (...items) => selectGuideProducts(snapshot([coworker, ...items]), guide).map(p => p.id);
+  assert.deepEqual(ids(book, holder), [holder.id, book.id, coworker.id]);
+  assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id, coworker.id]);
   assert.deepEqual(ids(holder), [holder.id, coworker.id]);
   assert.deepEqual(ids({ ...holder, title: "Coworker Dumpster Fire" }), [holder.id, coworker.id]);
   assert.deepEqual(ids({ ...holder, isActive: false }), [coworker.id]);
