@@ -152,7 +152,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
     curatedProductIds: [
       'B0H2WPYYF4', // AIR GAG Dumpster Fire sticky note holder
-      'B0HJYXZ7Y6', // How to Look Busy While Doing Nothing
+      'B0HTH2XRD5', // How to Look Busy While Doing Nothing (paperback)
     ],
     includeKeywordMatches: true,
     editorialHeading: 'Choose the joke before the product',
