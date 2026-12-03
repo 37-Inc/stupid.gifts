@@ -10,7 +10,8 @@ import {productPresentation} from '../../lib/catalog/presentation.ts';
 import {contentAdminActor} from './content-admin-auth.ts';
 import {dispatchAdmission,readAdmissionDispatch} from './content-admin-dispatch.ts';
 import {boundedAdminBody} from './content-admin-body.ts';
-import {PRODUCT_PHOTO_EDITOR,adminProductPhoto} from './content-admin-photos.ts';
+import {PRODUCT_PHOTO_EDITOR,adminProductPhoto,photoForm,uploadPhoto} from './content-admin-photos.ts';
+import {validManualListing} from '../../lib/catalog/manual-admission.ts';
 import type {ProductMediaBucket} from './product-media.ts';
 
 const PREFIX='/api/content-admin';
@@ -33,7 +34,6 @@ export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;mani
   const identities=new Map([...snapshot.products,...snapshot.heldProducts].map(p=>[p.publicId,p]));
   function validate(resource:string,value:unknown,checkCurrent=true){
     const p=object(value);
-    if(resource.startsWith('/admissions/')){if(!exact(p,'asin')||p.asin!==resource.slice(12))invalid();return p;}
     if(resource.startsWith('/products/')){
       if(!identities.has(resource.slice(10)))throw new ContentAdminError(404,'product_not_found');
       if(!Object.keys(p).length||Object.keys(p).some(k=>!['title','description','visibility'].includes(k)))invalid();
@@ -130,12 +130,18 @@ export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;mani
       const restore=path.match(/^(\/collections\/[a-z0-9][a-z0-9-]{0,59})\/restore$/),admit=path==='/admissions';
       if(admit||restore){if(request.method!=='POST')return response({error:'method_not_allowed'},405);}
       else if(request.method!=='PUT')return response({error:'method_not_allowed'},405);
-      const input=await body(request);
+      const form=admit&&/^multipart\/form-data\s*;/i.test(request.headers.get('Content-Type')??'')?await photoForm(request):null;
+      let input:Record<string,unknown>;
+      if(form){
+        const envelope=form.get('request');
+        if(typeof envelope!=='string'||envelope.length>4000||!form.has('image')||[...form.keys()].length!==2)invalid();
+        try{input=object(JSON.parse(envelope));}catch{return invalid();}
+      }else input=await body(request);
       if(!exact(input,'catalogRevision,expectedRevision,payload,reason')||typeof input.catalogRevision!=='string'
         ||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>500||/[\x00-\x1f]/.test(input.reason)
         ||!Number.isSafeInteger(input.expectedRevision)||Number(input.expectedRevision)<0)invalid();
       let resource=restore?.[1]??path,action:'admit'|'restore'|'product'|'collection'|'active-show';
-      if(admit){const payload=object(input.payload);if(!exact(payload,'asin')||typeof payload.asin!=='string'||! /^[A-Z0-9]{10}$/.test(payload.asin))invalid();
+      if(admit){const payload=object(input.payload);if(!exact(payload,form?'asin,manual':'asin')||typeof payload.asin!=='string'||! /^[A-Z0-9]{10}$/.test(payload.asin))invalid();
         resource='/admissions/'+payload.asin;action='admit';}
       else action=restore?'restore':path==='/active-show'?'active-show':path.startsWith('/products/')?'product':'collection';
       const requestId=request.headers.get('Idempotency-Key')??'';
@@ -146,12 +152,27 @@ export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;mani
       if(restore){const p=object(payload);if(!exact(p,'revision')||!Number.isSafeInteger(p.revision)||Number(p.revision)<1)invalid();
         const saved=await store.get(resource,Number(p.revision));if(!saved)throw new ContentAdminError(404,'revision_not_found');
         payload=saved.payload;}
-      validate(resource,payload,!prior);
+      if(!admit)validate(resource,payload,!prior);
       if(action==='admit'&&!prior){
         const asin=String(object(payload).asin);
         // ALL identities, including held/private rows, not only current cards.
         const known=(await env.DB.prepare('SELECT public_id FROM products WHERE id=?').bind(asin).all()).results[0];
         if(known)return response({error:'product_already_exists',publicId:known.public_id},409);
+        const last=await store.get(resource);
+        if((last?.revision??0)!==input.expectedRevision)throw new ContentAdminError(409,'revision_conflict');
+        if(last){
+          // The coordinator owns one immutable preparation per Pacific day/ASIN.
+          const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'});
+          const result=await options.readApplication?.(last.requestId) as {state?:string}|null;
+          if(!['applied','failed'].includes(result?.state??''))throw new ContentAdminError(409,'admission_pending');
+          if(day.format(new Date(last.createdAt))===day.format(now()))throw new ContentAdminError(409,'admission_already_attempted_today');
+        }
+      }
+      if(form){
+        const {asin,manual}=object(payload);
+        if(typeof asin!=='string'||!validManualListing(asin,manual,prior?undefined:now()))invalid();
+        if(!options.productMedia)throw new ContentAdminError(503,'photo_editor_unavailable');
+        payload={asin,manual,photo:await uploadPhoto(options.productMedia,asin,form.get('image'),Boolean(prior))};
       }
       if(resource==='/active-show'){
         const name=String(object(payload).name);

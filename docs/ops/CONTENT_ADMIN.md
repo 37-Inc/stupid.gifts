@@ -202,7 +202,7 @@ Direct JWT verification is necessary here because
 [Static Assets do not forward `ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
 Public signing keys are cached; no token is stored or logged. All responses are
 private/no-store/noindex, no CORS is enabled, and writes require exact same-origin
-`Origin`, JSON, and an `Idempotency-Key`. Request-body bounds are technical input
+`Origin`, an idempotency key, and JSON (multipart for photo uploads). Request-body bounds are technical input
 bounds, not visitor/spending cutoffs.
 
 For local machine requests use `contentAdminFetch('/status')` from
@@ -222,7 +222,7 @@ All paths below are relative to `/api/content-admin`.
 | --- | --- | --- |
 | GET | `/status` | Compiled live identity, bounded D1 owner/build/refresh observations and recent requests |
 | GET | `/requests` or `/requests/<id>` | Latest50 private requests or one exact request |
-| POST | `/admissions` | Queue one exact-ASIN request on the existing coordinator, deduping all identities |
+| POST | `/admissions` | Queue one exact ASIN, normally from Amazon or explicitly from reviewed staff evidence |
 | GET / PUT | `/products/<publicId>` | Read/apply factual title/description/editorial visibility |
 | GET / PUT | `/collections/homepage` | Read/apply the existing6-anchor/18-rotation homepage schema |
 | GET / PUT | `/collections/<name>` | Read/apply an ordered ID-only show collection, at most24 public products |
@@ -269,6 +269,50 @@ later catalog update. A reused key with different input/actor returns409.
 Append-only rows are the small actor/reason audit and rollback history. A
 conditional atomic INSERT and unique resource/revision guard races; a lost
 acknowledgement is settled by exact readback, not by starting another job.
+
+## When Amazon's API cannot return a gift
+
+Use **the same POST /admissions**, not a second publisher. Only do this after
+checking the exact US variant is in stock, writing and reviewing original short
+copy (6–35 words, at most 220 characters), and confirming permission to host
+the image indefinitely. Record its source (URL or attachment reference) and
+permission (who granted it, when and where) in the private request.
+An API omission alone proves neither availability nor permission.
+
+Send multipart form data with two fields: `image` (JPEG, PNG or WebP, max
+2 MiB) and `request` (the normal JSON envelope as text). Example with the
+existing authenticated client; supply the actual observation time, not the
+time of a retry. Let fetch set the multipart boundary.
+
+```js
+const form = new FormData();
+form.set('image', imageFile);
+form.set('request', JSON.stringify({
+  catalogRevision, expectedRevision, reason: 'Reviewed exact variant, copy and photo',
+  payload: { asin, manual: {
+    listingUrl: 'https://www.amazon.com/dp/' + asin,
+    inStockAt, // UTC ISO time, within the last 24 hours on first submission
+    title, description, photoSource, photoPermission
+  }}
+}));
+await contentAdminFetch('/admissions', {
+  method: 'POST', headers: {'Idempotency-Key': requestId}, body: form
+});
+```
+
+- Start at revision 0. Retry identical input with the same key. If a prior
+  lookup settled without a listing, use its revision and a new key on a later
+  Pacific day; the coordinator reserves one preparation per ASIN/day. Never
+  re-admit an existing or held ID.
+- The staff request is the evidence, not an Amazon receipt. It supplies the
+  approved facts and licensed base photo. Only the normal embedding is
+  generated. Check request status and the live page after publication. No
+  special homepage slot, price or commission is inferred.
+- Daily checks can still observe a stockout or return to stock. If the API
+  omits this item, keep the last state and flag it for manual review in run
+  items. Recheck the listing directly when stale. Use normal product visibility
+  to unlist/restore, and the photo editor to replace a photo. Neither overrides
+  a retailer hold.
 
 ## Status and evidence
 

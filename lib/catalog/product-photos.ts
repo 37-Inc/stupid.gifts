@@ -14,6 +14,14 @@ export function readProductPhoto(value:unknown):ProductPhoto|null{
 export const productPhotoKey=(id:string,photo:ProductPhoto)=>id+'/'+photo.sha256+'.'+photo.format;
 export const productPhotoPath=(id:string,photo:ProductPhoto)=>PRODUCT_PHOTO_ROOT+productPhotoKey(id,photo);
 
+// Before a public ID exists, a staff-supplied base photo is keyed by ASIN.
+// Only the exact path in the approved catalog may be served from this bucket.
+export function catalogPhoto(id:string,path:string){
+  if(!/^[A-Z0-9]{10}$/.test(id)||!path.startsWith(PRODUCT_PHOTO_ROOT+id+'/'))return null;
+  const match=/^([a-f0-9]{64})\.(jpg|png|webp)$/.exec(path.slice(PRODUCT_PHOTO_ROOT.length+id.length+1));
+  return match?{sha256:match[1],format:match[2] as ProductPhoto['format']}:null;
+}
+
 export function productPhotoFormat(bytes:Uint8Array):ProductPhoto['format']|null{
   const matches=(at:number,...signature:number[])=>signature.every((value,i)=>bytes[at+i]===value);
   if(bytes.length>=16&&matches(0,255,216,255)&&matches(bytes.length-2,255,217))return 'jpg';

@@ -11,6 +11,7 @@ import {exactProductAdmissionPhase} from '../ops/catalog-daily.mjs';
 import {isCatalogAsin} from '../../lib/catalog/automation-cohort.ts';
 import {resolveReadToken} from './check-cloudflare-runner.ts';
 import {savedAdmissionEvidence} from './saved-admission.mjs';
+import {manualAdmission} from './manual-admission.mjs';
 import {pathToFileURL} from 'node:url';
 const fail=()=>{throw Error('catalog_admin_preparation_invalid');};
 const ref='staff/exact-product-preparation-v1';
@@ -49,7 +50,7 @@ function options(runtime,repository,i){
       ['amazon-observation','embedding-response','phase','publication','checkpoint'].map(k=>[k,{maxAgeMs:86400000,notAfter:i.expiresAt}]))}};
 }
 export async function prepareStaffProduct({runtime,repository,source,db,row,day,now=()=>new Date().toISOString(),prepare=prepareExact}){
-  const asin=JSON.parse(row.payload_json).asin,paths=staffPaths(runtime,day,asin),prior=await staffIntent(runtime,day,asin);
+  const payload=JSON.parse(row.payload_json),{asin}=payload,paths=staffPaths(runtime,day,asin),prior=await staffIntent(runtime,day,asin);
   if(prior&&prior.requestId!==row.request_id)fail();
   const startedAt=now(),intent=prior??{day,asin,requestId:row.request_id,source,startedAt,expiresAt:new Date(Date.parse(startedAt)+86400000).toISOString()};
   if(!prior)await runtime.state.put(paths.intent,intent);
@@ -72,21 +73,23 @@ export async function prepareStaffProduct({runtime,repository,source,db,row,day,
         await journal.put('short-proof-'+r.sha256,r);return r;}});
     const store=createD1CatalogPreparationStore({db,runId:opts.runId,catalogRevision:opts.runId,preservePermanentListings:true});
     if(!await journal.read('phase-0-prepared')){
-      await restoreStaffCollect(ws,journal,asin,opts.runId,tag);
-      await prepare({runtime,repository,tag,phases:[exactProductAdmissionPhase([asin])],runId:opts.runId,journal,evidence,store,now});
+      const manual=payload.manual?{payload,requestId:row.request_id,createdAt:row.created_at}:null;
+      if(!manual)await restoreStaffCollect(ws,journal,asin,opts.runId,tag);
+      await prepare({runtime,repository,tag,manual,phases:[exactProductAdmissionPhase([asin])],runId:opts.runId,journal,evidence,store,now});
     }
     const ready={...intent,manifestSha256:ws.manifestSha256,journal:journalRef(cp),preparedAt:now()};
     await runtime.state.put(paths.ready,ready);return{state:'ready',elapsedMs:Date.parse(ready.preparedAt)-Date.parse(intent.startedAt)};
   }finally{await ws.close();}
 }
-async function prepareExact({runtime,repository,tag,...input}){
+async function prepareExact({runtime,repository,tag,manual,...input}){
   const original=p=>import(pathToFileURL(repository+'/scripts/'+p).href);
   const {providerEnvironment,scopedProviders}=await original('catalog/run-cloudflare-weekly.ts');
-  const env=await providerEnvironment({credentials:{...runtime.credentials,amazonVersion:'3.1'},catalog:{associateTag:tag,marketplace:'www.amazon.com'},inputs:{}},resolveReadToken,true);
+  const env=await providerEnvironment({credentials:{...runtime.credentials,amazonVersion:'3.1'},catalog:{associateTag:tag,marketplace:'www.amazon.com'},inputs:{}},resolveReadToken,true,!manual);
   return scopedProviders(env,async()=>{
-    const {executeCatalog}=await original('ops/prefetch-catalog.mjs');
+    const {executeCatalog,generateProductEmbeddings}=await original('ops/prefetch-catalog.mjs');
     const {prepareCatalogProducts}=await original('catalog/prepare-products.mjs');
-    return prepareCatalogProducts({...input,execute:executeCatalog});
+    const provider=manual?manualAdmission(manual,tag,input.evidence,generateProductEmbeddings):{execute:executeCatalog};
+    return prepareCatalogProducts({...input,...provider});
   });
 }
 /** No providers here. Copy original hash-bound proof, not a new observation.

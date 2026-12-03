@@ -9,6 +9,7 @@ import type {CatalogObjectStore} from './r2-object-store.ts';
 import {persistentPublicProduct} from '../../lib/catalog/display.ts';
 import {semanticPublicFields} from '../../lib/catalog/semantic-profile.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
+import {catalogPhoto} from '../../lib/catalog/product-photos.ts';
 
 /** Only public, already approved bytes. This is transport, not enrichment:
  * source seal, native embeddings and original licence clocks remain unchanged. */
@@ -26,7 +27,7 @@ export async function exportRuntimeCatalog(input:{snapshot:CatalogSnapshot;relea
     const product=materialize(raw);
     for(const p of [product,...(product.persistent?[product.persistent]:[])]){
       const url=new URL(p.imageUrl,'https://stupid.gifts');
-      if(url.origin==='https://stupid.gifts'&&url.pathname!=='/images/gift-placeholder.svg'
+      if(url.origin==='https://stupid.gifts'&&url.pathname!=='/images/gift-placeholder.svg'&&!catalogPhoto(p.id,p.imageUrl)
         &&(!input.assets?.[url.pathname]||p.eligibleUntil===null&&input.assets[url.pathname].eligibleUntil!==null))throw Error('runtime_local_image_not_bound');
     }
     if(product.eligibleUntil===null){delete product.persistent;products.push(product);continue;}

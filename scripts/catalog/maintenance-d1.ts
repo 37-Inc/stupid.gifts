@@ -11,7 +11,7 @@ import { mergeCatalogMaintenanceUpsert } from '../ops/catalog-maintenance-merge.
 import { editorialSourceHash } from '../ops/catalog-editorial-core.mjs';
 import { explicitMaintenanceTime, maintenanceDigest, maintenanceEmbeddingText, maintenanceProjection,
   maintenanceRow, maintenanceSlugs, maintenanceState, publishedMaintenanceProduct, snake } from './maintenance-state.ts';
-import { maintenanceTimeOrder, refreshPhotoRights } from './maintenance-state.ts';
+import { maintenanceTimeOrder, refreshPhotoRights, staffListing } from './maintenance-state.ts';
 import type { Row, SemanticProduct } from './maintenance-state.ts';
 import { planProductFreshness } from './freshness-selection.ts';
 import type { FreshnessSelection } from './freshness-selection.ts';
@@ -614,6 +614,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
       }) as Promise<string[]>;
     }),
     markConfirmedMissingUnavailable: (ids: string[]) => serialize(() => change('markConfirmedMissingUnavailable',[ids],(p,now) => {
+      if(staffListing(p))return false;
       p.availabilityStatus='UNAVAILABLE'; p.availabilityCheckedAt=now; p.updatedAt=now; return true;
     }) as Promise<string[]>),
     getProductsNeedingEnrichment: (limit: number,ids?: string[]) => serialize(async () => {

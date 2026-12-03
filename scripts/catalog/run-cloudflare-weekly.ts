@@ -257,12 +257,12 @@ async function readOriginalVectors(ws:RunWorkspace,ref:ArtifactRef):Promise<Reco
   return(value&&typeof value==='object'&&!Array.isArray(value)&&value.type==='run-workspace-blob'
     ?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await ws.readBlob(ref))):value) as Record<string,unknown>;
 }
-export async function providerEnvironment(config:Pick<CloudflareWeeklyConfig,'credentials'|'catalog'> & {inputs:{savedAdmission?:unknown}},resolveToken:(ref:KeychainRef)=>Promise<string>,needsModel:boolean) {
+export async function providerEnvironment(config:Pick<CloudflareWeeklyConfig,'credentials'|'catalog'> & {inputs:{savedAdmission?:unknown}},resolveToken:(ref:KeychainRef)=>Promise<string>,needsModel:boolean,needsAmazon=!config.inputs.savedAdmission) {
   if(needsModel&&!config.credentials.openai)throw new Error('weekly_model_credentials_missing');
   const names=Object.keys(process.env).filter(key=>/^(CATALOG_|AMAZON_|OPENAI_|GOOGLE_SEARCH_|POSTGRES_|VERCEL_)/.test(key));
   const values={...Object.fromEntries(names.map(key=>[key,undefined])),AMAZON_ASSOCIATE_TAG:config.catalog.associateTag,
     AMAZON_MARKETPLACE:config.catalog.marketplace,AMAZON_CREATORS_CREDENTIAL_VERSION:config.credentials.amazonVersion,
-    AMAZON_CREATORS_CREDENTIAL_ID:config.inputs.savedAdmission?undefined:await resolveCatalogCredential(config.credentials.amazonId,resolveToken),AMAZON_CREATORS_CREDENTIAL_SECRET:config.inputs.savedAdmission?undefined:await resolveCatalogCredential(config.credentials.amazonSecret,resolveToken),
+    AMAZON_CREATORS_CREDENTIAL_ID:needsAmazon?await resolveCatalogCredential(config.credentials.amazonId,resolveToken):undefined,AMAZON_CREATORS_CREDENTIAL_SECRET:needsAmazon?await resolveCatalogCredential(config.credentials.amazonSecret,resolveToken):undefined,
     OPENAI_API_KEY:needsModel?await resolveCatalogCredential(config.credentials.openai!,resolveToken):undefined};
   return values;
 }
@@ -301,6 +301,7 @@ export interface WeeklyDriverOptions {
   durable?:RunWorkspaceOptions['durable'];
 }
 type Dependencies={repository?:string;fetch?:typeof fetch;resolveToken?:(ref:KeychainRef)=>Promise<string>;resolveWranglerOAuth?:()=>Promise<string>;now?:()=>string;
+  staffRuntime?:ReturnType<typeof automationRuntime>;
   beforeResume?:(spent:Awaited<ReturnType<RunWorkspace['budget']>>)=>Promise<void>;
   repairSavedAdmission?:true;
   /** Keep the hydrated revision in memory while an acknowledged native write becomes visible. */
@@ -643,7 +644,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         if(config.inputs.staffPreparation&&needsApplication&&!await journal.read('phase-0-prepared')){
           const pin=await ws.readArtifact(cp.pins.staffPreparation) as unknown as {day:string;asin:string;expiresAt:string};
           if(pin.day!==config.cadence!.day||pin.asin!==config.cadence!.admitAsins![0]||Object.values(config.retention.rules).some(r=>Date.parse(r.notAfter)>Date.parse(pin.expiresAt)))throw Error('weekly_staff_preparation_scope');
-          await (await import('./staff-preparation.mjs')).importStaffPreparation({runtime:automationRuntime(),repository:repo,pin,ws,journal,runId:config.runId,now});
+          await (await import('./staff-preparation.mjs')).importStaffPreparation({runtime:dependencies.staffRuntime??automationRuntime(),repository:repo,pin,ws,journal,runId:config.runId,now});
         }
         const needsProvider=needsApplication&&(await Promise.all(phases.map((_,index)=>journal.read(`phase-${index}-prepared`)))).some(value=>!value);
         if(options.publicationOnly&&needsProvider)return{state:'pending',phase:cp.phase,errorCode:'catalog_preparation_required',budget:await ws.budget()};

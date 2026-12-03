@@ -353,13 +353,16 @@ test('staff photo editor uploads and restores via real Worker, D1 and private R2
   const find=()=>call(editor+'?gift='+encodeURIComponent(origin+detail),{headers});
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/3iQAAAAASUVORK5CYII=','base64');
   const hash=await runtimeDigest(png),replacement='/images/product-media/'+gift.publicId+'/'+hash+'.png';
+  const postForm=async(path,body,headers)=>{
+    const request=new Request(origin+path,{method:'POST',headers,body});
+    return call(path,{method:'POST',headers:Object.fromEntries(request.headers),body:await request.arrayBuffer()});
+  };
   const submit=async(id,revision,action='upload',file=png,type='image/png',extra={},h=writeHeaders)=>{
     const form=new FormData();
     for(const [key,value]of Object.entries({publicId:gift.publicId,catalogRevision:head.catalog_revision,expectedRevision:String(revision),requestId:id,action,...extra}))
       form.set(key,value);
     if(action==='upload')form.set('image',new Blob([file],{type}),'test.png');
-    const request=new Request(origin+editor,{method:'POST',headers:h,body:form});
-    return call(editor,{method:'POST',headers:Object.fromEntries(request.headers),body:await request.arrayBuffer()});
+    return postForm(editor,form,h);
   };
   assert.equal((await call(editor)).status,403);
   assert.equal((await call(replacement)).status,404);
@@ -396,6 +399,36 @@ test('staff photo editor uploads and restores via real Worker, D1 and private R2
   const html=await(await call(detail)).text();assert.doesNotMatch(html,new RegExp(replacement));assert.match(html,/Corrected photo fixture title/);
   assert.equal((await media.list()).objects.length,1,'previous bytes remain private; do not erase audit history');
   for(let i=0;i<2;i++)assert.equal((await submit(uuid(309),3,'upload',png,'image/png',{rights:'yes'})).status,303,'legacy form and its exact retry still work');
+
+  // Same authenticated endpoint, with an image instead of an Amazon lookup.
+  await db.exec("CREATE TABLE products(id TEXT PRIMARY KEY,public_id TEXT); INSERT INTO products VALUES('B000000099','held-99');");
+  const asin='B000000777',manual={listingUrl:'https://www.amazon.com/dp/'+asin,inStockAt:new Date(Date.now()-1000).toISOString(),
+    title:'Crab tape dispenser',description:'A red crab holds a roll of tape between its claws.',
+    photoSource:'Seller attachment',photoPermission:'Fixture seller approved hosting by email.'};
+  const admit=(overrides={},id=asin,h={},key=uuid(310),file=png)=>{
+    const body=new FormData();
+    body.set('request',JSON.stringify({catalogRevision:head.catalog_revision,expectedRevision:0,reason:'Staff reviewed listing and copy',
+      payload:{asin:id,manual:{...manual,listingUrl:'https://www.amazon.com/dp/'+id,...overrides}}}));
+    body.set('image',new Blob([file],{type:'image/png'}),'crab.png');
+    return postForm('/api/content-admin/admissions',body,{...writeHeaders,'Idempotency-Key':key,...h});
+  };
+  assert.equal((await admit({},asin,{'Cf-Access-Jwt-Assertion':'invalid'})).status,403);
+  assert.equal((await admit({},asin,{Origin:'https://other.example.invalid'})).status,403);
+  for(const bad of [{photoSource:' '},{photoPermission:''},{inStockAt:'2020-01-01T00:00:00Z'},{inStockAt:'2099-01-01T00:00:00Z'},
+    {listingUrl:'https://www.amazon.com/dp/B000000001'},{description:'Truncated…'},{commission:99}]){
+    assert.equal((await admit(bad)).status,400);
+  }
+  assert.equal((await admit({},'B000000099')).status,409);
+  assert.equal((await admit({},asin,{},uuid(310),Buffer.from('not an image'))).status,415);
+  assert.equal((await media.list()).objects.length,1);
+  const queued=await admit();assert.equal(queued.status,202,await queued.text());
+  assert.equal((await admit()).status,202);
+  assert.equal((await admit({title:'Different title'})).status,409);
+  assert.equal((await admit({},asin,{},uuid(311))).status,409);
+  const row=await db.prepare('SELECT payload_json FROM content_admin_requests WHERE action=?').bind('admit').first();
+  assert.deepEqual(JSON.parse(row.payload_json),{asin,manual,photo:{sha256:hash,format:'png',bytes:png.length}});
+  assert.equal((await media.get(asin+'/'+hash+'.png')).size,png.length);
+  assert.equal((await call('/images/product-media/'+asin+'/'+hash+'.png')).status,404,'queued photos stay private');
 });
 
 test('runtime failures log only bounded machine codes, never bucket errors, SQL, queries or private body text',async t=>{
