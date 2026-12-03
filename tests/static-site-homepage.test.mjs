@@ -91,8 +91,9 @@ test("every initial, load-more and search card renders its image, title and shor
   assert.equal(JSON.stringify(product), before);
   const feed = fs.readFileSync(new URL("../static-site/components/CatalogFeed.tsx", import.meta.url), "utf8");
   const search = fs.readFileSync(new URL("../static-site/components/Search.tsx", import.meta.url), "utf8");
-  assert.match(feed, /state\.products\.map\(\(product\) => \([\s\S]*<ProductCard/);
-  assert.match(search, /state\.products\.map\(\(product\) => \([\s\S]*<ProductCard/);
+  for (const source of [feed, search]) {
+    assert.match(source, /state\.products\.map\(\(product[^)]*\) => \(\s*<ProductCard\b[^>]*product=\{product\}/);
+  }
 });
 
 test("photo-free cards are compact at SSR; exact optional slots reserve geometry without fake image alt", () => {
