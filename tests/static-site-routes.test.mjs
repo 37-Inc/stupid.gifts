@@ -103,6 +103,16 @@ test("coworker guide shows available editorial picks in order before regular mat
   assert.deepEqual(ids({ ...holder, title: "Coworker Dumpster Fire" }), [holder.id, coworker.id]);
   assert.deepEqual(ids({ ...holder, isActive: false }), [coworker.id]);
 });
+test("paperback features fit the exchange and preserve regular guide picks", () => {
+  const pencil = product("B0HTCBDVYJ", "How to Grow Your Pencil");
+  const dinner = product("B0HTH638Z6", "How to Survive a Family Dinner");
+  const products = snapshot([pencil, dinner, product("swap", "Adult White Elephant Christmas Mug")]);
+  const ids = slug => selectGuideProducts(products, giftGuides.find(g => g.slug === slug)).map(p => p.id);
+  assert.deepEqual(ids("dirty-santa-gifts"), [pencil.id]);
+  assert.deepEqual(ids("white-elephant-gifts-for-adults"), [pencil.id, "swap"]);
+  assert.deepEqual(ids("white-elephant-gifts"), [dinner.id, "swap"]);
+  assert.deepEqual(ids("funny-christmas-gifts"), [dinner.id, "swap"]);
+});
 test("membership uses whole words and existing conservative family deduplication", () => {
   const guide = giftGuides.find((g) => g.slug === "cat-lover-gag-gifts");
   const selected = selectGuideProducts(
