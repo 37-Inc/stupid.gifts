@@ -403,7 +403,8 @@ test('staff photo editor uploads and restores via real Worker, D1 and private R2
   // Same authenticated endpoint, with an image instead of an Amazon lookup.
   await db.exec("CREATE TABLE products(id TEXT PRIMARY KEY,public_id TEXT); INSERT INTO products VALUES('B000000099','held-99');");
   const asin='B000000777',manual={listingUrl:'https://www.amazon.com/dp/'+asin,inStockAt:new Date(Date.now()-1000).toISOString(),
-    title:'Crab tape dispenser',description:'A red crab holds a roll of tape between its claws.',photoPermission:'Fixture seller approved hosting by email.'};
+    title:'Crab tape dispenser',description:'A red crab holds a roll of tape between its claws.',
+    photoSource:'Seller attachment',photoPermission:'Fixture seller approved hosting by email.'};
   const admit=(overrides={},id=asin,h={},key=uuid(310),file=png)=>{
     const body=new FormData();
     body.set('request',JSON.stringify({catalogRevision:head.catalog_revision,expectedRevision:0,reason:'Staff reviewed listing and copy',
@@ -413,7 +414,7 @@ test('staff photo editor uploads and restores via real Worker, D1 and private R2
   };
   assert.equal((await admit({},asin,{'Cf-Access-Jwt-Assertion':'invalid'})).status,403);
   assert.equal((await admit({},asin,{Origin:'https://other.example.invalid'})).status,403);
-  for(const bad of [{photoPermission:''},{inStockAt:'2020-01-01T00:00:00Z'},{inStockAt:'2099-01-01T00:00:00Z'},
+  for(const bad of [{photoSource:' '},{photoPermission:''},{inStockAt:'2020-01-01T00:00:00Z'},{inStockAt:'2099-01-01T00:00:00Z'},
     {listingUrl:'https://www.amazon.com/dp/B000000001'},{description:'Truncated…'},{commission:99}]){
     assert.equal((await admit(bad)).status,400);
   }

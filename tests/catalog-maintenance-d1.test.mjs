@@ -98,7 +98,7 @@ test('staff admission uses normal prepared writes and native proof without Amazo
   const f=await setup();t.after(f.close);
   const asin=id(1),requestId='manual-admission-fixture',tag='goose-gifts-37-20',saved=new Map(),receipts=[];
   const manual={listingUrl:'https://www.amazon.com/dp/'+asin,inStockAt:NOW,title:'Crab tape dispenser',
-    description:'A crab holds a roll of tape between its claws.',photoPermission:'Seller email permits permanent hosting.'};
+    description:'A crab holds a roll of tape between its claws.',photoSource:'Seller attachment',photoPermission:'Seller email permits permanent hosting.'};
   const photo={sha256:'b'.repeat(64),bytes:100,format:'jpg'},payload={asin,manual,photo};
   const evidence=createCatalogProviderEvidence({associateTag:tag,now:()=>NOW,saveReceipt:async({sha256,receipt})=>{
     receipts.push(receipt.kind);return {sha256,reference:'objects/'+sha256};}});

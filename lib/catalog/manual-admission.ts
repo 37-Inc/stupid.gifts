@@ -5,10 +5,10 @@ import {validDisplayTitle} from './merchandising.ts';
 export function validManualListing(asin:string,value:unknown,at?:number):boolean{
   if(!value||typeof value!=='object'||Array.isArray(value))return false;
   const v=value as Record<string,unknown>;
-  if(Object.keys(v).sort().join(',')!=='description,inStockAt,listingUrl,photoPermission,title'
+  if(Object.keys(v).sort().join(',')!=='description,inStockAt,listingUrl,photoPermission,photoSource,title'
     ||v.listingUrl!=='https://www.amazon.com/dp/'+asin||!validDisplayTitle(v.title)
     ||!validDisplayTitle(v.description)||v.description.length>220
-    ||typeof v.photoPermission!=='string'||!v.photoPermission.trim()||v.photoPermission.length>500
+    ||[v.photoSource,v.photoPermission].some(note=>typeof note!=='string'||!note.trim()||note.length>500)
     ||typeof v.inStockAt!=='string')return false;
   const words=v.description.split(/\s+/).length,observed=Date.parse(v.inStockAt);
   const timestamp=v.inStockAt.length===20?v.inStockAt.replace(/Z$/,'.000Z'):v.inStockAt;

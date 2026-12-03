@@ -275,7 +275,8 @@ acknowledgement is settled by exact readback, not by starting another job.
 Use **the same POST /admissions**, not a second publisher. Only do this after
 checking the exact US variant is in stock, writing and reviewing original short
 copy (6–35 words, at most 220 characters), and confirming permission to host
-the image indefinitely. Record its source and permission in the private note.
+the image indefinitely. Record its source (URL or attachment reference) and
+permission (who granted it, when and where) in the private request.
 An API omission alone proves neither availability nor permission.
 
 Send multipart form data with two fields: `image` (JPEG, PNG or WebP, max
@@ -291,7 +292,7 @@ form.set('request', JSON.stringify({
   payload: { asin, manual: {
     listingUrl: 'https://www.amazon.com/dp/' + asin,
     inStockAt, // UTC ISO time, within the last 24 hours on first submission
-    title, description, photoPermission
+    title, description, photoSource, photoPermission
   }}
 }));
 await contentAdminFetch('/admissions', {
