@@ -25,6 +25,13 @@ See [HOSTED_CATALOG.md](HOSTED_CATALOG.md)
 for shadow, canary, explicit activation and single-writer recovery, and
 [the approved spec](CATALOG_AUTOMATION_SPEC.md) for successor behavior.
 
+The existing post-publication cleanup job also checks up to 100 expired runtime
+objects per pass. It runs automatically. `runtimeCleanup` distinguishes removed
+from already absent and reports remaining due rows and the oldest deadline.
+`more_due` drains on subsequent passes. A `runtime_cleanup_pending` warning
+means inspect the error code even if publication succeeded. Leave unconfirmed
+rows for retry; never clear them by hand.
+
 ### November 11 speed and clock changes
 
 - Data-only care no longer installs the isolated legacy uploader. Only explicit

@@ -160,10 +160,10 @@ export function hostedOperatorFailure(error){
   return{state:'attention',errorCode:code??(error.killed?'catalog_hosted_operator_timeout':'catalog_hosted_operator_failed'),
     ...(diagnostic?{diagnostic}:{}),...(causeCode?{causeCode}:{})};
 }
-export function reportHostedCleanupFailure(error,warn=console.warn){
-  const code=error instanceof Error?error.message:'',errorCode=/^(?:catalog_(?:hosted_cleanup|operator_state|object_store)|run_workspace)_[a-z0-9_]{1,100}$/.test(code)
+export function reportHostedCleanupFailure(error,warn=console.warn,notice='catalog_hosted_cleanup_pending'){
+  const code=error instanceof Error?error.message:'',errorCode=/^(?:catalog_(?:hosted_cleanup|operator_state|object_store|d1)|run_workspace|runtime_retention)_[a-z0-9_]{1,100}$/.test(code)
     ?code:'catalog_hosted_cleanup_failed';
-  const report={notice:'catalog_hosted_cleanup_pending',errorCode,catalogBlocked:false};
+  const report={notice,errorCode,catalogBlocked:false};
   warn(JSON.stringify(report));warn(`::warning::Expired catalog cleanup needs attention (${errorCode}); original registration retained.`);
   return report;
 }
@@ -545,7 +545,7 @@ async function main(){
       console.log(JSON.stringify(await cleanupHostedRuns(runtime,checkout)));
     }catch(error){reportHostedCleanupFailure(error);}
     try{const {cleanupRuntimeCatalog}=await import('./cleanup-runtime-catalog.mjs');console.log(JSON.stringify({runtimeCleanup:await cleanupRuntimeCatalog(runtime)}));}
-    catch{console.warn(JSON.stringify({notice:'runtime_cleanup_pending',catalogBlocked:false}));}
+    catch(error){reportHostedCleanupFailure(error,console.warn,'runtime_cleanup_pending');}
     return;
   }
   if(mode==='activate'){
