@@ -335,7 +335,8 @@ test('publication acceptance clears pending without awaiting historical cleanup 
 });
 test('standalone cleanup failure remains advisory but emits a safe reason and GitHub warning without raw errors',()=>{
   for(const message of ['catalog_object_store_write_unknown','catalog_operator_state_pointer_conflict','run_workspace_durable_missing',
-    'catalog_hosted_cleanup_identity','raw secret https://private.invalid/token','catalog_object_store_bad\nsecret']){
+    'catalog_hosted_cleanup_identity','catalog_d1_configuration_invalid','runtime_retention_binding_changed',
+    'raw secret https://private.invalid/token','catalog_object_store_bad\nsecret']){
     const warnings=[],report=reportHostedCleanupFailure(Error(message),value=>warnings.push(value)),
       known=!message.includes('secret'),expected=known?message:'catalog_hosted_cleanup_failed';
     assert.deepEqual(report,{notice:'catalog_hosted_cleanup_pending',errorCode:expected,catalogBlocked:false});
