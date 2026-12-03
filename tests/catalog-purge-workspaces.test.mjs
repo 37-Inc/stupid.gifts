@@ -48,6 +48,19 @@ test('completed-run sweep purges yesterday under its exact manifest and retains 
   await assert.rejects(resumed.readArtifact(artifact),/expired/);await resumed.close();
 });
 
+test('a journal registered by its checkpoint remains recognized after the supplier body expires',async t=>{
+  const f=await fixture(t),w=await openRunWorkspace({...f.options('paired'),publicationControls:true});
+  const receipt=await w.putArtifact({private:'expired fixture'},{kind:'phase',observedAt:NOW});
+  const journal={schemaVersion:1,entries:{},receipts:[receipt],mutations:{}};
+  const saved=await w.writeCheckpoint(null,{phase:'finalized',owner:null,state:{},pins:{},phaseComplete:null},journal);
+  await w.close();f.setNow(EXPIRED);
+  const report=await purgeCompletedWorkspaces(f.input);
+  assert.deepEqual(report.runs,[{runId:'paired',state:'cleaned',purged:1}]);
+  const restored=await openRunWorkspace({...f.options('paired'),mode:'resume'});
+  try{assert.deepEqual(await restored.readArtifact(saved.checkpoint.state.automationJournal),journal);}
+  finally{await restored.close();}
+});
+
 test('fresh finalized runs are retained; unfinished runs need review; held locks stay busy without takeover',async t=>{
   const f=await fixture(t);await f.run('fresh');await f.run('unfinished',{phase:'attention'});
   const fresh=await purgeCompletedWorkspaces(f.input);

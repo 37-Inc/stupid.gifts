@@ -54,13 +54,18 @@ async function fixture(t){
 
 test('ID/hash phase journals avoid content registrations while preserving checkpoints, recovery and original body expiry',async t=>{
   const measured=[];
-  for(const controls of [false,true]){
+  for(const mode of ['legacy','separate','combined']){
     const f=await fixture(t),w=await f.open({publicationControls:true});let checkpoint=null,last;
     const receipt=await w.putArtifact({fixture:'original provider body'},{kind:'phase',observedAt:NOW});
     const journal=createReviewedPhaseJournal({read:ref=>readOrdered(w,ref),put:value=>putOrdered(w,value,NOW,'phase'),
       save:async value=>{
-        last=controls?await w.putPublicationControl('phase-journal',value):await putOrdered(w,value,NOW,'phase');
-        checkpoint=await w.writeCheckpoint(checkpoint?.sha256??null,{...cp(),state:{automationJournal:last},pins:{}});
+        if(mode==='combined'){
+          checkpoint=await w.writeCheckpoint(checkpoint?.sha256??null,{...cp(),state:{}},value);
+          last=checkpoint.checkpoint.state.automationJournal;
+        }else{
+          last=mode==='separate'?await w.putPublicationControl('phase-journal',value):await putOrdered(w,value,NOW,'phase');
+          checkpoint=await w.writeCheckpoint(checkpoint?.sha256??null,{...cp(),state:{automationJournal:last},pins:{}});
+        }
       }});
     f.calls.length=0;await journal.receipt(receipt);
     for(let n=0;n<10;n++)await journal.beforeMutation({operationId:sha256(`operation-${n}`),inputSha256:sha256(`input-${n}`),
@@ -71,7 +76,7 @@ test('ID/hash phase journals avoid content registrations while preserving checkp
     await w.close();const restored=await f.open({publicationControls:true,directory:join(f.parent,'reader'),mode:'resume',expectedManifestSha256:w.manifestSha256});
     assert.deepEqual(await readOrdered(restored,last),journal.snapshot());
     assert.deepEqual((await restored.readCheckpoint()).checkpoint.state,{automationJournal:last});
-    if(controls){
+    if(mode!=='legacy'){
       f.setNow(LATER);assert.deepEqual(await readOrdered(restored,last),journal.snapshot());
       await assert.rejects(restored.readArtifact(receipt),/expired/,'control metadata never renews its referenced provider body');
       const value=journal.snapshot();
@@ -83,7 +88,41 @@ test('ID/hash phase journals avoid content registrations while preserving checkp
   assert.deepEqual(measured[0].snapshot,measured[1].snapshot);
   assert.equal(measured[0].writes-measured[1].writes,22,'one two-write registration event avoided for each of eleven journal snapshots');
   assert.equal(measured[0].journalEvents-measured[1].journalEvents,11);
-  console.info(JSON.stringify({fixture:'phase-journal-10-mutations',before:measured[0].writes,after:measured[1].writes}));
+  assert.deepEqual(measured[1].snapshot,measured[2].snapshot);
+  assert.equal(measured[1].writes,55);
+  assert.equal(measured[2].writes,33);
+  assert.equal(measured[1].journalEvents-measured[2].journalEvents,11);
+  console.info(JSON.stringify({fixture:'phase-journal-10-mutations',before:measured[1].writes,after:measured[2].writes}));
+});
+
+test('paired journal uploads overlap, but neither a partial upload nor a lost head ACK permits an unconfirmed dispatch',async t=>{
+  const f=await fixture(t),w=await f.open({publicationControls:true});
+  const journal={schemaVersion:1,entries:{},receipts:[],mutations:{}},checkpoint={...cp(),state:{}};
+  const put=f.store.putImmutable;
+  let release,started,count=0;
+  const blocked=new Promise(resolve=>{release=resolve;}),bothStarted=new Promise(resolve=>{started=resolve;});
+  f.store.putImmutable=async(key,bytes)=>{
+    if(++count===2)started();
+    await blocked;
+    if(key.includes('/controls/'))throw Error('control_refused');
+    return put(key,bytes);
+  };
+  f.calls.length=0;
+  const attempt=w.writeCheckpoint(null,checkpoint,journal);
+  await bothStarted;
+  assert.ok(!f.calls.some(([method])=>method==='cas'));
+  release();
+  await assert.rejects(attempt,/control_refused/);
+  assert.ok(!f.calls.some(([method])=>method==='cas'));
+  await w.close();
+  f.store.putImmutable=put;
+  // Same-run repair reuses the single local tail. A lost head ACK must be
+  // reconciled by exact readback before the recovered checkpoint is usable.
+  f.setFault('after');
+  const resumed=await f.open({mode:'resume',publicationControls:true});
+  const saved=await resumed.readCheckpoint();
+  assert.deepEqual(await resumed.readArtifact(saved.checkpoint.state.automationJournal),journal);
+  assert.deepEqual(await resumed.writeCheckpoint(null,checkpoint,journal),saved);
 });
 
 test('route to the reviewed driver without restoring bodies; never shortcut terminal or uncertain control',async t=>{

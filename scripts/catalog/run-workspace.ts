@@ -119,7 +119,7 @@ type BlobChunk={schemaVersion:1;type:'run-workspace-chunk';blobSha256:string;blo
 type CheckpointView = {sha256:string;checkpoint:CheckpointControl};
 type Event = {type:'artifact';ref:ArtifactRef} | {type:'checkpoint';ref:ArtifactRef;previous:string|null;control:CheckpointControl}
   | {type:'publication-artifact';ref:ArtifactRef;kind:PublicationControlKind}
-  | {type:'publication-checkpoint';sha256:string;previous:string|null;checkpoint:WorkspaceCheckpoint}
+  | {type:'publication-checkpoint';sha256:string;previous:string|null;checkpoint:WorkspaceCheckpoint;phaseJournal?:ArtifactRef}
   | {type:'body-registered';artifact:PurgedArtifact}
   | {type:'blob-bodies';artifacts:PurgedArtifact[]}
   | {type:'blob-parts';refs:ArtifactRef[]}
@@ -171,7 +171,7 @@ export interface RunWorkspace {
   readReceipt(ref:ArtifactRef):Promise<ProviderReceipt>;
   readCheckpoint(options?:{controlOnly?:false}):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}|null>;
   readCheckpoint(options:{controlOnly:true}):Promise<CheckpointView|null>;
-  writeCheckpoint(expectedSha256:string|null,checkpoint:WorkspaceCheckpoint):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}>;
+  writeCheckpoint(expectedSha256:string|null,checkpoint:WorkspaceCheckpoint,phaseJournal?:unknown):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}>;
   /** Only records reconciliation of an ALREADY dispatched activation. Cannot
    * introduce new claims/content or renew any artifact's original deadline. */
   writeControlCheckpoint(expectedSha256:string,input:{phase:'attention'|'published'|'finalized';owner:MutationOwner|null;control:WorkspaceControl}):Promise<CheckpointView>;
@@ -248,6 +248,13 @@ function artifactRef(value:ArtifactRef) {
     ||![`objects/${value.sha256}.json`,`controls/${value.sha256}.json`].includes(value.reference))fail('reference');
 }
 const controlRef=(ref:ArtifactRef)=>ref.reference===`controls/${ref.sha256}.json`;
+async function stageControl(directory:string,kind:PublicationControlKind,value:unknown):Promise<ArtifactRef>{
+  const artifact=validatePublicationControlArtifact({schemaVersion:1,kind,value});
+  const digest=sha256(canonicalJson(value)),ref={sha256:digest,reference:`controls/${digest}.json`};
+  await immutableBytes(join(directory,ref.reference),encoded(artifact),8*1024*1024);
+  await loadPublicationControl(directory,ref,kind);
+  return ref;
+}
 async function loadPublicationControl(directory:string,ref:ArtifactRef,kind:PublicationControlKind){
   artifactRef(ref);if(!controlRef(ref))fail('reference');
   const artifact=validatePublicationControlArtifact(await readJson(join(directory,ref.reference),8*1024*1024) as DurablePublicationArtifact);
@@ -542,17 +549,25 @@ async function verifyExecutionMetadata(directory:string,state:State,repository:s
       ||'value'in body&&!same(body.value,value))fail('execution_retention');
   }
 }
+function registerControl(state:State,ref:ArtifactRef,kind:PublicationControlKind,dry:boolean){
+  artifactRef(ref);if(!controlRef(ref))fail('reference');
+  const old=state.controls.get(ref.sha256);
+  if(old&&!same(old,{ref,kind}))fail('publication_control');
+  if(!dry)state.controls.set(ref.sha256,{ref,kind});
+}
 function apply(state:State,event:Event,dry=false) {
   if(state.success&&!['purge','publication-build-cleaned','publication-purged'].includes(event.type))fail('publication_completed');
   if(event.type==='publication-artifact'){
     if(!exact(event,['type','ref','kind'])||!PUBLICATION_CONTROL_KINDS.includes(event.kind))fail('publication_control');
-    artifactRef(event.ref);if(!controlRef(event.ref))fail('reference');const old=state.controls.get(event.ref.sha256);
-    if(old&&!same(old,{ref:event.ref,kind:event.kind}))fail('publication_control');
-    if(!dry)state.controls.set(event.ref.sha256,{ref:event.ref,kind:event.kind});
+    registerControl(state,event.ref,event.kind,dry);
   }else if(event.type==='publication-checkpoint'){
-    if(!exact(event,['type','sha256','previous','checkpoint'])||event.previous!==(state.checkpoint?.sha256??null)
+    if(!exact(event,['type','sha256','previous','checkpoint',...(event.phaseJournal?['phaseJournal']:[])])||event.previous!==(state.checkpoint?.sha256??null)
       ||sha256(canonicalJson(event.checkpoint))!==event.sha256)fail('checkpoint_cas');
     checkpoint(event.checkpoint);validatePublicationCheckpointState(event.checkpoint.state);bindCheckpoint(event.checkpoint,state.manifest,state.execution);
+    if(event.phaseJournal){
+      if(!same((event.checkpoint.state as Record<string,Json>).automationJournal??null,event.phaseJournal))fail('publication_control');
+      registerControl(state,event.phaseJournal,'phase-journal',dry);
+    }
     const {state:unused,...view}=event.checkpoint;void unused;const old=state.checkpoint?.checkpoint;
     if(old){for(const [label,ref]of Object.entries(old.pins))if(!same(view.pins[label]??null,ref))fail('pin_rewrite');
       if(old.phaseComplete!==null&&!same(old.phaseComplete,view.phaseComplete))fail('phase_complete_rewrite');controlEvolution(old,view);}
@@ -951,12 +966,17 @@ async function durableJournal(input:RunWorkspaceOptions,directory:string,create:
       const body=await loadStored(directory,ref,manifest!);
       if(registration.storedSha256!==sha256(canonicalJson(body)))fail('body_registration');
       await put(ref.reference,await readBytes(join(directory,ref.reference)));});
-    if(event.type==='publication-artifact'){
-      await loadPublicationControl(directory,event.ref,event.kind);
-      await put(event.ref.reference,await readBytes(join(directory,event.ref.reference),8*1024*1024));
-    }
     const digest=sha256(canonicalJson(record));
-    await put('events/'+eventName(record.sequence,digest),encoded(record));
+    const control=event.type==='publication-artifact'?event:event.type==='publication-checkpoint'&&event.phaseJournal
+      ?{ref:event.phaseJournal,kind:'phase-journal' as const}:null;
+    // Both objects are immutable. Only the head makes them visible. Join both
+    // transfers (even on failure) before advancing it or releasing the writer.
+    const uploads=[{name:'events/'+eventName(record.sequence,digest),bytes:encoded(record)}];
+    if(control){
+      await loadPublicationControl(directory,control.ref,control.kind);
+      uploads.push({name:control.ref.reference,bytes:await readBytes(join(directory,control.ref.reference),8*1024*1024)});
+    }
+    await transferAll(uploads,({name,bytes})=>put(name,bytes));
     remote=await cas(remote.etag,{sequence:record.sequence,sha256:digest});
     if(event.type==='body-registered')registrations.set(event.artifact.ref.sha256,event.artifact);
     if(event.type==='blob-bodies')for(const artifact of event.artifacts)registrations.set(artifact.ref.sha256,artifact);
@@ -1508,10 +1528,8 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
       assertScope:async(expected:WorkspaceScope)=>{await assertHeld();scope(expected);if(!same(manifest.scope,expected))fail('scope_mismatch');},
       putArtifact:(value:unknown,o:{kind:'phase'|'publication';observedAt:string})=>serial(async()=>{if(!o||!['phase','publication'].includes(o.kind))fail('kind');await usable();return put(json(value),o.kind,o.observedAt,true);}),
       putPublicationControl:(kind:PublicationControlKind,value:unknown)=>serial(async()=>{
-        const artifact=validatePublicationControlArtifact({schemaVersion:1,kind,value});
-        const digest=sha256(canonicalJson(value)),ref={sha256:digest,reference:`controls/${digest}.json`};
-        await immutableBytes(join(directory,ref.reference),encoded(artifact),8*1024*1024);await loadPublicationControl(directory,ref,kind);
-        if(!state.controls.has(digest))await append({type:'publication-artifact',ref,kind});return ref;
+        const ref=await stageControl(directory,kind,value);
+        if(!state.controls.has(ref.sha256))await append({type:'publication-artifact',ref,kind});return ref;
       }),
       readArtifact:(ref:ArtifactRef)=>serial(async()=>{
         if(controlRef(ref)){const entry=state.controls.get(ref.sha256);if(!entry||!same(entry.ref,ref))fail('unregistered_artifact');
@@ -1555,9 +1573,13 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
         if(v.kind!=='checkpoint')fail('kind');checkpoint(v.value as unknown as WorkspaceCheckpoint);
         const body=v.value as unknown as WorkspaceCheckpoint;
         return{sha256:state.checkpoint.sha256,checkpoint:{...structuredClone(body),...structuredClone(state.checkpoint.checkpoint)}};}),
-      writeCheckpoint:(expected:string|null,value:WorkspaceCheckpoint)=>serial(async()=>{
+      writeCheckpoint:(expected:string|null,value:WorkspaceCheckpoint,journal?:unknown)=>serial(async()=>{
         checkpoint(value);bindCheckpoint(value,manifest,state.execution);const durable=input.publicationControls||state.publicationCheckpoint;
-        if(durable)validatePublicationCheckpointState(value.state);else await usable();const digest=refFor(value).sha256;
+        if(durable)validatePublicationCheckpointState(value.state);else await usable();
+        if(journal!==undefined&&!durable)fail('publication_control');
+        const phaseJournal=journal===undefined?undefined:await stageControl(directory,'phase-journal',journal);
+        if(phaseJournal)value={...value,state:{...value.state as Record<string,Json>,automationJournal:{...phaseJournal}}};
+        const digest=refFor(value).sha256;
         if(state.checkpoint?.sha256===digest&&(state.previous===expected||expected===digest)){return{sha256:digest,checkpoint:structuredClone(value)};}
         if(expected!==(state.checkpoint?.sha256||null))fail('checkpoint_cas');
         for(const ref of [...Object.values(value.pins),...(value.phaseComplete?[value.phaseComplete]:[])]){
@@ -1569,7 +1591,7 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
             .some(old=>old&&same(old,ref)))continue;
           const v=await read(ref);if(v.value&&typeof v.value==='object'&&!Array.isArray(v.value)&&v.value.type==='run-workspace-blob')await loadBlob(ref);
         }
-        if(durable){await append({type:'publication-checkpoint',sha256:digest,previous:expected,checkpoint:structuredClone(value)});
+        if(durable){await append({type:'publication-checkpoint',sha256:digest,previous:expected,checkpoint:structuredClone(value),...(phaseJournal?{phaseJournal}:{})});
           return{sha256:digest,checkpoint:structuredClone(value)};}
         const {state:unused,...view}=value;void unused;
         // First validate immutable pins/phase-complete before writing the body.

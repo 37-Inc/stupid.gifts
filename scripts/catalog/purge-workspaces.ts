@@ -65,10 +65,11 @@ async function unregisteredOutputs(directory:string,success:PublicationSuccess|n
   for(const name of await names(join(directory,'events'))){
     await protectedPath(join(directory,'events',name),false);
     if(name.startsWith('.pending-')){unregistered++;continue;}
-    const record=await canonicalFile(join(directory,'events',name),WORKSPACE_SWEEP_LIMITS.eventBytes) as {event:{type:string;retention?:{releaseId:string};ref?:{reference:string}}};
+    const record=await canonicalFile(join(directory,'events',name),WORKSPACE_SWEEP_LIMITS.eventBytes) as {event:{type:string;retention?:{releaseId:string};ref?:{reference:string};phaseJournal?:{reference:string}}};
     if(name.split('.')[1]!==sha256(canonicalJson(record)))fail('journal_changed');
     if(record.event.type==='publication-directories')registered.add(record.event.retention!.releaseId);
     if(record.event.type==='publication-artifact')controls.add(record.event.ref!.reference);
+    if(record.event.type==='publication-checkpoint'&&record.event.phaseJournal)controls.add(record.event.phaseJournal.reference);
   }
   for(const parent of ['packages','publication-runtime']){
     const path=join(directory,parent);try{await protectedPath(path,true);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')continue;throw error;}
