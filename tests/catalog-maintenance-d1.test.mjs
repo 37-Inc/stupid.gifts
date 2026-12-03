@@ -15,6 +15,12 @@ import { encodePgvectorSendBase64 } from '../scripts/catalog/pgvector-binary.ts'
 import { getProductsByPublicIds } from '../lib/catalog/storage/d1.ts';
 import { drainVectorOutbox } from '../scripts/catalog/vector-outbox.ts';
 import { executeCatalog, parseArgs } from '../scripts/ops/prefetch-catalog.mjs';
+import {manualAdmission} from '../scripts/catalog/manual-admission.mjs';
+import {prepareCatalogProducts} from '../scripts/catalog/prepare-products.mjs';
+import {createCatalogProviderEvidence} from '../scripts/catalog/provider-evidence.ts';
+import {applyReviewedPhase} from '../scripts/catalog/reviewed-provider-phases.mjs';
+import {exactProductAdmissionPhase} from '../scripts/ops/catalog-daily.mjs';
+import {maintenanceRow} from '../scripts/catalog/maintenance-state.ts';
 
 // Entirely owned synthetic fixtures: no merchant/source calls, fixture publication,
 // current product claims, or embedding generation. The UUIDs/ASINs are test data.
@@ -87,6 +93,57 @@ async function setup({products=[],presence={},intent,revision='r-new'}={}) {
     events:() => sqlite.prepare('SELECT * FROM vector_sync_outbox ORDER BY sequence').all().map(row => ({...row})),
     epoch:() => sqlite.prepare('SELECT mutation_epoch FROM catalog_mutation_scopes').get().mutation_epoch};
 }
+
+test('staff admission uses normal prepared writes and native proof without Amazon; omissions preserve the base and a later offer reuses its identity',async t=>{
+  const f=await setup();t.after(f.close);
+  const asin=id(1),requestId='manual-admission-fixture',tag='goose-gifts-37-20',saved=new Map(),receipts=[];
+  const manual={listingUrl:'https://www.amazon.com/dp/'+asin,inStockAt:NOW,title:'Crab tape dispenser',
+    description:'A crab holds a roll of tape between its claws.',photoPermission:'Seller email permits permanent hosting.'};
+  const photo={sha256:'b'.repeat(64),bytes:100,format:'jpg'},payload={asin,manual,photo};
+  const evidence=createCatalogProviderEvidence({associateTag:tag,now:()=>NOW,saveReceipt:async({sha256,receipt})=>{
+    receipts.push(receipt.kind);return {sha256,reference:'objects/'+sha256};}});
+  const provider=manualAdmission({payload,requestId,createdAt:NOW},tag,evidence,async(products,_telemetry,proof)=>{
+    const model='text-embedding-3-small',inputs=[manual.title+'. '+manual.description];
+    await proof.embeddings({products,model,inputs,response:{model,data:[{index:0,embedding:vectors}]}});
+    return new Map([[asin,vectors]]);
+  });
+  const journal={restore:async()=>{},read:k=>saved.get(k),put:(k,v)=>saved.set(k,structuredClone(v))};
+  let intent;
+  const store=createD1CatalogMaintenanceStore({...f.options,preservePermanentListings:true,intent:()=>intent});
+  const input={phases:[exactProductAdmissionPhase([asin])],runId:'test-run',journal,store,now:()=>NOW,...provider};
+  const [prepared]=await prepareCatalogProducts(input);
+  await prepareCatalogProducts(input);
+  assert.deepEqual(receipts,['embedding-response']);
+  assert.deepEqual(prepared.mutations[0].intent.expectedSourceById,{[asin]:null});
+  const apply=()=>applyReviewedPhase({key:'phase-0',journal,prepared,store,runId:'test-run',withIntent:(v,run)=>{intent=v;return run();}});
+  await apply();await apply();
+  const row=f.row(1),display=JSON.parse(row.public_display_json),base=display.persistent;
+  assert.equal(display.description,manual.description);
+  assert.equal(display.affiliateUrl,manual.listingUrl+'?tag='+tag);
+  assert.equal(base.imageUrl,'/images/product-media/'+asin+'/'+photo.sha256+'.jpg');
+  assert.equal(base.eligibleUntil,null);
+  assert.equal(JSON.parse(row.rights_json).persistent.imageUrl.basis,'licensed');
+  assert.equal(JSON.parse(row.timestamp_provenance_json).fields.availability_checked_at.reference,'staff-admission/'+requestId);
+  assert.equal(row.price_minor,null);
+  assert.deepEqual(f.events().map(e=>e.operation),['upsert']);
+  assert.equal(maintenanceRow(f.state(1).product).staff_listing,true);
+  intent={};assert.deepEqual(await store.markConfirmedMissingUnavailable([asin]),[]);
+  assert.equal(f.row(1).availability_status,'IN_STOCK');
+  for(const status of ['OUT_OF_STOCK','IN_STOCK']){
+    const at=status==='OUT_OF_STOCK'?'2026-10-21T07:00:00.000Z':'2026-10-22T07:00:00.000Z';
+    f.setClock(at);
+    const remote={...f.state(1).product,imageUrl:'https://example.invalid/new.jpg',availabilityStatus:status,
+      isActive:status==='IN_STOCK',editorialStatus:'stale',sourceFacts:{title:'Updated supplier facts'}};
+    const sourceFactsHash=editorialSourceHash(remote);
+    intent={verificationById:{[asin]:{reference:'fixture/offer',observedAt:at,sourceFactsHash}}};
+    await store.upsertProduct(remote,sourceFactsHash);
+    const current=f.row(1);
+    assert.equal(current.availability_status,status);
+    assert.equal(current.public_id,row.public_id);assert.equal(current.slug,row.slug);
+    assert.equal(f.state(1).product.persistentBase.imageUrl,base.imageUrl);
+    if(status==='IN_STOCK')assert.equal(JSON.parse(current.public_display_json).imageUrl,base.imageUrl);
+  }
+});
 
 test('transport refusal is retained after exact receipt readback, not mislabeled as a maintenance conflict',async()=>{
   const f=await setup({products:Array.from({length:7},(_,i)=>rawProduct(i+1))});

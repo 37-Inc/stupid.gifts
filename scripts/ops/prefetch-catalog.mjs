@@ -905,7 +905,7 @@ async function requestEditorialWithRetries(products, requestBatch, shouldRetry, 
   return { byId, diagnosticsById };
 }
 
-async function generateProductEmbeddings(products, telemetry, evidence, stages) {
+export async function generateProductEmbeddings(products, telemetry, evidence, stages) {
   const openai = getOpenAIClient();
 
   if (!openai || products.length === 0) {
@@ -1430,7 +1430,14 @@ async function revalidateCatalog(options, telemetry, store, evidence) {
     }
 
     const remoteById = new Map(remoteProducts.map((product) => [product.id, product]));
-    const missing = batch.filter((product) => !remoteById.has(product.id));
+    // An API omission is expected for staff-sourced listings. A real returned
+    // offer (including an explicit stockout) still follows normal reconciliation.
+    const missing = batch.filter((product) => !remoteById.has(product.id) && !product.staff_listing);
+    for(const product of batch.filter(p=>p.staff_listing&&!remoteById.has(p.id))){
+      terminalIds.add(product.id);
+      telemetry.items.record(product,{phase:'revalidation',stage:'provider',decision:'deferred',
+        reasonCode:'staff_listing_not_returned',nextAction:'Review the US listing manually if stale; keep the last verified state.'});
+    }
     let confirmedIds = [];
 
     if (missing.length > 0) {

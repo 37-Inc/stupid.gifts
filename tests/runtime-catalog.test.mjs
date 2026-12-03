@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
 import {exportRuntimeCatalog} from '../scripts/catalog/export-runtime-catalog.ts';
+import {serveProductMedia} from '../workers/site/product-media.ts';
 import {runtimeDigest,runtimeOverlayKey} from '../lib/catalog/runtime-catalog.ts';
 import {createRuntimeCatalogReader} from '../workers/site/runtime-data.ts';
 import {createContentRequestStore} from '../lib/catalog/content-admin.ts';
@@ -35,6 +36,19 @@ async function fixture(t){
   const env={RUNTIME_CATALOG_ENABLED:'true',DB:db,CATALOG_DATA:{async get(key){const bytes=objects.get(key.replace(/^catalog-v1\//,''));return bytes?{async arrayBuffer(){return new Uint8Array(bytes).buffer;}}:null;}}};
   return{sql,db,store,objects,events,time,snapshot,publish,env,loseAck(){lost=true;}};
 }
+test('a licensed base photo is served only at the exact published ASIN path',async t=>{
+  const f=await fixture(t),p=f.snapshot.products[0],path='/images/product-media/'+p.id+'/'+'a'.repeat(64)+'.png';
+  p.imageUrl=path;
+  await f.publish(f.snapshot);
+  const view=await createRuntimeCatalogReader(()=>f.time.now)(f.env);
+  const bucket={get:key=>{assert.equal(key,path.slice('/images/product-media/'.length));return {size:3,body:new Response('png').body};}};
+  const read=pathname=>{const url=new URL(pathname,'https://stupid.gifts');return serveProductMedia(new Request(url),url,view,bucket,()=>f.time.now);};
+  assert.equal(await (await read(path)).text(),'png');
+  assert.equal((await read(path.replace('.png','.jpg'))).status,404);
+  assert.equal((await read(path.replace(p.id,f.snapshot.products[1].id))).status,404);
+  const bad=structuredClone(f.snapshot);bad.products[1].imageUrl=path;
+  await assert.rejects(f.publish(bad),/runtime_local_image_not_bound/);
+});
 test('finite DTOs register original retention BEFORE upload and remain outside permanent base; missing/expired overlays use cleared data',async t=>{
   const f=await fixture(t),finite={...product(1),description:'A finite supplier observation.',imageUrl:'https://m.media-amazon.com/images/I/fixture.jpg',eligibleUntil:new Date(f.time.now+20000).toISOString(),persistent:product(1)};
   f.snapshot.products[0]=finite;const exported=await f.publish(f.snapshot),ref=exported.data.overlays[0],key=runtimeOverlayKey(ref).slice(11),body=f.objects.get(key);

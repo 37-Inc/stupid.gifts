@@ -467,6 +467,49 @@ async function setup(t,{noPrior=false,at=NOW,permanent=0,held=0,discovered=0,rea
     }};
 }
 
+test('COMPOSED runtime driver publishes a manual staff listing from its saved preparation without a supplier lookup',async t=>{
+  const {prepareStaffProduct,staffReady}=await import('../scripts/catalog/staff-preparation.mjs');
+  const {createOperatorStateStore}=await import('../scripts/catalog/operator-state-store.ts');
+  const {manualAdmission}=await import('../scripts/catalog/manual-admission.mjs');
+  const {prepareCatalogProducts}=await import('../scripts/catalog/prepare-products.mjs');
+  const f=await setup(t,{permanent:2,held:1}),{store}=await f.enableRuntimeDelta();
+  const base=path.dirname(f.options.configPath),day=NOW.slice(0,10),asin='B000005000';
+  const runtime={base,care:base+'/care',durable:store,state:createOperatorStateStore(base,store)};
+  const payload={asin,manual:{listingUrl:'https://www.amazon.com/dp/'+asin,title:'Crab tape dispenser',
+    description:'A crab holds a roll of tape between its claws.',inStockAt:NOW,photoPermission:'Fixture seller permission'},
+    photo:{format:'png',sha256:'a'.repeat(64),bytes:100}};
+  const row={request_id:'test-manual-admission',created_at:NOW,payload_json:JSON.stringify(payload)};
+  const prepare=async({manual,tag,...input})=>prepareCatalogProducts({...input,...manualAdmission(manual,tag,input.evidence,
+    async(products,_telemetry,proof)=>{
+      const embedding=Array(1536).fill(0.1),model='text-embedding-3-small';
+      await proof.embeddings({products,model,inputs:[payload.manual.title+'. '+payload.manual.description],response:{model,data:[{index:0,embedding}]}});
+      return new Map([[asin,embedding]]);
+    })});
+  await prepareStaffProduct({runtime,repository:f.dependencies.repository,source:f.config.codeSha,db:f.local,row,day,now:f.now,prepare});
+  const pin=await staffReady(runtime,day,asin),file=path.join(base,'staff.json');
+  await put(file,pin);
+  f.dependencies.staffRuntime=runtime;
+  f.config.inputs.staffPreparation={path:file,sha256:sha256(await fs.readFile(file)),observedAt:NOW};
+  f.config.publication.releaseId=f.config.runId;
+  f.config.cadence={day,featuredIds:[],runKey:f.config.runId,admitAsins:[asin]};
+  f.config.backfillLimit=0;await f.configure();
+  const applied=await f.run('start',undefined,{publicationOnly:true});
+  assert.equal(applied.reason,'awaiting_reviewed_approval',JSON.stringify(applied));
+  const result=await f.run('resume',await f.approve(),{publicationOnly:true});
+  assert.equal(result.state,'finalized',JSON.stringify(result));
+  assert.equal(f.calls.getItems+f.calls.search+f.calls.chat+f.calls.embedding,0);
+  const head=f.sql.prepare('SELECT * FROM catalog_runtime_head').get();
+  assert.equal(head.release_id,f.config.publication.releaseId);
+  const {data_sha256,catalog_revision}=f.sql.prepare('SELECT * FROM catalog_runtime_publications WHERE release_id=?').get(head.release_id);
+  const data=JSON.parse((await store.get('public-catalog/'+data_sha256+'.json')).bytes);
+  const p=data.snapshot.products.find(p=>p.id===asin);
+  assert.equal(p.title,payload.manual.title);assert.equal(p.description,payload.manual.description);
+  assert.equal(p.imageUrl,'/images/product-media/'+asin+'/'+payload.photo.sha256+'.png');
+  assert.equal(p.affiliateUrl,payload.manual.listingUrl+'?tag=goose-gifts-37-20');
+  assert.ok(!JSON.stringify(data).includes(payload.manual.photoPermission));
+  assert.ok(f.sql.prepare('SELECT 1 FROM catalog_public_products WHERE catalog_revision=? AND product_id=?').get(catalog_revision,asin));
+});
+
 test('COMPOSED runtime driver prepares owner-free then publishes the same saved cohort without providers or index waits',async t=>{
   const f=await setup(t,{permanent:2,held:1}),runtime=await f.enableRuntimeDelta();
   f.config.publication.releaseId=f.config.runId;
