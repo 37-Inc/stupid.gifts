@@ -102,6 +102,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny white elephant gifts people will actually steal, with useful gag-gift ideas, real product images, and current affiliate links.',
     intro: 'The best white elephant gift gets a quick laugh, makes sense from across the room, and gives people a reason to steal it instead of politely passing.',
     keywords: ['white elephant', 'secret santa', 'party', 'exchange', 'holiday', 'funny', 'gag'],
+    curatedProductIds: ['B0HTH638Z6'], // How to Survive a Family Dinner
+    includeKeywordMatches: true,
     editorialHeading: 'Choose for the exchange, not one perfect recipient',
     editorialAside: 'A four-part steal test',
     editorialSections: [
@@ -362,6 +364,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     curatedProductIds: [
       'B0CYKK1167', // Fortune-telling pickle
       'B07VLBVQBP', // Crab spoon rest
+      'B0HTCBDVYJ', // How to Grow Your Pencil
       '0762460806', // Desktop boxing set
       'B082SHCSH6', // Tortilla blanket
       'B0CRRWZHK1', // Sheep toilet paper holders
@@ -497,6 +500,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Find white elephant gifts for adults, funny party exchange ideas, and weird gag products.',
     intro: 'Adult gift exchanges reward gifts that are clear, funny, and just useful enough to keep after the laugh.',
     keywords: ['white elephant', 'adult', 'adults', 'party', 'exchange', 'gag', 'weird', 'funny'],
+    curatedProductIds: ['B0HTCBDVYJ'], // How to Grow Your Pencil
+    includeKeywordMatches: true,
   },
   {
     slug: 'gifts-for-people-who-have-everything',
@@ -625,6 +630,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny Christmas gifts, holiday gag gifts, stocking stuffers, and white elephant-ready products.',
     intro: 'Christmas gag gifts work best when they fit the person, the party, or the stocking without needing a long setup.',
     keywords: ['christmas', 'holiday', 'stocking', 'white elephant', 'secret santa', 'party', 'gag', 'funny'],
+    curatedProductIds: ['B0HTH638Z6'], // How to Survive a Family Dinner
+    includeKeywordMatches: true,
   },
   {
     slug: 'funny-valentines-gifts',
