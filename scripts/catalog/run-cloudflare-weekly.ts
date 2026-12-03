@@ -597,7 +597,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
     }
     const hydrationOwner=saved?await recoverMarkedReviewedActivation({db,workspace:ws,saved:{sha256:saved.sha256,checkpoint:cp},config:config.publication,
       retry:reviewedUploadRetry,finishAuthorization:finish?.authorization}):null;
-    const write=async(patch:Partial<WorkspaceCheckpoint>)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value);
+    const write=async(patch:Partial<WorkspaceCheckpoint>,journal?:unknown)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value,journal);
       saved=next;cp=next.checkpoint;await dependencies.checkpointSaved?.({workspace:ws,checkpoint:next});};
     if(cp.phase==='phase_failed'&&dependencies.repairSavedAdmission){
       await repairSavedAdmissionFromOutputs({ws,db,config,configSha256:options.configSha256,now,checkpoint:cp,write});
@@ -634,9 +634,12 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
       let applying:{current:MutationOwner}|undefined;
       const journal=createReviewedPhaseJournal({initial,read:(ref:ArtifactRef)=>readOrdered(ws,ref),readReceipt:(ref:ArtifactRef)=>ws.readReceipt(ref),
         put:(value:unknown)=>putOrdered(ws,value,now(),'phase'),
-        save:async(value:unknown)=>{const pin=config.publication.runtimeCatalog?.mode==='public-delta'
-          ?await ws.putPublicationControl('phase-journal',value):await putOrdered(ws,value,now(),'phase');
-          await write({...(applying?{owner:applying.current}:{}),state:{...state(),automationJournal:{sha256:pin.sha256,reference:pin.reference}}});}});
+        save:async(value:unknown)=>{
+          const patch=applying?{owner:applying.current}:{};
+          if(config.publication.runtimeCatalog?.mode==='public-delta')return write(patch,value);
+          const pin=await putOrdered(ws,value,now(),'phase');
+          await write({...patch,state:{...state(),automationJournal:{sha256:pin.sha256,reference:pin.reference}}});
+        }});
       if(cp.phase==='created'||cp.phase==='phases_running'){
         const phases=config.cadence!.automation?automatedCatalogPhases(config.cadence!.automation,{runId:config.runId,photosOnly:config.cadence!.photosOnly})
           :[exactProductAdmissionPhase(config.cadence!.admitAsins)];

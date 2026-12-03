@@ -32,6 +32,12 @@ from already absent and reports remaining due rows and the oldest deadline.
 means inspect the error code even if publication succeeded. Leave unconfirmed
 rows for retry; never clear them by hand.
 
+For public-delta runs the checkpoint itself registers its phase journal.
+The two immutable files upload together before one conditional head update.
+Readers still accept older separate registrations. Use the run's source (or
+a compatible newer reader) for recovery. Per-request accounting, owner checks
+and receipt reconciliation still run; a log line is not a committed write.
+
 ### November 11 speed and clock changes
 
 - Data-only care no longer installs the isolated legacy uploader. Only explicit
