@@ -452,6 +452,8 @@ async function setup(t,{noPrior=false,at=NOW,permanent=0,held=0,discovered=0,rea
       const nextContext={...context,priorPublication:seal.publication,publicationReceiptWatermark:sql.prepare('SELECT max(rowid) n FROM publication_receipts').get().n};
       await put(config.inputs.context.path,nextContext);config.inputs.context.sha256=sha256(await fs.readFile(config.inputs.context.path));
       config.publication.runtimeCatalog={schemaVersion:1,mode:'public-delta',previousReleaseId:receipt.release_id,previousDataSha256:exported.dataSha256,homepageRevision:0};
+      const picks=Array.from({length:24},(_,i)=>'pick-'+i);
+      config.publication.homepage={schemaVersion:1,day:NOW.slice(0,10),anchors:picks.slice(0,6),rotation:picks.slice(6)};
       config.publication.prior={directory:null,manifestSha256:exported.dataSha256,releaseId:receipt.release_id,versionReference:PRIOR_VERSION};
       options.durable=store;workspaceOptions.durable=store;return{store,objects,seal};
     },
@@ -502,6 +504,8 @@ test('COMPOSED runtime driver publishes a manual staff listing from its saved pr
   assert.equal(result.state,'finalized',JSON.stringify(result));
   assert.equal(f.calls.getItems+f.calls.search+f.calls.chat,0);
   assert.equal(f.calls.embedding,1);
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM content_admin_requests WHERE resource='/collections/homepage'").get().n,0,
+    'a staff addition must not consume the revision reserved by the morning editor');
   const head=f.sql.prepare('SELECT * FROM catalog_runtime_head').get();
   assert.equal(head.release_id,f.config.publication.releaseId);
   const {data_sha256,catalog_revision}=f.sql.prepare('SELECT * FROM catalog_runtime_publications WHERE release_id=?').get(head.release_id);
@@ -532,6 +536,8 @@ test('COMPOSED runtime driver prepares owner-free then publishes the same saved 
   assert.equal(f.calls.getItems,paid.getItems);const approval=await f.approve();
   const result=await f.run('resume',approval,{publicationOnly:true});assert.equal(result.state,'finalized',JSON.stringify(result));
   assert.equal(result.catalogSeal.kind,'runtime-delta-seal');assert.equal(result.catalogSeal.nativeHistorySha256,runtime.seal.nativeHistorySha256);
+  const edition=f.sql.prepare("SELECT payload_json FROM catalog_runtime_collections WHERE name='/collections/homepage'").get();
+  assert.deepEqual(JSON.parse(edition.payload_json).edition,f.config.publication.homepage);
   assert.equal(f.calls.upsert+f.calls.delete+f.calls.build+f.calls.upload+f.calls.activate,0);
   assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,f.config.publication.releaseId);
   assert.equal(f.sql.prepare('SELECT state FROM catalog_build_requests WHERE release_id=?').get(f.config.publication.releaseId).state,'resolved');

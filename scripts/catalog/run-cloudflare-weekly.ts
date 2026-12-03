@@ -839,6 +839,9 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         return{state:'attention',phase:cp.phase,errorCode,budget:await ws.budget()};
       }
     }
+    // Admissions and photo runs carry the existing lineup for reference. Re-saving
+    // it would invalidate a concurrent morning editor's expected revision.
+    const editHomepage=!config.cadence?.photosOnly&&!config.cadence?.admitAsins;
     if(cp.phase==='phases_complete'&&config.publication.runtimeCatalog?.mode==='public-delta'){
       if(!cp.pins.approval){
         if(!options.approval)return{state:'pending',phase:cp.phase,reason:'awaiting_reviewed_approval',budget:await ws.budget()};
@@ -859,13 +862,13 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
       const head=(await db.prepare(`SELECT r.*,p.data_sha256 FROM catalog_runtime_head h JOIN catalog_runtime_publications p
         ON p.release_id=h.release_id JOIN publication_receipts r ON r.release_id=p.release_id WHERE h.singleton=1 AND h.enabled=1`).all<Record<string,unknown>>()).results;
       if(head.length!==1)throw Error('runtime_predecessor_changed');const {data_sha256,...previousReceipt}=head[0];
-      if(!config.cadence?.photosOnly)await applyReviewedRuntimeHomepage({db,homepage:config.publication.homepage,
+      if(editHomepage)await applyReviewedRuntimeHomepage({db,homepage:config.publication.homepage,
         expectedRevision:config.publication.runtimeCatalog.homepageRevision,baseCatalogRevision:String(previousReceipt.catalog_revision),runReference:config.runId,at:now()});
       const prepared=await prepareRuntimeDeltaPublication({db,store:options.durable,owner:cp.owner,
         approval:await ws.readArtifact(cp.pins.approval) as unknown as ApprovedCohortRequest['approval'],approvalSha256:cp.pins.approval.sha256,
         previous:{releaseId:String(previousReceipt.release_id),receiptSha256:sha256(canonicalJson(previousReceipt)),dataSha256:String(data_sha256)},
         nativeHistorySha256,releaseId:config.publication.releaseId,codeSha:config.codeSha,runReference:config.runId,now:new Date(now()),
-        homepage:config.publication.homepage,merchandising:config.publication.merchandising,
+        homepage:editHomepage?config.publication.homepage:undefined,merchandising:config.publication.merchandising,
         summary:await ws.readArtifact(cp.pins.publicationSummary??cp.phaseComplete!) as Record<string,unknown>});
       const s=prepared.seal,runtime={schemaVersion:1 as const,configSha256:options.configSha256,requestId:sha256(encodeBuildRequest(s.request)),
         runReference:config.runId,releaseId:s.publication.releaseId,dataSha256:s.dataSha256,sourceSnapshotSha256:s.snapshotSha256,
@@ -1040,7 +1043,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         config={...config,publication:{...config.publication,merchandising}};
       }
       const result=config.publication.runtimeCatalog?await publishRuntimeCatalog({db,owner:cp.owner!,revision,requestId:String(state().requestId),runReference:config.runId,
-        workspace:ws,config:config.publication,configSha256:options.configSha256,editHomepage:!config.cadence?.photosOnly,
+        workspace:ws,config:config.publication,configSha256:options.configSha256,editHomepage,
         retainOriginalFailedTelemetry:await retainedFailedAdmission(ws,db,config,options.configSha256),
         store:options.durable??(()=>{throw Error('runtime_durable_store_required');})()})
         :await executePublication({db,owner:cp.owner!,revision,approvedCatalog:revision,requestId:String(state().requestId),runReference:config.runId,workspace:ws,
