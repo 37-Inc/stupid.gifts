@@ -3,6 +3,8 @@ name: Catalog core
 on:
   pull_request:
     paths:
+      - '.nvmrc'
+      - 'tests/node-runtime.test.mjs'
       - '.github/workflows/catalog-core.yml'
       - 'scripts/catalog/**'
       - 'scripts/ops/**'
@@ -41,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.1'
+          node-version-file: '.nvmrc'
       - name: Install the reviewed isolated uploader runtime
         run: |
           sudo apt-get update

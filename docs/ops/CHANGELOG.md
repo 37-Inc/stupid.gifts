@@ -1,9 +1,10 @@
 # goose.gifts — Running Changelog & Plan
 
-## 2026-11-16 — Node 26 development and operator toolchain
+## 2026-12-03 — Node 26 development and operator toolchain
 
-[owner+codex] Qualify Node 26.13.1 for the local build/tests and all setup-node
-workflow pins; align the package engine, lockfile and nvm selection and remove
+[owner+codex] Qualify Node 26.13.1 for the local build/tests and catalog
+workflows. The independent ChatGPT prototype stays on its own engine.
+Read the same .nvmrc in CI and operator guards; align the package engine and remove
 obsolete Node 22 launcher fallbacks. This changes the build/operator toolchain,
 not the Cloudflare Workers runtime or compatibility date. No production
 publication, data migration or provider configuration change is included.

@@ -17,7 +17,7 @@ appear only once in an edition; there are no inferred keyword/category gates.
 The hosted editor uses the selection rules below automatically. The local
 preview/select commands are a fallback for an explicitly reconciled local
 operation, never a concurrent publisher. Use the same clean, accepted operator
-and scrubbed Node22 environment as catalog care.
+and scrubbed Node environment as catalog care.
 
 Run `npm run catalog:homepage -- preview` (or `brief` if a visual browser is
 unavailable). This reads only the last accepted public D1 projection: up to20

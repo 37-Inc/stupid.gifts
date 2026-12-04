@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
@@ -113,7 +114,7 @@ function sendSlack(message){
   return{messageId};
 }
 export async function main(){
-  if(!process.versions.node.startsWith('22.'))throw Error('campaign_operator_requires_node22');
+  requireOperatorNode();
   const [command,arg,...rest]=process.argv.slice(2);
   if(!['status','import','research','review','digest','test-notification'].includes(command)||rest.length||command==='digest'&&arg&&arg!=='--send'
     ||['status','test-notification'].includes(command)&&arg||['import','research','review'].includes(command)&&!arg)throw Error('campaign_operator_command');

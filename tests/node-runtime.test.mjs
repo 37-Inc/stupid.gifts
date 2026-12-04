@@ -1,25 +1,41 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {requireOperatorNode} from '../scripts/catalog/operator-node.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
-test('local, install and CI Node versions stay on the qualified Node 26 line', () => {
+test('catalog operators, engines and CI follow the repository runtime', () => {
   const version = read('.nvmrc').trim();
-  assert.match(version, /^26\.\d+\.\d+$/);
-  assert.equal(JSON.parse(read('package.json')).engines.node, '26.x');
-  assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, '26.x');
-  let count = 0;
+  const major = version.split('.')[0];
+  requireOperatorNode();
+  requireOperatorNode(major+'.0.0');
+  assert.throws(()=>requireOperatorNode('0.0.0'), /catalog_operator_node_mismatch/);
+  assert.equal(JSON.parse(read('package.json')).engines.node, major+'.x');
+  assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, major+'.x');
   for (const file of readdirSync(new URL('../.github/workflows/', import.meta.url))) {
-    if (!/\.ya?ml$/.test(file)) continue;
-    for (const match of read(`.github/workflows/${file}`).matchAll(/node-version:\s*['"]([^'"]+)['"]/g)) {
-      assert.equal(match[1], version, file);
-      count++;
-    }
+    if (!/\.ya?ml$/.test(file) || file==='chatgpt.yml') continue; // isolated prototype
+    const yaml=read(`.github/workflows/${file}`);
+    assert.equal(yaml.match(/node-version-file: '\.nvmrc'/g)?.length??0,
+      yaml.match(/actions\/setup-node@/g)?.length??0,file);
+    assert.doesNotMatch(yaml,/node-version:/);
   }
-  assert.ok(count >= 10, 'check all existing CI and operator setup-node pins');
   assert.doesNotMatch(read('scripts/ops/pull-env.sh'), /\/node\/v22\./);
   assert.match(read('tests/fixtures/upload-isolation.Dockerfile'), new RegExp(`^FROM node:${version.replaceAll('.', '\\.')}\\b`));
   assert.doesNotMatch(read('tests/fixtures/upload-isolation.Dockerfile'), /experimental-transform-types/);
   assert.doesNotMatch(read('.github/workflows/catalog-hosted-proof.yml'), /experimental-transform-types/);
+});
+
+test('real CLI entry points pass the runtime guard, then reject invalid offline invocations',()=>{
+  for(const [script,args,reason] of [
+    ['hosted-coordinator',Array(6).fill('invalid'),/catalog_hosted_(runner|invocation)/],
+    ['deploy-runtime-app',[],/runtime_app_source_not_clean_or_current_main/],
+    ['build-runtime-app',[],/runtime_app_arguments/],
+  ]){
+    const child=spawnSync(process.execPath,['--import','tsx',`scripts/catalog/${script}.mjs`,...args],
+      {encoding:'utf8',env:{HOME:'/home/runner',PATH:process.env.PATH,GITHUB_SHA:'invalid'}});
+    assert.equal(child.status,1,script);
+    assert.match(child.stderr,reason,script);
+  }
 });
