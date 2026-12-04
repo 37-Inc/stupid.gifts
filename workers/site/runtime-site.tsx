@@ -16,13 +16,18 @@ import {projectCard} from '../../static-site/lib/card-shard.ts';
 import {guides,selectGuideProducts,guideSchema} from '../../static-site/lib/guides.ts';
 import {createRelatedGiftSelector} from '../../static-site/lib/related-gifts.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
+import {SHOW_PRIORITY_COUNT} from '../../static-site/lib/show-lineup.ts';
 import {buildGiftPageSchema} from '../../lib/gift-page-schema.ts';
 import {shortProductName} from '../../static-site/lib/product-presentation.ts';
 import {PHOTO_SHARD_SIZE,PHOTO_PLACEHOLDER} from '../../static-site/lib/photo-shard.ts';
+import type {CatalogPhoto} from '../../static-site/lib/photo-shard.ts';
 import type {CatalogD1} from '../../lib/catalog/storage/d1.ts';
 import {createStaticFeedPlan} from './feed.ts';
+import {PRODUCT_PHOTO_ROOT} from '../../lib/catalog/product-photos.ts';
+import {serveProductMedia} from './product-media.ts';
+import type {ProductMediaBucket} from './product-media.ts';
 
-export type RuntimeSiteEnv=SiteEnv&RuntimeCatalogEnv&{DB:CatalogD1};
+export type RuntimeSiteEnv=SiteEnv&RuntimeCatalogEnv&{DB:CatalogD1;PRODUCT_MEDIA?:ProductMediaBucket};
 export interface RuntimeSiteOptions {
   codeSha:string;releaseId:string;manifestSha256:string;clientPath:string;cssPath:string;brandOgPath?:string;analytics?:boolean;
   now?:()=>number;readView?:(env:RuntimeSiteEnv)=>Promise<RuntimeCatalogView>;
@@ -101,14 +106,15 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
   const virtual=new Map<string,{value:unknown;deadline:number}>();
   const photoVersion=await runtimeDigest(canonicalJson({revision:snapshot.catalogRevision,photos:snapshot.products.filter(p=>p.persistent&&p.eligibleUntil!==null).map(p=>[p.id,p.imageUrl,p.eligibleUntil])}));
   const photoBase='/catalog/'+photoVersion,index:{schemaVersion:1;status:'ready';version:string;products:Record<string,{shard:number;eligibleUntil:string}>}={schemaVersion:1,status:'ready',version:photoVersion,products:{}};
-  const photoGroups=new Map<string,PublicCatalogProduct[]>();
+  const photoGroups=new Map<string,PublicCatalogProduct[]>(),photos=new Map<string,CatalogPhoto>();
   for(const p of snapshot.products)if(p.persistent&&p.eligibleUntil!==null&&catalogDeadline(p.eligibleUntil)>at&&p.imageUrl.startsWith('https://')){
     const group=photoGroups.get(p.eligibleUntil)??[];group.push(p);photoGroups.set(p.eligibleUntil,group);}
   let photoShard=0;
   for(const [eligibleUntil,group]of photoGroups)for(let i=0;i<group.length;i+=PHOTO_SHARD_SIZE){const batch=group.slice(i,i+PHOTO_SHARD_SIZE);photoShard++;
-    for(const p of batch)index.products[p.id]={shard:photoShard,eligibleUntil};
+    const images=Object.fromEntries(batch.map(p=>[p.id,{imageUrl:p.imageUrl,eligibleUntil}]));
+    for(const [id,photo] of Object.entries(images)){index.products[id]={shard:photoShard,eligibleUntil};photos.set(id,photo);}
     virtual.set(`${photoBase}/photos-${photoShard}.json`,{value:{schemaVersion:1,status:'ready',version:photoVersion,eligibleUntil,
-      images:Object.fromEntries(batch.map(p=>[p.id,{imageUrl:p.imageUrl,eligibleUntil}]))},deadline:Date.parse(eligibleUntil)});}
+      images},deadline:Date.parse(eligibleUntil)});}
   virtual.set(photoBase+'/photos.json',{value:index,deadline:Math.min(...Object.values(index.products).map(p=>Date.parse(p.eligibleUntil)))});
   const ranked=picturedOpening(await browseProducts(products,snapshot,edition),index.products),cards=ranked.map(projectCard);
   const version=await runtimeDigest(JSON.stringify({schemaVersion:1,initialBrowseCount:24,feedShardSize:24,randomPoolLimit:48,catalogRevision:snapshot.catalogRevision,cards})),base='/catalog/'+version;
@@ -124,6 +130,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     eligibleUntil:p.eligibleUntil,persistentIndexable:Boolean(base)};}
   for(const p of snapshot.heldProducts)routes[p.path]={...pageRoute(p.path,false),state:'held'};
   for(const guide of guides)routes['/gift-guides/'+guide.slug]=pageRoute('/gift-guides/'+guide.slug,selectGuideProducts({...snapshot,products},guide,at).length>0);
+  const listedGuides=guides.filter(guide=>routes['/gift-guides/'+guide.slug].indexable);
   const manifest:SiteAssetManifest={schemaVersion:1,dataKind:'catalog',sourceMode:'stupid-production',siteIdentitySha256:'0'.repeat(64),releaseId:options.releaseId,codeSha:options.codeSha,
     catalogRevision:snapshot.catalogRevision,catalogSnapshotSha256:view.head.snapshotSha256,generatedAt:snapshot.generatedAt,nextExpiry:null,
     productCount:snapshot.products.length,slugCount:snapshot.products.length+snapshot.heldProducts.length+snapshot.slugHistory.length,vectorSyncWatermark:0,priorReleaseId:null,
@@ -142,7 +149,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
   };
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
-  return{snapshot,products,ranked,cards,version,base,feedCount,virtual,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,api,bySlug,byId,related,names,showIds,activeName};
+  return{snapshot,products,ranked,cards,version,base,feedCount,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,api,bySlug,byId,related,names,showIds,activeName,listedGuides};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -159,7 +166,7 @@ async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
 }
 function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSiteOptions,now:()=>number){
   const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,version:p.version,next:null,poolSize:p.cards.slice(0,48).length,
-    action:'/',guides:guides.map(({slug,title,intro})=>({slug,title,intro})),analytics:options.analytics===true,
+    action:'/',guides:p.listedGuides.map(({slug,title,intro})=>({slug,title,intro})),analytics:options.analytics===true,
     disclosures:view.data.disclosures??{},photoIndex:p.photoIndex,photoSlots:p.photoSlots,eligibleUntil:null};
   let title='That gift wandered off.',description='We couldn’t find that page.',status=200,indexable=true,schema:unknown;
   if(path==='/'){props.kind='home';props.cards=p.cards.slice(0,24);props.next=p.feedCount?p.base+'/feed-1.json':null;indexable=props.cards.length>0;
@@ -228,6 +235,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         if(hit?.status===200&&Number.isFinite(until)&&until>now())return finish(photoResponse(hit,until,now(),'HIT'));
       }catch{/* A cache outage must not interrupt the normal validated read. */}
       const view=await read(env);catalogRevision=view.head.catalogRevision;
+      if(path.startsWith(PRODUCT_PHOTO_ROOT))return finish(await serveProductMedia(request,url,view,env.PRODUCT_MEDIA,now));
       if(options.handleRequest){const result=await options.handleRequest(request,env,view);if(result)return finish(result);}
       if(path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'){
         if(!['GET','HEAD'].includes(request.method))return finish(new Response(null,{status:405,headers:{Allow:'GET, HEAD'}}));
@@ -254,7 +262,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(Object.hasOwn(view.data.assets,path))return finish(await runtimePublicAsset(request,env,view,path,now));
       if(path==='/robots.txt')return finish(new Response('User-agent: *\nAllow: /\nDisallow: /h\nDisallow: /api/\nSitemap: '+ORIGIN+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}}));
       if(path==='/sitemap.xml'||path==='/sitemap/0.xml'){
-        const paths=['/','/gift-guides','/random-gift','/privacy',...guides.filter(g=>p.manifest.routes['/gift-guides/'+g.slug].indexable).map(g=>'/gift-guides/'+g.slug),...p.products.filter(product=>{
+        const paths=['/','/gift-guides','/random-gift','/privacy',...p.listedGuides.map(g=>'/gift-guides/'+g.slug),...p.products.filter(product=>{
           const route=p.manifest.routes['/gifts/'+product.slug];return catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
         }).map(product=>'/gifts/'+product.slug)];
         return finish(new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(path=>'<url><loc>'+escape(ORIGIN+path)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}}));
@@ -274,11 +282,27 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       value.props.analytics=options.analytics===true&&env.ENVIRONMENT==='production';
       if(path==='/random-gift'&&url.searchParams.has('gift')){value.status=404;value.indexable=false;value.props.kind='missing';}
       const indexable=value.indexable&&!url.searchParams.has('q')&&env.ENVIRONMENT==='production';
-      const stream=await renderToReadableStream(<RuntimeApp {...value.props}/>);await stream.allReady;
-      const html=await new Response(stream).text();
+      const og=await pageOg(view,value.props,now())??options.brandOgPath;
+      if(value.props.kind==='show'&&!url.searchParams.has('ids')&&!url.searchParams.has('q')){
+        // These are the same finite entries the photo shards serve, not durable
+        // product fields. Only the no-store saved lineup gets first-row URLs.
+        const at=now(),photos=Object.fromEntries(value.props.products.slice(0,SHOW_PRIORITY_COUNT).flatMap(product=>{
+          const photo=p.photos.get(product.id);
+          return product.imageUrl===PHOTO_PLACEHOLDER&&photo&&catalogDeadline(photo.eligibleUntil)>at?[[product.id,photo]]:[];
+        }));
+        if(Object.keys(photos).length)value.props.initialShowPhotos=photos;
+      }
+      const render=async()=>{
+        const stream=await renderToReadableStream(<RuntimeApp {...value.props}/>);await stream.allReady;
+        return new Response(stream).text();
+      };
+      let html=await render();
+      if(value.props.initialShowPhotos&&Object.values(value.props.initialShowPhotos).some(photo=>catalogDeadline(photo.eligibleUntil)<=now())){
+        delete value.props.initialShowPhotos;
+        html=await render();
+      }
       // An SSR read can cross a finite content deadline. Never emit that body.
       if(catalogDeadline(value.props.eligibleUntil)<=now())return finish(json({error:'Catalog data expired'},503));
-      const og=await pageOg(view,value.props,now())??options.brandOgPath;
       const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
         '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
         '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+

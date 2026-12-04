@@ -452,6 +452,8 @@ async function setup(t,{noPrior=false,at=NOW,permanent=0,held=0,discovered=0,rea
       const nextContext={...context,priorPublication:seal.publication,publicationReceiptWatermark:sql.prepare('SELECT max(rowid) n FROM publication_receipts').get().n};
       await put(config.inputs.context.path,nextContext);config.inputs.context.sha256=sha256(await fs.readFile(config.inputs.context.path));
       config.publication.runtimeCatalog={schemaVersion:1,mode:'public-delta',previousReleaseId:receipt.release_id,previousDataSha256:exported.dataSha256,homepageRevision:0};
+      const picks=Array.from({length:24},(_,i)=>'pick-'+i);
+      config.publication.homepage={schemaVersion:1,day:NOW.slice(0,10),anchors:picks.slice(0,6),rotation:picks.slice(6)};
       config.publication.prior={directory:null,manifestSha256:exported.dataSha256,releaseId:receipt.release_id,versionReference:PRIOR_VERSION};
       options.durable=store;workspaceOptions.durable=store;return{store,objects,seal};
     },
@@ -466,6 +468,56 @@ async function setup(t,{noPrior=false,at=NOW,permanent=0,held=0,discovered=0,rea
       const file=path.join(directory,`${config.runId}-explicit-reviewed-postphase.json`);await put(file,approval);return{path:file,sha256:sha256(await fs.readFile(file))};
     }};
 }
+
+test('COMPOSED runtime driver publishes a manual staff listing from its saved preparation without a supplier lookup',async t=>{
+  const {prepareStaffProduct,staffReady}=await import('../scripts/catalog/staff-preparation.mjs');
+  const {createOperatorStateStore}=await import('../scripts/catalog/operator-state-store.ts');
+  const {manualAdmission}=await import('../scripts/catalog/manual-admission.mjs');
+  const {prepareCatalogProducts}=await import('../scripts/catalog/prepare-products.mjs');
+  const {generateProductEmbeddings}=await import('../scripts/ops/prefetch-catalog.mjs');
+  const {providerEnvironment,scopedProviders}=await import('../scripts/catalog/run-cloudflare-weekly.ts');
+  const f=await setup(t,{permanent:2,held:1}),{store}=await f.enableRuntimeDelta();
+  const base=path.dirname(f.options.configPath),day=NOW.slice(0,10),asin='B000005000';
+  const runtime={base,care:base+'/care',durable:store,state:createOperatorStateStore(base,store)};
+  const payload={asin,manual:{listingUrl:'https://www.amazon.com/dp/'+asin,title:'Crab tape dispenser',
+    description:'A crab holds a roll of tape between its claws.',inStockAt:NOW,photoSource:'Seller attachment',photoPermission:'Fixture seller permission'},
+    photo:{format:'png',sha256:'a'.repeat(64),bytes:100}};
+  const row={request_id:'test-manual-admission',created_at:NOW,payload_json:JSON.stringify(payload)};
+  const env=await providerEnvironment(f.config,ref=>{
+    assert.equal(ref.service,f.config.credentials.openai.service);
+    return f.dependencies.resolveToken(ref);
+  },true,false);
+  const prepare=({manual,tag,...input})=>scopedProviders(env,()=>prepareCatalogProducts({
+    ...input,...manualAdmission(manual,tag,input.evidence,generateProductEmbeddings)
+  }));
+  await prepareStaffProduct({runtime,repository:f.dependencies.repository,source:f.config.codeSha,db:f.local,row,day,now:f.now,prepare});
+  const pin=await staffReady(runtime,day,asin),file=path.join(base,'staff.json');
+  await put(file,pin);
+  f.dependencies.staffRuntime=runtime;
+  f.config.inputs.staffPreparation={path:file,sha256:sha256(await fs.readFile(file)),observedAt:NOW};
+  f.config.publication.releaseId=f.config.runId;
+  f.config.cadence={day,featuredIds:[],runKey:f.config.runId,admitAsins:[asin]};
+  f.config.backfillLimit=0;await f.configure();
+  const applied=await f.run('start',undefined,{publicationOnly:true});
+  assert.equal(applied.reason,'awaiting_reviewed_approval',JSON.stringify(applied));
+  const result=await f.run('resume',await f.approve(),{publicationOnly:true});
+  assert.equal(result.state,'finalized',JSON.stringify(result));
+  assert.equal(f.calls.getItems+f.calls.search+f.calls.chat,0);
+  assert.equal(f.calls.embedding,1);
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM content_admin_requests WHERE resource='/collections/homepage'").get().n,0,
+    'a staff addition must not consume the revision reserved by the morning editor');
+  const head=f.sql.prepare('SELECT * FROM catalog_runtime_head').get();
+  assert.equal(head.release_id,f.config.publication.releaseId);
+  const {data_sha256,catalog_revision}=f.sql.prepare('SELECT * FROM catalog_runtime_publications WHERE release_id=?').get(head.release_id);
+  const data=JSON.parse((await store.get('public-catalog/'+data_sha256+'.json')).bytes);
+  const p=data.snapshot.products.find(p=>p.id===asin);
+  assert.equal(p.title,payload.manual.title);assert.equal(p.description,payload.manual.description);
+  assert.equal(p.imageUrl,'/images/product-media/'+asin+'/'+payload.photo.sha256+'.png');
+  assert.equal(p.affiliateUrl,payload.manual.listingUrl+'?tag=goose-gifts-37-20');
+  assert.ok(!JSON.stringify(data).includes(payload.manual.photoPermission));
+  assert.ok(!JSON.stringify(data).includes(payload.manual.photoSource));
+  assert.ok(f.sql.prepare('SELECT 1 FROM catalog_public_products WHERE catalog_revision=? AND product_id=?').get(catalog_revision,asin));
+});
 
 test('COMPOSED runtime driver prepares owner-free then publishes the same saved cohort without providers or index waits',async t=>{
   const f=await setup(t,{permanent:2,held:1}),runtime=await f.enableRuntimeDelta();
@@ -484,11 +536,18 @@ test('COMPOSED runtime driver prepares owner-free then publishes the same saved 
   assert.equal(f.calls.getItems,paid.getItems);const approval=await f.approve();
   const result=await f.run('resume',approval,{publicationOnly:true});assert.equal(result.state,'finalized',JSON.stringify(result));
   assert.equal(result.catalogSeal.kind,'runtime-delta-seal');assert.equal(result.catalogSeal.nativeHistorySha256,runtime.seal.nativeHistorySha256);
+  const edition=f.sql.prepare("SELECT payload_json FROM catalog_runtime_collections WHERE name='/collections/homepage'").get();
+  assert.deepEqual(JSON.parse(edition.payload_json).edition,f.config.publication.homepage);
   assert.equal(f.calls.upsert+f.calls.delete+f.calls.build+f.calls.upload+f.calls.activate,0);
   assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,f.config.publication.releaseId);
   assert.equal(f.sql.prepare('SELECT state FROM catalog_build_requests WHERE release_id=?').get(f.config.publication.releaseId).state,'resolved');
   assert.equal(await readMutationOwner(f.local,{environment:f.config.environment,indexName:f.config.vectorIndex.name}),null);
   assert.equal(f.sql.prepare('SELECT count(*) n FROM products').get().n,3);
+  const {timings_ms:timings}=JSON.parse(f.sql.prepare('SELECT finish_json FROM catalog_run_telemetry WHERE run_id=?').get(f.config.runId).finish_json);
+  assert.ok(timings.productApplication>0);
+  for(const key of ['applicationD1Reserve','applicationD1Request','applicationD1Settle','applicationIntentJournal'])
+    assert.ok(Number.isSafeInteger(timings[key])&&timings[key]>=0,key);
+  assert.equal(Object.hasOwn(timings,'applicationD1Engine'),false,'missing provider durations are not zero');
   const before=structuredClone(f.calls);assert.equal((await f.run('resume',undefined,{publicationOnly:true})).state,'finalized');
   assert.deepEqual(f.calls,before,'finalized readback cannot replay any provider work');
 });

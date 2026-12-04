@@ -6,6 +6,7 @@ import { isPurchasableAvailability, hasReviewedGiftShortCopy } from '../../lib/g
 import { editorialSourceHash } from '../ops/catalog-editorial-core.mjs';
 import { normalizedEditorialFacts, originalEditorialEquivalent } from '../../lib/catalog/editorial-equivalence.ts';
 import { canonicalDescriptionEmbeddingInput } from '../../lib/catalog/presentation.ts';
+import {catalogPhoto} from '../../lib/catalog/product-photos.ts';
 
 export type Row = Record<string, unknown>;
 /** Exact existing guard, restored inside an unpublished-URL repair batch. */
@@ -118,8 +119,12 @@ export function maintenanceEmbeddingText(p: SemanticProduct, verifiedText?: stri
   if(verifiedText===canonical)return canonical;
   return [p.punnyTitle,p.title,p.wittyDescription,p.sourceQuery,p.humorTags?.join(' ')].filter(Boolean).join('. ');
 }
+export function staffListing(p:SemanticProduct){
+  return Boolean(p.persistentBase&&catalogPhoto(p.id,p.persistentBase.imageUrl));
+}
 export function maintenanceRow(p: SemanticProduct): Row {
-  return { ...Object.fromEntries(FIELDS.filter(key => !['createdAt','updatedAt'].includes(key)).map(key => [snake(key),p[key] ?? null])),slug:p.slug };
+  return { ...Object.fromEntries(FIELDS.filter(key => !['createdAt','updatedAt'].includes(key)).map(key => [snake(key),p[key] ?? null])),slug:p.slug,
+    ...(staffListing(p)?{staff_listing:true}:{}) };
 }
 export function publishedMaintenanceProduct(p: SemanticProduct): boolean {
   if (hasReviewedGiftShortCopy({ editorialStatus:p.editorialStatus, isActive:p.isActive, editorialQualityScore: Number(p.editorialQualityScore),

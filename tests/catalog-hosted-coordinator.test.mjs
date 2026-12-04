@@ -33,6 +33,12 @@ test('resume-only coordination never creates a daily run when the queue is empty
 });
 
 test('publication progress streams split lines before exit and never echoes raw data or secrets',async()=>{
+  const home=value=>hostedPublicationProgress(JSON.stringify({notice:'homepage_editor',...value}));
+  assert.deepEqual(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4}),
+    {step:'homepage',outcome:'curated',historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4});
+  assert.equal(home({outcome:'curated',attention:null,historyDays:8,priorRotationRepeats:8,sweepOnlyPicks:4}),undefined);
+  assert.deepEqual(home({outcome:'last_good',attention:'private supplier body'}),{step:'homepage',outcome:'last_good',attention:'homepage_editor_unavailable'});
+  assert.equal(home({outcome:'last_good',attention:'homepage_save_failed'}).attention,'homepage_save_failed');
   const value={state:'publication_progress',phase:'package',completedBytes:1024,completedFiles:1,totalFiles:4,blocks:1,elapsedMs:17};
   const expected={state:'progress',step:'publication',phase:'package',completedBytes:1024,completedFiles:1,totalFiles:4,blocks:1,elapsedMs:17};
   assert.deepEqual(hostedPublicationProgress(JSON.stringify(value)),expected);
@@ -48,6 +54,12 @@ test('publication progress streams split lines before exit and never echoes raw 
   assert.deepEqual(hostedPublicationProgress(JSON.stringify(phase)),{...phase,state:'progress',step:'catalog'});
   assert.deepEqual(hostedPublicationProgress(JSON.stringify({...phase,state:'catalog_application_progress'})),{...phase,state:'progress',step:'application'});
   assert.equal(hostedPublicationProgress(JSON.stringify({...phase,state:'catalog_application_progress',product:'private'})),undefined);
+  const profile={state:'catalog_application_profile',elapsedMs:100,reserveMs:20,requestMs:25,settleMs:21,journalMs:18,
+    engineMs:null,engineStatements:0,requests:3};
+  assert.deepEqual(hostedPublicationProgress(JSON.stringify(profile)),{...profile,state:'progress',step:'application',stage:'profile'});
+  assert.equal(hostedPublicationProgress(JSON.stringify({...profile,engineMs:2,engineStatements:7})).engineMs,2);
+  for(const changed of [{sql:'private'},{engineMs:0},{requests:-1},{journalMs:'18'}])
+    assert.equal(hostedPublicationProgress(JSON.stringify({...profile,...changed})),undefined);
   for(const changed of [{phase:15},{stage:'private'},{product:'private'}])assert.equal(hostedPublicationProgress(JSON.stringify({...phase,...changed})),undefined);
   for(const invalid of ['private supplier body',JSON.stringify({...value,token:'secret'}),JSON.stringify({...value,phase:'arbitrary'}),
     JSON.stringify({...value,completedBytes:-1}),JSON.stringify({...value,completedFiles:5})])assert.equal(hostedPublicationProgress(invalid),undefined);
@@ -323,7 +335,8 @@ test('publication acceptance clears pending without awaiting historical cleanup 
 });
 test('standalone cleanup failure remains advisory but emits a safe reason and GitHub warning without raw errors',()=>{
   for(const message of ['catalog_object_store_write_unknown','catalog_operator_state_pointer_conflict','run_workspace_durable_missing',
-    'catalog_hosted_cleanup_identity','raw secret https://private.invalid/token','catalog_object_store_bad\nsecret']){
+    'catalog_hosted_cleanup_identity','catalog_d1_configuration_invalid','runtime_retention_binding_changed',
+    'raw secret https://private.invalid/token','catalog_object_store_bad\nsecret']){
     const warnings=[],report=reportHostedCleanupFailure(Error(message),value=>warnings.push(value)),
       known=!message.includes('secret'),expected=known?message:'catalog_hosted_cleanup_failed';
     assert.deepEqual(report,{notice:'catalog_hosted_cleanup_pending',errorCode:expected,catalogBlocked:false});

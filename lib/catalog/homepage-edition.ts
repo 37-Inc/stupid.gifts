@@ -6,6 +6,18 @@ export interface HomepageEdition {
   rotation: string[];
 }
 
+/** Both local and hosted logs accept only known machine codes, never raw provider errors. */
+const fallbackReasons=new Set([
+  'homepage_saved_edition_unavailable','homepage_editor_state_unavailable','homepage_editor_source_changed',
+  'homepage_brief_failed','homepage_selection_failed','homepage_validation_failed','homepage_save_failed',
+  'editorial_dispatch_uncertain','editorial_storage_unconfirmed','editorial_response_invalid','editorial_response_incomplete',
+  'editorial_homepage_invalid','editorial_homepage_repeated_design','editorial_weekly_anchor_changed',
+  'editorial_homepage_missing_photo','editorial_homepage_insufficient','editorial_homepage_input_changed',
+]);
+export function homepageFallbackReason(reason:unknown,fallback='homepage_editor_unavailable'):string{
+  return typeof reason==='string'&&fallbackReasons.has(reason)?reason:fallback;
+}
+
 /** Invalid optional curation falls back before reserving a catalog run. */
 export function readHomepageEdition(value: unknown): HomepageEdition | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;

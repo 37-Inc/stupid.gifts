@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {homepageFallbackReason} from '../../lib/catalog/homepage-edition.ts';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
@@ -111,10 +112,23 @@ function parsedOutput(stdout){
 export function hostedPublicationProgress(line){
   if(typeof line!=='string'||line.length>1024)return;
   let value;try{value=JSON.parse(line);}catch{return;}
+  if(value?.notice==='homepage_editor'){
+    const {outcome,attention,historyDays,priorRotationRepeats,sweepOnlyPicks}=value;
+    if(outcome==='curated'&&attention===null&&[historyDays,priorRotationRepeats,sweepOnlyPicks].every((n,i)=>
+      Number.isInteger(n)&&n>=0&&n<=[7,18,18][i]))return{step:'homepage',outcome,historyDays,priorRotationRepeats,sweepOnlyPicks};
+    if(outcome==='already_curated')return{step:'homepage',outcome};
+    if(outcome==='last_good')return{step:'homepage',outcome,attention:homepageFallbackReason(attention)};
+    return;
+  }
   if(exact(value,'state,phase,totalPhases,stage,elapsedMs')&&['catalog_phase_progress','catalog_application_progress'].includes(value.state)
     &&['start','complete'].includes(value.stage)&&[value.phase,value.totalPhases,value.elapsedMs].every(n=>Number.isSafeInteger(n)&&n>=0)
     &&value.phase>0&&value.phase<=value.totalPhases)
     return{...value,state:'progress',step:value.state==='catalog_application_progress'?'application':'catalog'};
+  const applicationMetrics=['elapsedMs','reserveMs','requestMs','settleMs','journalMs','engineStatements','requests'];
+  if(value?.state==='catalog_application_profile'&&exact(value,'state,engineMs,'+applicationMetrics.join(','))
+    &&applicationMetrics.every(key=>Number.isSafeInteger(value[key])&&value[key]>=0)
+    &&(value.engineStatements===0?value.engineMs===null:Number.isSafeInteger(value.engineMs)&&value.engineMs>=0))
+    return{...value,state:'progress',step:'application',stage:'profile'};
   if(exact(value,'state,phase,stage,products,elapsedMs')&&value.state==='publication_progress'&&['inventory','native_batch','projection','source_check','source_capture'].includes(value.phase)
     &&['start','complete','reused'].includes(value.stage)&&[value.products,value.elapsedMs].every(n=>Number.isSafeInteger(n)&&n>=0))
     return{state:'progress',step:'publication',phase:value.phase,stage:value.stage,products:value.products,elapsedMs:value.elapsedMs};
@@ -146,10 +160,10 @@ export function hostedOperatorFailure(error){
   return{state:'attention',errorCode:code??(error.killed?'catalog_hosted_operator_timeout':'catalog_hosted_operator_failed'),
     ...(diagnostic?{diagnostic}:{}),...(causeCode?{causeCode}:{})};
 }
-export function reportHostedCleanupFailure(error,warn=console.warn){
-  const code=error instanceof Error?error.message:'',errorCode=/^(?:catalog_(?:hosted_cleanup|operator_state|object_store)|run_workspace)_[a-z0-9_]{1,100}$/.test(code)
+export function reportHostedCleanupFailure(error,warn=console.warn,notice='catalog_hosted_cleanup_pending'){
+  const code=error instanceof Error?error.message:'',errorCode=/^(?:catalog_(?:hosted_cleanup|operator_state|object_store|d1)|run_workspace|runtime_retention)_[a-z0-9_]{1,100}$/.test(code)
     ?code:'catalog_hosted_cleanup_failed';
-  const report={notice:'catalog_hosted_cleanup_pending',errorCode,catalogBlocked:false};
+  const report={notice,errorCode,catalogBlocked:false};
   warn(JSON.stringify(report));warn(`::warning::Expired catalog cleanup needs attention (${errorCode}); original registration retained.`);
   return report;
 }
@@ -531,7 +545,7 @@ async function main(){
       console.log(JSON.stringify(await cleanupHostedRuns(runtime,checkout)));
     }catch(error){reportHostedCleanupFailure(error);}
     try{const {cleanupRuntimeCatalog}=await import('./cleanup-runtime-catalog.mjs');console.log(JSON.stringify({runtimeCleanup:await cleanupRuntimeCatalog(runtime)}));}
-    catch{console.warn(JSON.stringify({notice:'runtime_cleanup_pending',catalogBlocked:false}));}
+    catch(error){reportHostedCleanupFailure(error,console.warn,'runtime_cleanup_pending');}
     return;
   }
   if(mode==='activate'){

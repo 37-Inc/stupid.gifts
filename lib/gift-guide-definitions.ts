@@ -9,6 +9,10 @@ export interface GiftGuideDefinition {
   description: string;
   intro: string;
   keywords: string[];
+  /** Ordered editorial picks, resolved against the currently eligible catalog. */
+  curatedProductIds?: readonly string[];
+  /** Keep automatic matches after the editorial picks instead of showing only the picks. */
+  includeKeywordMatches?: boolean;
   editorialHeading?: string;
   editorialAside?: string;
   editorialSections?: GiftGuideEditorialSection[];
@@ -51,7 +55,6 @@ export const giftGuideFocusKeywordGroups: Record<string, string[][]> = {
   ]],
   'novelty-desk-toys': [['desk toy', 'desktop toy', 'fidget']],
   'secret-santa-gag-gifts': [['secret santa']],
-  'dirty-santa-gifts': [['dirty santa']],
   'funny-gifts-for-dads-who-fish': [['fish', 'fishing', 'tackle']],
   'cat-lover-gag-gifts': [['cat', 'cats', 'kitten', 'kitty']],
   'dog-lover-gag-gifts': [['dog', 'dogs', 'puppy', 'canine']],
@@ -99,6 +102,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny white elephant gifts people will actually steal, with useful gag-gift ideas, real product images, and current affiliate links.',
     intro: 'The best white elephant gift gets a quick laugh, makes sense from across the room, and gives people a reason to steal it instead of politely passing.',
     keywords: ['white elephant', 'secret santa', 'party', 'exchange', 'holiday', 'funny', 'gag'],
+    curatedProductIds: ['B0HTH638Z6'], // How to Survive a Family Dinner
+    includeKeywordMatches: true,
     editorialHeading: 'Choose for the exchange, not one perfect recipient',
     editorialAside: 'A four-part steal test',
     editorialSections: [
@@ -147,6 +152,11 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny coworker gifts for bosses, employees, and work colleagues, with office-safe desk ideas from the goose.gifts catalog.',
     intro: 'Office gifts need a narrow lane: funny enough to land, safe enough to hand over in daylight, and useful enough to avoid the junk drawer.',
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
+    curatedProductIds: [
+      'B0H2WPYYF4', // AIR GAG Dumpster Fire sticky note holder
+      'B0HTH2XRD5', // How to Look Busy While Doing Nothing (paperback)
+    ],
+    includeKeywordMatches: true,
     editorialHeading: 'Choose the joke before the product',
     editorialAside: 'Useful office-gift criteria',
     editorialSections: [
@@ -347,10 +357,37 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'dirty-santa-gifts',
     title: 'Dirty Santa Gifts',
-    h1: 'Dirty Santa gifts built for steals, laughs, and instant reactions',
-    description: 'Browse Dirty Santa gifts, holiday exchange gag gifts, and weird novelty products with real catalog items.',
-    intro: 'Dirty Santa works best when the gift is obvious from across the room and just tempting enough to get stolen.',
+    h1: 'Dirty Santa gifts worth stealing',
+    description: 'Funny gift ideas for a holiday swap, from a fortune-telling pickle to a tortilla blanket.',
+    intro: 'Pick something the whole room gets on sight and at least one person will fight to take home. A useful object with a stupid twist is a good place to start.',
     keywords: ['dirty santa', 'white elephant', 'holiday', 'christmas', 'party', 'exchange', 'gag'],
+    curatedProductIds: [
+      'B0CYKK1167', // Fortune-telling pickle
+      'B07VLBVQBP', // Crab spoon rest
+      'B0HTCBDVYJ', // How to Grow Your Pencil
+      '0762460806', // Desktop boxing set
+      'B082SHCSH6', // Tortilla blanket
+      'B0CRRWZHK1', // Sheep toilet paper holders
+      'B0FZDRNRH4', // Screaming goat
+      'B08TJ1BSDV', // Cowboy cat pillow cover
+      'B09T39W736', // Desktop golf pen set
+      'B0BHY3K6ZL', // Chicken-leg socks
+      'B0FR5J39PR', // Grumpy frog
+    ],
+    editorialHeading: 'Pick for the swap, not for one person',
+    editorialSections: [
+      {
+        title: 'Go for a joke that needs no explanation',
+        paragraphs: [
+          'A crab that holds a spoon or a tiny punching bag makes sense before you finish unwrapping it. If the room is a mix of coworkers, relatives, and plus-ones, skip the inside joke and pick something the next person can use or display.',
+          'Check the host’s budget and steal rules, then check the current price at the retailer. For a quieter room, lean toward the spoon rest or blanket rather than a gift that makes noise.',
+        ],
+        links: [
+          { slug: 'white-elephant-gifts', label: 'Browse more steal-and-swap gifts' },
+          { slug: 'secret-santa-gag-gifts', label: 'Buying for one assigned person instead?' },
+        ],
+      },
+    ],
   },
   {
     slug: 'funny-gifts-for-dads-who-fish',
@@ -463,6 +500,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Find white elephant gifts for adults, funny party exchange ideas, and weird gag products.',
     intro: 'Adult gift exchanges reward gifts that are clear, funny, and just useful enough to keep after the laugh.',
     keywords: ['white elephant', 'adult', 'adults', 'party', 'exchange', 'gag', 'weird', 'funny'],
+    curatedProductIds: ['B0HTCBDVYJ'], // How to Grow Your Pencil
+    includeKeywordMatches: true,
   },
   {
     slug: 'gifts-for-people-who-have-everything',
@@ -591,6 +630,8 @@ export const giftGuides: GiftGuideDefinition[] = [
     description: 'Browse funny Christmas gifts, holiday gag gifts, stocking stuffers, and white elephant-ready products.',
     intro: 'Christmas gag gifts work best when they fit the person, the party, or the stocking without needing a long setup.',
     keywords: ['christmas', 'holiday', 'stocking', 'white elephant', 'secret santa', 'party', 'gag', 'funny'],
+    curatedProductIds: ['B0HTH638Z6'], // How to Survive a Family Dinner
+    includeKeywordMatches: true,
   },
   {
     slug: 'funny-valentines-gifts',

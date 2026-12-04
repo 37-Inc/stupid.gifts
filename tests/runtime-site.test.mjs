@@ -11,6 +11,7 @@ import {createDerivedSemanticSearch} from '../workers/site/derived-search.ts';
 import {DERIVED_SEARCH_PROFILE,semanticHash,semanticPublicFields,semanticVectorIdentity,semanticVectorMetadata} from '../lib/catalog/semantic-profile.ts';
 import {canonicalJson} from '../lib/catalog/canonical-json.ts';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {generateKeyPair,exportJWK,SignJWT} from 'jose';
 
 const source='a'.repeat(40),uuid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 // server.browser uses browser MessageChannels. Close only channels created by
@@ -94,6 +95,44 @@ test('runtime pages retain saved/custom shows, submit-only search, product links
   const identity=await (await f.request('/.well-known/catalog-release.json')).json();assert.equal(identity.code_sha,source);assert.equal(identity.catalog_revision,f.data.snapshot.catalogRevision);
   const runtime=await (await f.request('/.well-known/runtime-catalog.json')).json();assert.equal(runtime.contract,'runtime-catalog-v1');assert.equal(runtime.catalogReleaseId,f.data.releaseId);assert.equal(runtime.dataSha256,f.head.data_sha256);
   assert.equal((await f.request('/',{method:'HEAD'})).body,null);
+});
+
+test('a curated guide resolves only available picks in editorial order and agrees with directory and sitemap',async t=>{
+  const f=await runtimeFixture(t),path='/gift-guides/dirty-santa-gifts';
+  const getGuide=async()=>{
+    const response=await f.request(path),html=await response.text();
+    assert.equal(response.status,200,html);
+    const props=JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+    return {response,html,products:props.products};
+  };
+  const inDirectory=async()=>(await(await f.request('/gift-guides')).text()).includes('href="'+path+'"');
+  const inSitemap=async()=>(await(await f.request('/sitemap.xml')).text()).includes('https://stupid.gifts'+path+'</loc>');
+  const empty=await getGuide();
+  assert.equal(empty.response.headers.get('X-Robots-Tag'),'noindex, follow');
+  assert.equal(await inDirectory(),false);assert.equal(await inSitemap(),false);
+
+  const [crab,pickle,unrelated]=f.products;
+  for(const [p,id,title] of [[crab,'B07VLBVQBP','Crab spoon rest'],[pickle,'B0CYKK1167','Fortune-telling pickle']]){
+    Object.assign(p,{id,title,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  }
+  unrelated.title='Generic Dirty Santa gag';
+  f.head.version++;await f.publish();f.time.now+=6000;
+  const populated=await getGuide();
+  assert.deepEqual(populated.products.map(p=>p.id),[pickle.id,crab.id]);
+  assert.match(populated.html,/<meta name="robots" content="index, follow"/);
+  assert.equal((populated.html.match(/data-analytics-context="gift_guide:dirty-santa-gifts"/g)??[]).length,2);
+  assert.equal(populated.response.headers.get('X-Robots-Tag'),null);
+  assert.equal(await inDirectory(),true);assert.equal(await inSitemap(),true);
+
+  f.collections.push({name:'/products/'+pickle.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
+  f.head.version++;f.time.now+=6000;
+  assert.deepEqual((await getGuide()).products.map(p=>p.id),[crab.id]);
+  f.collections.push({name:'/products/'+crab.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
+  f.head.version++;f.time.now+=6000;
+  const unavailable=await getGuide();
+  assert.deepEqual(unavailable.products,[]);
+  assert.equal(unavailable.response.headers.get('X-Robots-Tag'),'noindex, follow');
+  assert.equal(await inDirectory(),false);assert.equal(await inSitemap(),false);
 });
 
 test('new exact products and show order publish through data alone, preserving an archived lineup',async t=>{
@@ -184,6 +223,39 @@ test('finite photos retain exact deadlines, never enter evergreen SSR, and disap
   const fresh=await (await f.request('/gifts/'+base.slug)).text();assert.match(fresh,/A cleared offline desk toy description 1/);assert.doesNotMatch(fresh,/OFFLINE-NOT-FETCHED/);
 });
 
+test('saved show requests deliver only the opening row’s valid photo URLs, without leaking them into other pages',async t=>{
+  const f=await runtimeFixture(t),picks=f.products.slice(0,5),expiresAt=new Date(f.time.now+10000).toISOString();
+  const imageUrl=n=>'https://m.media-amazon.com/images/I/OFFLINE-SHOW-'+n+'.jpg';
+  for(const n of [2,4])picks[n].imageUrl=imageUrl(n);
+  const overlays=[0,1,3].map(n=>({...picks[n],imageUrl:imageUrl(n),eligibleUntil:expiresAt,persistent:picks[n]}));
+  const bytes=new TextEncoder().encode(JSON.stringify(overlays)+'\n'),sha256=await runtimeDigest(bytes);
+  f.data.overlays=[{sha256,expiresAt}];f.objects.set(`catalog-v1/public-overlays/${Date.parse(expiresAt)}/${sha256}.json`,bytes);
+  f.collections[0].payload_json=JSON.stringify({ids:picks.map(p=>p.publicId)});await f.publish();
+  const fromHtml=html=>JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+  for(const route of ['/h?utm_medium=qa','/h/saved-offline']){
+    const response=await f.request(route),html=await response.text(),props=fromHtml(html);
+    assert.equal(response.headers.get('Cache-Control'),'no-store');
+    assert.deepEqual(props.initialShowPhotos,Object.fromEntries(overlays.slice(0,2).map(p=>[p.id,{imageUrl:p.imageUrl,eligibleUntil:expiresAt}])));
+    assert.deepEqual(props.products.map(p=>p.id),picks.map(p=>p.id));
+    assert.equal(props.products[0].imageUrl,'/images/gift-placeholder.svg');
+    const images=[...html.matchAll(/<img[^>]+>/g)].map(match=>match[0]);
+    assert.equal(images.length,4);
+    assert.ok(images.slice(0,3).every((tag,i)=>tag.includes(imageUrl(i))&&tag.includes('fetchPriority="high"')));
+    assert.ok(images[3].includes('loading="lazy"'));
+    assert.ok(!html.includes(imageUrl(3)));
+  }
+  for(const route of ['/','/gifts/'+picks[0].slug,'/h?ids='+picks[0].publicId,'/h?q=puppet']){
+    const html=await (await f.request(route)).text();
+    assert.equal(fromHtml(html).initialShowPhotos,undefined);
+    assert.ok(!html.includes(imageUrl(0)),route);
+  }
+  f.time.now=Date.parse(expiresAt);
+  const fresh=await (await f.request('/h')).text(),props=fromHtml(fresh);
+  assert.equal(props.initialShowPhotos,undefined);
+  assert.ok(!fresh.includes(imageUrl(0)));
+  assert.deepEqual(props.products.map(p=>p.id),picks.map(p=>p.id));
+});
+
 test('homepage backfills only expired photo slots, without changing the edition, show or browse membership',async t=>{
   const f=await runtimeFixture(t),[anchor]=f.products;
   for(const p of f.products.slice(1))p.imageUrl='/images/offline.jpg';
@@ -251,6 +323,112 @@ test('actual workerd starts the browser-SSR bundle and renders live D1/R2 data p
   const props=JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
   const shard=await (await mf.dispatchFetch('https://stupid.gifts'+props.next)).json();assert.equal(shard.products.length,24);
   assert.equal((await mf.dispatchFetch('https://stupid.gifts/api/content-admin')).status,404);
+});
+
+test('staff photo editor uploads and restores via real Worker, D1 and private R2 without changing the source catalog',async t=>{
+  const f=await runtimeFixture(t),issuer='https://test-photo-editor.cloudflareaccess.com',audience='b'.repeat(64);
+  const keys=await generateKeyPair('RS256'),jwk={...await exportJWK(keys.publicKey),kid:'photo-fixture',alg:'RS256'};
+  const jwt=await new SignJWT({type:'app',email:'staff@example.invalid'}).setProtectedHeader({alg:'RS256',kid:jwk.kid})
+    .setIssuer(issuer).setAudience(audience).setSubject('staff-fixture').setIssuedAt().setExpirationTime('1h').sign(keys.privateKey);
+  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await fs.readFile(f.output.entryPath,'utf8'),compatibilityDate:'2026-10-19',
+    bindings:{ENVIRONMENT:'production',RUNTIME_CATALOG_ENABLED:'true',CONTENT_ADMIN_ENABLED:'true',
+      CONTENT_ADMIN_TEAM_DOMAIN:issuer,CONTENT_ADMIN_AUD:audience,CONTENT_ADMIN_STAFF_EMAILS:'staff@example.invalid'},
+    outboundService:request=>{assert.equal(request.url,issuer+'/cdn-cgi/access/certs');return Response.json({keys:[jwk]});},
+    d1Databases:{DB:'photo-offline-db'},r2Buckets:['CATALOG_DATA','PRODUCT_MEDIA']}));
+  t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('DB'),catalog=await mf.getR2Bucket('CATALOG_DATA'),media=await mf.getR2Bucket('PRODUCT_MEDIA');
+  const schema=await fs.readFile(new URL('../migrations/d1/0018_content_admin_requests.sql',import.meta.url),'utf8');
+  await db.prepare(schema.slice(schema.indexOf('CREATE TABLE'),schema.indexOf('CREATE TRIGGER'))).run();
+  await db.exec(`CREATE TABLE catalog_runtime_publications(release_id TEXT PRIMARY KEY,catalog_revision TEXT,data_sha256 TEXT,source_snapshot_sha256 TEXT,public_snapshot_sha256 TEXT);
+    CREATE TABLE catalog_runtime_head(singleton INTEGER,release_id TEXT,version INTEGER,enabled INTEGER);
+    CREATE TABLE catalog_runtime_collections(name TEXT,revision INTEGER,request_id TEXT,payload_json TEXT);
+    CREATE TABLE content_admin_results(request_id TEXT PRIMARY KEY,state TEXT,result_json TEXT,created_at TEXT);`);
+  const head=f.head;
+  await db.batch([db.prepare('INSERT INTO catalog_runtime_publications VALUES(?,?,?,?,?)').bind(head.release_id,head.catalog_revision,head.data_sha256,head.source_snapshot_sha256,head.public_snapshot_sha256),
+    db.prepare('INSERT INTO catalog_runtime_head VALUES(1,?,1,1)').bind(head.release_id)]);
+  for(const [key,bytes]of f.objects)await catalog.put(key,bytes);
+  const gift=f.products[0],origin='https://stupid.gifts',editor='/api/content-admin/photos',detail='/gifts/'+gift.slug;
+  const call=(path,options)=>mf.dispatchFetch(origin+path,{redirect:'manual',...options});
+  const headers={'Cf-Access-Jwt-Assertion':jwt},writeHeaders={...headers,Origin:origin};
+  const find=()=>call(editor+'?gift='+encodeURIComponent(origin+detail),{headers});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/3iQAAAAASUVORK5CYII=','base64');
+  const hash=await runtimeDigest(png),replacement='/images/product-media/'+gift.publicId+'/'+hash+'.png';
+  const postForm=async(path,body,headers)=>{
+    const request=new Request(origin+path,{method:'POST',headers,body});
+    return call(path,{method:'POST',headers:Object.fromEntries(request.headers),body:await request.arrayBuffer()});
+  };
+  const submit=async(id,revision,action='upload',file=png,type='image/png',extra={},h=writeHeaders)=>{
+    const form=new FormData();
+    for(const [key,value]of Object.entries({publicId:gift.publicId,catalogRevision:head.catalog_revision,expectedRevision:String(revision),requestId:id,action,...extra}))
+      form.set(key,value);
+    if(action==='upload')form.set('image',new Blob([file],{type}),'test.png');
+    return postForm(editor,form,h);
+  };
+  assert.equal((await call(editor)).status,403);
+  assert.equal((await call(replacement)).status,404);
+  const original=await(await find()).text();assert.match(original,/Use this photo/);assert.doesNotMatch(original,/Restore catalog photo/);
+  assert.doesNotMatch(original,/type="checkbox"|name="rights"/);
+  assert.equal((await submit(uuid(300),0,'upload',png,'image/png',{}, {...headers,Origin:'https://other.example.invalid'})).status,403);
+  assert.equal((await submit(uuid(301),0,'upload',Buffer.from('<svg></svg>'))).status,415);
+  const oversized=await submit(uuid(302),0,'upload',Buffer.alloc(2*1024*1024+1));assert.equal(oversized.status,413,await oversized.text());
+  assert.equal((await submit(uuid(304),0,'upload',png,'image/png',{publicId:uuid(999)})).status,404);
+  assert.equal((await media.list()).objects.length,0);
+  const saved=await submit(uuid(305),0);assert.equal(saved.status,303,await saved.text());
+  assert.equal(saved.headers.get('location'),editor+'?gift='+gift.slug+'&saved=1');
+  assert.equal((await db.prepare('SELECT reason FROM content_admin_requests WHERE request_id=?').bind(uuid(305)).first()).reason,'Staff uploaded a product photo');
+  assert.equal((await submit(uuid(305),0)).status,303,'exact form retry is idempotent');
+  assert.equal((await submit(uuid(306),0)).status,409,'a stale photo form must not overwrite the newer edit');
+  assert.equal((await media.list()).objects.length,1);
+  assert.equal((await db.prepare('SELECT version FROM catalog_runtime_head').first()).version,2);
+  await new Promise(resolve=>setTimeout(resolve,5100));
+  assert.match(await(await find()).text(),/Restore catalog photo/);
+  assert.match(await(await call(detail)).text(),new RegExp(replacement));
+  const served=await call(replacement);assert.equal(served.status,200);assert.equal(served.headers.get('content-type'),'image/png');
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()),png);
+  assert.equal((await call(replacement,{method:'HEAD'})).headers.get('Content-Length'),String(png.length));
+  assert.equal((await call(replacement.replace(gift.publicId,f.products[1].publicId))).status,404);
+  const after=await(await call('/.well-known/runtime-catalog.json')).json();assert.equal(after.dataSha256,head.data_sha256);
+  const edit=await call('/api/content-admin/products/'+gift.publicId,{method:'PUT',headers:{...writeHeaders,'Content-Type':'application/json','Idempotency-Key':uuid(307)},
+    body:JSON.stringify({catalogRevision:head.catalog_revision,expectedRevision:1,payload:{title:'Corrected photo fixture title'},reason:'Offline test'})});
+  assert.equal(edit.status,200,await edit.text());
+  const persisted=await db.prepare('SELECT payload_json FROM catalog_runtime_collections WHERE revision=2').first();
+  assert.equal(JSON.parse(persisted.payload_json).photo.sha256,hash,'ordinary edits preserve a photo override');
+  const restored=await submit(uuid(308),2,'restore');assert.equal(restored.status,303,await restored.text());
+  await new Promise(resolve=>setTimeout(resolve,5100));
+  assert.equal((await call(replacement)).status,404);
+  const html=await(await call(detail)).text();assert.doesNotMatch(html,new RegExp(replacement));assert.match(html,/Corrected photo fixture title/);
+  assert.equal((await media.list()).objects.length,1,'previous bytes remain private; do not erase audit history');
+  for(let i=0;i<2;i++)assert.equal((await submit(uuid(309),3,'upload',png,'image/png',{rights:'yes'})).status,303,'legacy form and its exact retry still work');
+
+  // Same authenticated endpoint, with an image instead of an Amazon lookup.
+  await db.exec("CREATE TABLE products(id TEXT PRIMARY KEY,public_id TEXT); INSERT INTO products VALUES('B000000099','held-99');");
+  const asin='B000000777',manual={listingUrl:'https://www.amazon.com/dp/'+asin,inStockAt:new Date(Date.now()-1000).toISOString(),
+    title:'Crab tape dispenser',description:'A red crab holds a roll of tape between its claws.',
+    photoSource:'Seller attachment',photoPermission:'Fixture seller approved hosting by email.'};
+  const admit=(overrides={},id=asin,h={},key=uuid(310),file=png)=>{
+    const body=new FormData();
+    body.set('request',JSON.stringify({catalogRevision:head.catalog_revision,expectedRevision:0,reason:'Staff reviewed listing and copy',
+      payload:{asin:id,manual:{...manual,listingUrl:'https://www.amazon.com/dp/'+id,...overrides}}}));
+    body.set('image',new Blob([file],{type:'image/png'}),'crab.png');
+    return postForm('/api/content-admin/admissions',body,{...writeHeaders,'Idempotency-Key':key,...h});
+  };
+  assert.equal((await admit({},asin,{'Cf-Access-Jwt-Assertion':'invalid'})).status,403);
+  assert.equal((await admit({},asin,{Origin:'https://other.example.invalid'})).status,403);
+  for(const bad of [{photoSource:' '},{photoPermission:''},{inStockAt:'2020-01-01T00:00:00Z'},{inStockAt:'2099-01-01T00:00:00Z'},
+    {listingUrl:'https://www.amazon.com/dp/B000000001'},{description:'Truncated…'},{commission:99}]){
+    assert.equal((await admit(bad)).status,400);
+  }
+  assert.equal((await admit({},'B000000099')).status,409);
+  assert.equal((await admit({},asin,{},uuid(310),Buffer.from('not an image'))).status,415);
+  assert.equal((await media.list()).objects.length,1);
+  const queued=await admit();assert.equal(queued.status,202,await queued.text());
+  assert.equal((await admit()).status,202);
+  assert.equal((await admit({title:'Different title'})).status,409);
+  assert.equal((await admit({},asin,{},uuid(311))).status,409);
+  const row=await db.prepare('SELECT payload_json FROM content_admin_requests WHERE action=?').bind('admit').first();
+  assert.deepEqual(JSON.parse(row.payload_json),{asin,manual,photo:{sha256:hash,format:'png',bytes:png.length}});
+  assert.equal((await media.get(asin+'/'+hash+'.png')).size,png.length);
+  assert.equal((await call('/images/product-media/'+asin+'/'+hash+'.png')).status,404,'queued photos stay private');
 });
 
 test('runtime failures log only bounded machine codes, never bucket errors, SQL, queries or private body text',async t=>{

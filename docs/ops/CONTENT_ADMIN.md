@@ -138,6 +138,23 @@ live-verified for `.32`; the first real queued-admission proof is tracked in `.3
 
 This is the standard route for one-offs, not a special filming hook in daily
 care. There is no preview-only product endpoint or parallel product database.
+
+### Change a product photo
+
+Open [Product photos](https://stupid.gifts/api/content-admin/photos) with the
+existing staff sign-in and enter the gift-page URL or slug. Upload a JPEG, PNG,
+or WebP up to 2 MB that you own or have permission to host. Do not upload
+retailer gallery images based on a retailer URL or screenshot alone. Choose
+**Restore catalog photo** to remove the override.
+
+The edit uses the same versioned product record as copy and visibility. A
+single private R2 bucket (`stupid-gifts-product-media`) holds the image bytes;
+only a currently attached photo on a public gift is served by the Worker.
+Unassigned and previous versions remain private. Allow five seconds for a
+change to appear in a fresh page; an already loaded or cached image can linger
+in a visitor's browser. Refreshes preserve the edit, but it cannot unhold a
+gift or renew supplier rights. No application deploy, supplier calls, search
+reindex, or product re-enrichment is needed to change or undo the photo.
 Accepted products enter ordinary stock/photo refresh and native/serving index
 delivery. Do not reuse expired preview imagery or extend its old observation.
 
@@ -163,25 +180,39 @@ The reviewed serving package must explicitly retain these nonsecret bindings:
 - `CONTENT_ADMIN_TEAM_DOMAIN=https://<team>.cloudflareaccess.com`
 - `CONTENT_ADMIN_AUD=<that application's 64-character audience>`
 - `CONTENT_ADMIN_STAFF_EMAILS=<comma-separated approved staff emails>`
+- `CONTENT_ADMIN_SERVICE_CLIENT_ID=<optional approved Access client ID; never the secret>`
 
 Missing/invalid configuration denies access. The app publisher loads the reviewed
 nonsecret `scripts/catalog/content-admin-settings.mjs` and verifies every setting
-on the uploaded version. It names only the owner-approved Access audience and
-`cam@37.technology`; it does not provision credentials or change Access policies.
+on the uploaded version. It names the owner-approved Access audience,
+`cam@37.technology`, and, when enabled, the approved service client ID.
+It does not provision credentials or change Access policies.
 The Free Access app is `6a8715bd-84b8-4ecb-87d0-3ec807731d6a`, team
 `37-technology`, six-hour sessions, HTTP-only path-scoped cookie, one email-only
 allow policy. Public routes remain outside Access.
 
 The Worker validates Access's signed RS256 JWT, fixed issuer/audience, expiry
-and allowed staff email, and audits its signed subject. It never trusts the
-email header or a browser-supplied admin secret. It uses `jose`, as in
+and allowed staff email, and audits its signed subject. For CLI operations, a
+separate Service Auth policy on this same application can include one exact
+service token. The Worker matches its signed client identity against the
+approved ID and audits that identity separately. It never trusts raw credential
+or identity headers. Human browser sign-in is unchanged. It uses `jose`, as in
 [Cloudflare's JWT validation example](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
 Direct JWT verification is necessary here because
 [Static Assets do not forward `ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
 Public signing keys are cached; no token is stored or logged. All responses are
 private/no-store/noindex, no CORS is enabled, and writes require exact same-origin
-`Origin`, JSON, and an `Idempotency-Key`. Request-body bounds are technical input
+`Origin`, an idempotency key, and JSON (multipart for photo uploads). Request-body bounds are technical input
 bounds, not visitor/spending cutoffs.
+
+For local machine requests use `contentAdminFetch('/status')` from
+`scripts/ops/content-admin-client.mjs`. The helper reads the Access client
+pair from macOS Keychain (`goose.gifts.CONTENT_ADMIN_ACCESS`, account
+`goose.gifts`) and never follows redirects. Writes use the usual method, body,
+revision and idempotency key. The service credential can only reach this
+application; it cannot manage Cloudflare or deploy anything. To revoke it,
+disable/remove the specific token and its Service Auth policy in Cloudflare.
+Do not change the existing staff allow policy.
 
 ## Routes
 
@@ -191,7 +222,7 @@ All paths below are relative to `/api/content-admin`.
 | --- | --- | --- |
 | GET | `/status` | Compiled live identity, bounded D1 owner/build/refresh observations and recent requests |
 | GET | `/requests` or `/requests/<id>` | Latest50 private requests or one exact request |
-| POST | `/admissions` | Queue one exact-ASIN request on the existing coordinator, deduping all identities |
+| POST | `/admissions` | Queue one exact ASIN, normally from Amazon or explicitly from reviewed staff evidence |
 | GET / PUT | `/products/<publicId>` | Read/apply factual title/description/editorial visibility |
 | GET / PUT | `/collections/homepage` | Read/apply the existing6-anchor/18-rotation homepage schema |
 | GET / PUT | `/collections/<name>` | Read/apply an ordered ID-only show collection, at most24 public products |
@@ -238,6 +269,50 @@ later catalog update. A reused key with different input/actor returns409.
 Append-only rows are the small actor/reason audit and rollback history. A
 conditional atomic INSERT and unique resource/revision guard races; a lost
 acknowledgement is settled by exact readback, not by starting another job.
+
+## When Amazon's API cannot return a gift
+
+Use **the same POST /admissions**, not a second publisher. Only do this after
+checking the exact US variant is in stock, writing and reviewing original short
+copy (6–35 words, at most 220 characters), and confirming permission to host
+the image indefinitely. Record its source (URL or attachment reference) and
+permission (who granted it, when and where) in the private request.
+An API omission alone proves neither availability nor permission.
+
+Send multipart form data with two fields: `image` (JPEG, PNG or WebP, max
+2 MiB) and `request` (the normal JSON envelope as text). Example with the
+existing authenticated client; supply the actual observation time, not the
+time of a retry. Let fetch set the multipart boundary.
+
+```js
+const form = new FormData();
+form.set('image', imageFile);
+form.set('request', JSON.stringify({
+  catalogRevision, expectedRevision, reason: 'Reviewed exact variant, copy and photo',
+  payload: { asin, manual: {
+    listingUrl: 'https://www.amazon.com/dp/' + asin,
+    inStockAt, // UTC ISO time, within the last 24 hours on first submission
+    title, description, photoSource, photoPermission
+  }}
+}));
+await contentAdminFetch('/admissions', {
+  method: 'POST', headers: {'Idempotency-Key': requestId}, body: form
+});
+```
+
+- Start at revision 0. Retry identical input with the same key. If a prior
+  lookup settled without a listing, use its revision and a new key on a later
+  Pacific day; the coordinator reserves one preparation per ASIN/day. Never
+  re-admit an existing or held ID.
+- The staff request is the evidence, not an Amazon receipt. It supplies the
+  approved facts and licensed base photo. Only the normal embedding is
+  generated. Check request status and the live page after publication. No
+  special homepage slot, price or commission is inferred.
+- Daily checks can still observe a stockout or return to stock. If the API
+  omits this item, keep the last state and flag it for manual review in run
+  items. Recheck the listing directly when stale. Use normal product visibility
+  to unlist/restore, and the photo editor to replace a photo. Neither overrides
+  a retailer hold.
 
 ## Status and evidence
 

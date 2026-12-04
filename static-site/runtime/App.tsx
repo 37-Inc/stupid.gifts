@@ -1,5 +1,6 @@
 import type {PublicCatalogProduct} from '../../lib/catalog/types.ts';
-import type {PhotoIndex} from '../lib/photo-shard.ts';
+import type {CatalogPhoto,PhotoIndex} from '../lib/photo-shard.ts';
+import {SHOW_PRIORITY_COUNT} from '../lib/show-lineup.ts';
 import type {CatalogCard} from '../lib/card-shard.ts';
 import type {GiftGuideDefinition} from '../../lib/gift-guide-definitions.ts';
 import {privacyPolicySections,privacyPolicyIntro,privacyPolicyUpdated} from '../../lib/privacy-policy.ts';
@@ -22,7 +23,8 @@ export interface RuntimePageProps {
   catalogRevision:string;version:string;next:string|null;poolSize:number;
   action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'intro'>>;
   analytics:boolean;disclosures:Record<string,string>;
-  photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;eligibleUntil:string|null;
+  photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
+  initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
 }
 function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean}){
   return <>{analytics&&<StaticAnalytics/>}<a className="skip-link" href="#main">Skip to content</a>
@@ -36,9 +38,9 @@ function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean
         <a href="https://www.pinterest.com/stupid_gifts/" target="_blank" rel="noopener noreferrer">Pinterest<span className="sr-only"> (opens in a new tab)</span></a>
         <a href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>Contact</a><a href="/privacy">Privacy</a></div></footer></>;
 }
-function Grid({products,show=false}:{products:PublicCatalogProduct[];show?:boolean}){
+function Grid({products,show=false,context=show?'show-curated':'catalog'}:{products:PublicCatalogProduct[];show?:boolean;context?:string}){
   return <div className="catalog-grid" aria-label="Gifts">{products.map((p,index)=><ProductCard key={p.publicId} product={p}
-    lead={show&&index===0} eager={show} context={show?'show-curated':'catalog'}/>)}</div>;
+    lead={show&&index===0} eager={show&&index<SHOW_PRIORITY_COUNT} context={context}/>)}</div>;
 }
 function Detail({product,related=[]}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[]}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
@@ -69,7 +71,7 @@ export function RuntimeApp(props:RuntimePageProps){
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>
     <div className="page-heading"><p className="eyebrow">Gift guides</p><h1>{props.guide.h1}</h1><p>{props.guide.intro}</p></div>
     <section className="guide-selection"><div className="section-heading"><h2>Gift ideas</h2><span className="quiet">{props.products.length} selections</span></div>
-      {props.products.length?<Grid products={props.products}/>:<p>No matching gifts yet. <a href="/">Browse all gifts.</a></p>}</section>
+      {props.products.length?<Grid products={props.products} context={`gift_guide:${props.guide.slug}`}/>:<p>No matching gifts yet. <a href="/">Browse all gifts.</a></p>}</section>
     {props.guide.editorialSections?.map(s=><section className="section-block" key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}
       {s.links?.map(link=><a className="text-action" key={link.slug} href={`/gift-guides/${link.slug}`}>{link.label}</a>)}</section>)}
     {Boolean(props.guide.faqs?.length)&&<section className="section-block"><h2>What to know before picking one.</h2>{props.guide.faqs?.map(faq=><article key={faq.question}><h3>{faq.question}</h3><p>{faq.answer}</p></article>)}</section>}
@@ -81,7 +83,8 @@ export function RuntimeApp(props:RuntimePageProps){
   else if(props.kind==='howie')content=<div className="page-heading"><p className="eyebrow">From the show</p><h1>Nothing to announce. Yet.</h1>
     <p>No episode selection has been published. When there is a confirmed selection, you’ll find the exact products here.</p><a className="button" href="/">Browse gifts</a></div>;
   else content=<div className="page-heading"><h1>{props.kind==='held'?'Gift currently unavailable.':'That gift wandered off.'}</h1><p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p><a className="button" href="/">Browse all gifts</a></div>;
-  return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex} editorialDisclosures={props.disclosures}>
+  return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
+    initialPhotos={props.initialShowPhotos} editorialDisclosures={props.disclosures}>
     <Expiry until={props.eligibleUntil}><main id="main" className={`site-main${props.kind==='guide'?' guide-detail':''}`}>{content}</main></Expiry></CatalogPhotos></Chrome>;
 }
 function Expiry({until,children}:{until:string|null;children:React.ReactNode}){

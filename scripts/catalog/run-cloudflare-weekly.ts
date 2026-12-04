@@ -257,12 +257,12 @@ async function readOriginalVectors(ws:RunWorkspace,ref:ArtifactRef):Promise<Reco
   return(value&&typeof value==='object'&&!Array.isArray(value)&&value.type==='run-workspace-blob'
     ?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await ws.readBlob(ref))):value) as Record<string,unknown>;
 }
-export async function providerEnvironment(config:Pick<CloudflareWeeklyConfig,'credentials'|'catalog'> & {inputs:{savedAdmission?:unknown}},resolveToken:(ref:KeychainRef)=>Promise<string>,needsModel:boolean) {
+export async function providerEnvironment(config:Pick<CloudflareWeeklyConfig,'credentials'|'catalog'> & {inputs:{savedAdmission?:unknown}},resolveToken:(ref:KeychainRef)=>Promise<string>,needsModel:boolean,needsAmazon=!config.inputs.savedAdmission) {
   if(needsModel&&!config.credentials.openai)throw new Error('weekly_model_credentials_missing');
   const names=Object.keys(process.env).filter(key=>/^(CATALOG_|AMAZON_|OPENAI_|GOOGLE_SEARCH_|POSTGRES_|VERCEL_)/.test(key));
   const values={...Object.fromEntries(names.map(key=>[key,undefined])),AMAZON_ASSOCIATE_TAG:config.catalog.associateTag,
     AMAZON_MARKETPLACE:config.catalog.marketplace,AMAZON_CREATORS_CREDENTIAL_VERSION:config.credentials.amazonVersion,
-    AMAZON_CREATORS_CREDENTIAL_ID:config.inputs.savedAdmission?undefined:await resolveCatalogCredential(config.credentials.amazonId,resolveToken),AMAZON_CREATORS_CREDENTIAL_SECRET:config.inputs.savedAdmission?undefined:await resolveCatalogCredential(config.credentials.amazonSecret,resolveToken),
+    AMAZON_CREATORS_CREDENTIAL_ID:needsAmazon?await resolveCatalogCredential(config.credentials.amazonId,resolveToken):undefined,AMAZON_CREATORS_CREDENTIAL_SECRET:needsAmazon?await resolveCatalogCredential(config.credentials.amazonSecret,resolveToken):undefined,
     OPENAI_API_KEY:needsModel?await resolveCatalogCredential(config.credentials.openai!,resolveToken):undefined};
   return values;
 }
@@ -301,6 +301,7 @@ export interface WeeklyDriverOptions {
   durable?:RunWorkspaceOptions['durable'];
 }
 type Dependencies={repository?:string;fetch?:typeof fetch;resolveToken?:(ref:KeychainRef)=>Promise<string>;resolveWranglerOAuth?:()=>Promise<string>;now?:()=>string;
+  staffRuntime?:ReturnType<typeof automationRuntime>;
   beforeResume?:(spent:Awaited<ReturnType<RunWorkspace['budget']>>)=>Promise<void>;
   repairSavedAdmission?:true;
   /** Keep the hydrated revision in memory while an acknowledged native write becomes visible. */
@@ -596,7 +597,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
     }
     const hydrationOwner=saved?await recoverMarkedReviewedActivation({db,workspace:ws,saved:{sha256:saved.sha256,checkpoint:cp},config:config.publication,
       retry:reviewedUploadRetry,finishAuthorization:finish?.authorization}):null;
-    const write=async(patch:Partial<WorkspaceCheckpoint>)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value);
+    const write=async(patch:Partial<WorkspaceCheckpoint>,journal?:unknown)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value,journal);
       saved=next;cp=next.checkpoint;await dependencies.checkpointSaved?.({workspace:ws,checkpoint:next});};
     if(cp.phase==='phase_failed'&&dependencies.repairSavedAdmission){
       await repairSavedAdmissionFromOutputs({ws,db,config,configSha256:options.configSha256,now,checkpoint:cp,write});
@@ -633,9 +634,12 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
       let applying:{current:MutationOwner}|undefined;
       const journal=createReviewedPhaseJournal({initial,read:(ref:ArtifactRef)=>readOrdered(ws,ref),readReceipt:(ref:ArtifactRef)=>ws.readReceipt(ref),
         put:(value:unknown)=>putOrdered(ws,value,now(),'phase'),
-        save:async(value:unknown)=>{const pin=config.publication.runtimeCatalog?.mode==='public-delta'
-          ?await ws.putPublicationControl('phase-journal',value):await putOrdered(ws,value,now(),'phase');
-          await write({...(applying?{owner:applying.current}:{}),state:{...state(),automationJournal:{sha256:pin.sha256,reference:pin.reference}}});}});
+        save:async(value:unknown)=>{
+          const patch=applying?{owner:applying.current}:{};
+          if(config.publication.runtimeCatalog?.mode==='public-delta')return write(patch,value);
+          const pin=await putOrdered(ws,value,now(),'phase');
+          await write({...patch,state:{...state(),automationJournal:{sha256:pin.sha256,reference:pin.reference}}});
+        }});
       if(cp.phase==='created'||cp.phase==='phases_running'){
         const phases=config.cadence!.automation?automatedCatalogPhases(config.cadence!.automation,{runId:config.runId,photosOnly:config.cadence!.photosOnly})
           :[exactProductAdmissionPhase(config.cadence!.admitAsins)];
@@ -643,7 +647,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         if(config.inputs.staffPreparation&&needsApplication&&!await journal.read('phase-0-prepared')){
           const pin=await ws.readArtifact(cp.pins.staffPreparation) as unknown as {day:string;asin:string;expiresAt:string};
           if(pin.day!==config.cadence!.day||pin.asin!==config.cadence!.admitAsins![0]||Object.values(config.retention.rules).some(r=>Date.parse(r.notAfter)>Date.parse(pin.expiresAt)))throw Error('weekly_staff_preparation_scope');
-          await (await import('./staff-preparation.mjs')).importStaffPreparation({runtime:automationRuntime(),repository:repo,pin,ws,journal,runId:config.runId,now});
+          await (await import('./staff-preparation.mjs')).importStaffPreparation({runtime:dependencies.staffRuntime??automationRuntime(),repository:repo,pin,ws,journal,runId:config.runId,now});
         }
         const needsProvider=needsApplication&&(await Promise.all(phases.map((_,index)=>journal.read(`phase-${index}-prepared`)))).some(value=>!value);
         if(options.publicationOnly&&needsProvider)return{state:'pending',phase:cp.phase,errorCode:'catalog_preparation_required',budget:await ws.budget()};
@@ -695,36 +699,53 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         if(!owner)return{state:'pending',phase:cp.phase,errorCode:'weekly_owner_busy',budget:await ws.budget()};
         const cursor=applying={current:owner};await write({owner});
         let capturedIntent:unknown=null;
+        let intentJournalMs=0;
+        const beforeMutation=async(input:Parameters<typeof journal.beforeMutation>[0])=>{
+          const started=performance.now();
+          try{await journal.beforeMutation(input);}finally{intentJournalMs+=performance.now()-started;}
+        };
         const maintenance=createD1CatalogMaintenanceStore({db,owner,ownerCursor:cursor,runId:config.runId,catalogRevision:config.catalogRevision,preservePermanentListings:true,
           intent:async(method,args)=>{
             if(!capturedIntent)throw new Error('reviewed_preparation_required');
             const intent=capturedIntent as ReturnType<typeof evidence.intent>;
             const inputSha256=maintenanceDigest({method,args,intent,runId:config.runId,catalogRevision:config.catalogRevision,
               environment:owner.environment,indexName:owner.indexName,listingPolicy:'permanent-base-v1'});
-            await journal.beforeMutation({operationId:sha256(`${config.runId}:${inputSha256}`),inputSha256,owner:cursor.current});return intent;
+            await beforeMutation({operationId:sha256(`${config.runId}:${inputSha256}`),inputSha256,owner:cursor.current});return intent;
           }});
         const telemetry=createD1CatalogTelemetryStore({db,owner,ownerCursor:cursor,runId:config.runId,catalogRevision:config.catalogRevision,
-          beforeMutation:input=>journal.beforeMutation(input)});
+          beforeMutation});
         const run=async()=>{
-          const applicationStarted=Date.now();
-          await telemetry.startCatalogRun({id:config.runId,mode:'daily',trigger:'scheduled',gitSha:config.codeSha,config:{backfillLimit:0}});
+          const applicationStarted=performance.now(),d1Start=db.queryTimings();
           const results=[],warnings=[],timingsMs:Record<string,number>={},merchandising:Record<string,unknown>={},changed=new Set<string>(),admitted=new Set<string>();
-          for(let index=0;index<phases.length;index++){
-            const key=`phase-${index}`,prepared=preparedPhases[index];
-            const phaseStarted=Date.now(),progress=(stage:'start'|'complete')=>console.info(JSON.stringify({state:'catalog_application_progress',
-              phase:index+1,totalPhases:phases.length,stage,elapsedMs:Math.max(0,Date.now()-phaseStarted)}));
-            progress('start');
-            await applyReviewedPhase({key,journal,prepared,store:maintenance,telemetryStore:telemetry,runId:config.runId,
-              withIntent:async(value:unknown,action:()=>Promise<unknown>)=>{capturedIntent=value;try{return await action();}finally{capturedIntent=null;}}});
-            progress('complete');
-            results.push(numbers(prepared.result));warnings.push(...prepared.warnings);Object.assign(merchandising,prepared.merchandising);
-            for(const[key,value]of Object.entries(prepared.timingsMs))timingsMs[key]=(timingsMs[key]||0)+Number(value);
-            for(const mutation of prepared.mutations){
-              if(mutation.method==='upsertProduct'){changed.add(mutation.args[0].id);if(phases[index].discoveryNewOnly)admitted.add(mutation.args[0].id);}
-              if(mutation.method==='markConfirmedMissingUnavailable')for(const id of mutation.args[0])changed.add(id);
+          try{
+            await telemetry.startCatalogRun({id:config.runId,mode:'daily',trigger:'scheduled',gitSha:config.codeSha,config:{backfillLimit:0}});
+            for(let index=0;index<phases.length;index++){
+              const key=`phase-${index}`,prepared=preparedPhases[index];
+              const phaseStarted=Date.now(),progress=(stage:'start'|'complete')=>console.info(JSON.stringify({state:'catalog_application_progress',
+                phase:index+1,totalPhases:phases.length,stage,elapsedMs:Math.max(0,Date.now()-phaseStarted)}));
+              progress('start');
+              await applyReviewedPhase({key,journal,prepared,store:maintenance,telemetryStore:telemetry,runId:config.runId,
+                withIntent:async(value:unknown,action:()=>Promise<unknown>)=>{capturedIntent=value;try{return await action();}finally{capturedIntent=null;}}});
+              progress('complete');
+              results.push(numbers(prepared.result));warnings.push(...prepared.warnings);Object.assign(merchandising,prepared.merchandising);
+              for(const[key,value]of Object.entries(prepared.timingsMs))timingsMs[key]=(timingsMs[key]||0)+Number(value);
+              for(const mutation of prepared.mutations){
+                if(mutation.method==='upsertProduct'){changed.add(mutation.args[0].id);if(phases[index].discoveryNewOnly)admitted.add(mutation.args[0].id);}
+                if(mutation.method==='markConfirmedMissingUnavailable')for(const id of mutation.args[0])changed.add(id);
+              }
             }
+          }finally{
+            const end=db.queryTimings(),elapsedMs=Math.round(performance.now()-applicationStarted);
+            const reserveMs=Math.round(end.reserveMs-d1Start.reserveMs),requestMs=Math.round(end.requestMs-d1Start.requestMs),
+              settleMs=Math.round(end.settleMs-d1Start.settleMs),journalMs=Math.round(intentJournalMs),
+              engineStatements=end.engineStatements-d1Start.engineStatements,
+              engineMs=engineStatements?Math.round(end.engineMs-d1Start.engineMs):null;
+            Object.assign(timingsMs,{productApplication:elapsedMs,applicationD1Request:requestMs,applicationD1Reserve:reserveMs,
+              applicationD1Settle:settleMs,applicationIntentJournal:journalMs,...(engineMs===null?{}:{applicationD1Engine:engineMs})});
+            // D1 engine time is inside request time, not additive. Missing duration metadata stays unknown.
+            console.info(JSON.stringify({state:'catalog_application_profile',elapsedMs,reserveMs,requestMs,settleMs,journalMs,
+              engineMs,engineStatements,requests:end.requests-d1Start.requests}));
           }
-          timingsMs.productApplication=Math.max(0,Date.now()-applicationStarted);
           const summary={counts:{phases:results},warnings,timingsMs,usage:config.inputs.staffPreparation?await journal.read('staff-usage'):await journal.usage()};
           await journal.put('provider-phases-complete',{schemaVersion:1,summary,merchandising,changedIds:[...changed],admittedIds:[...admitted]});
         };
@@ -821,6 +842,9 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         return{state:'attention',phase:cp.phase,errorCode,budget:await ws.budget()};
       }
     }
+    // Admissions and photo runs carry the existing lineup for reference. Re-saving
+    // it would invalidate a concurrent morning editor's expected revision.
+    const editHomepage=!config.cadence?.photosOnly&&!config.cadence?.admitAsins;
     if(cp.phase==='phases_complete'&&config.publication.runtimeCatalog?.mode==='public-delta'){
       if(!cp.pins.approval){
         if(!options.approval)return{state:'pending',phase:cp.phase,reason:'awaiting_reviewed_approval',budget:await ws.budget()};
@@ -841,13 +865,13 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
       const head=(await db.prepare(`SELECT r.*,p.data_sha256 FROM catalog_runtime_head h JOIN catalog_runtime_publications p
         ON p.release_id=h.release_id JOIN publication_receipts r ON r.release_id=p.release_id WHERE h.singleton=1 AND h.enabled=1`).all<Record<string,unknown>>()).results;
       if(head.length!==1)throw Error('runtime_predecessor_changed');const {data_sha256,...previousReceipt}=head[0];
-      if(!config.cadence?.photosOnly)await applyReviewedRuntimeHomepage({db,homepage:config.publication.homepage,
+      if(editHomepage)await applyReviewedRuntimeHomepage({db,homepage:config.publication.homepage,
         expectedRevision:config.publication.runtimeCatalog.homepageRevision,baseCatalogRevision:String(previousReceipt.catalog_revision),runReference:config.runId,at:now()});
       const prepared=await prepareRuntimeDeltaPublication({db,store:options.durable,owner:cp.owner,
         approval:await ws.readArtifact(cp.pins.approval) as unknown as ApprovedCohortRequest['approval'],approvalSha256:cp.pins.approval.sha256,
         previous:{releaseId:String(previousReceipt.release_id),receiptSha256:sha256(canonicalJson(previousReceipt)),dataSha256:String(data_sha256)},
         nativeHistorySha256,releaseId:config.publication.releaseId,codeSha:config.codeSha,runReference:config.runId,now:new Date(now()),
-        homepage:config.publication.homepage,merchandising:config.publication.merchandising,
+        homepage:editHomepage?config.publication.homepage:undefined,merchandising:config.publication.merchandising,
         summary:await ws.readArtifact(cp.pins.publicationSummary??cp.phaseComplete!) as Record<string,unknown>});
       const s=prepared.seal,runtime={schemaVersion:1 as const,configSha256:options.configSha256,requestId:sha256(encodeBuildRequest(s.request)),
         runReference:config.runId,releaseId:s.publication.releaseId,dataSha256:s.dataSha256,sourceSnapshotSha256:s.snapshotSha256,
@@ -1022,7 +1046,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         config={...config,publication:{...config.publication,merchandising}};
       }
       const result=config.publication.runtimeCatalog?await publishRuntimeCatalog({db,owner:cp.owner!,revision,requestId:String(state().requestId),runReference:config.runId,
-        workspace:ws,config:config.publication,configSha256:options.configSha256,editHomepage:!config.cadence?.photosOnly,
+        workspace:ws,config:config.publication,configSha256:options.configSha256,editHomepage,
         retainOriginalFailedTelemetry:await retainedFailedAdmission(ws,db,config,options.configSha256),
         store:options.durable??(()=>{throw Error('runtime_durable_store_required');})()})
         :await executePublication({db,owner:cp.owner!,revision,approvedCatalog:revision,requestId:String(state().requestId),runReference:config.runId,workspace:ws,

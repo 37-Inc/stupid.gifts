@@ -36,6 +36,14 @@ export function selectGuideProducts(
   guide: GiftGuideDefinition,
   now = Date.parse(snapshot.generatedAt),
 ): PublicCatalogProduct[] {
+  const products = readySnapshotProducts(snapshot, now);
+  const picked = new Set(guide.curatedProductIds);
+  let editorial: PublicCatalogProduct[] = [];
+  if (guide.curatedProductIds) {
+    const byId = new Map(products.map((product) => [product.id, product]));
+    editorial = [...picked].flatMap((id) => byId.get(id) ?? []);
+    if (!guide.includeKeywordMatches) return editorial.slice(0, GUIDE_PRODUCT_LIMIT);
+  }
   const groups = giftGuideFocusKeywordGroups[guide.slug] || [
     guide.keywords.slice(0, 1),
   ];
@@ -53,8 +61,8 @@ export function selectGuideProducts(
           : 0),
       0,
     );
-  const candidates = readySnapshotProducts(snapshot, now)
-    .filter((p) =>
+  const candidates = products
+    .filter((p) => !picked.has(p.id) &&
       groups.every((group) =>
         group.some((keyword) => matches(p.title, keyword)),
       ),
@@ -65,7 +73,7 @@ export function selectGuideProducts(
         b.qualityScore - a.qualityScore ||
         a.id.localeCompare(b.id),
     );
-  return suppressNearDuplicateProducts(candidates, GUIDE_PRODUCT_LIMIT);
+  return suppressNearDuplicateProducts([...editorial, ...candidates], GUIDE_PRODUCT_LIMIT);
 }
 
 export function relatedGuides(guide: GiftGuideDefinition) {

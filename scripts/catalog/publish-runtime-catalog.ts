@@ -30,7 +30,10 @@ export async function applyReviewedRuntimeHomepage(input:{db:CatalogD1;homepage:
     resource:'/collections/homepage',action:'collection',actor:'daily-homepage-editor',reason:'Reviewed saved daily edition',
     baseCatalogRevision:input.baseCatalogRevision,expectedRevision:input.expectedRevision,payload:{edition:input.homepage}},input.at);
     await applyRuntimeCollection(input.db,saved.request);
-  }catch(error){if(!(error instanceof ContentAdminError&&error.status===409))console.warn(JSON.stringify({notice:'runtime_homepage_not_applied',catalogBlocked:false}));}
+  }catch(error){
+    const conflict=error instanceof ContentAdminError&&error.status===409;
+    console.warn(JSON.stringify({notice:'runtime_homepage_not_applied',conflict,catalogBlocked:false}));
+  }
 }
 
 /** One atomic data-head transition, under the ORIGINAL catalog mutation fence.

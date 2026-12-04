@@ -21,13 +21,43 @@ and scrubbed Node22 environment as catalog care.
 
 Run `npm run catalog:homepage -- preview` (or `brief` if a visual browser is
 unavailable). This reads only the last accepted public D1 projection: up to20
-genuinely date-known recent arrivals, the previous24 picks, and72 older gifts.
-The older sample walks a permanently shuffled ordering, covering the whole
-catalog over successive days. It does not select by merchant keywords, product
-category or a guessed funny score. A fourth optional lane includes current
-participating-campaign gifts using shared appeal/group/commission metadata from
-`CAMPAIGN_DIGEST.md`, not guaranteed promotional slots. Unknown creation dates
-are not labelled new. The numeric read-only usage receipt stays private.
+genuinely date-known recent arrivals, the previous24 picks, and72 from the public catalog.
+The 72 are a **review sample**, not homepage slots. The sample walks the whole
+catalog over successive days. Verified campaign gifts and up to 20 source-matched,
+previously reviewed standouts also get direct consideration; none are guaranteed
+placement. Unknown creation dates are not labelled new.
+
+**Daily mix rule (roadmap-lbbz1.43): funny first, earnings on close calls,
+freshness last.** The existing photo editor chooses six weekly anchors and
+nominates 18–30 different daily jokes in groups of equal comic merit, strongest
+group first. It sees photos, canonical copy and prior anchors, not money or
+exposure. Code fills 18 slots in group order. Within each group it prefers:
+
+1. Higher currently verified Creator Connections priority (not an estimate of dollars).
+2. Fewer appearances in the last seven Pacific end-of-day lineups.
+3. The editor's original order.
+
+The judge chooses from the actual candidate IDs. A repeated or unknown spare
+is skipped, never guessed. During the week, eligible anchors keep their slots
+unless the editor reports a presentation problem; moving an anchor into the
+daily nominations does not remove it. If that leaves too few rotations, other
+gifts the judge nominated as anchors are the last spares. Without 24 distinct
+eligible picks, keep the last good edition.
+
+History comes from applied collection revisions, not drafts: one closing lineup
+per day, including carryovers, excluding today. Missing history is not a measured
+impression. An expensive item can win on its joke; we have no verified price or
+per-item payout feed here, so neither sticker price, raw clicks nor guessed
+earnings earns a boost. No paid pins until there is an actual deal; no change
+to staff ordering or `/h`.
+
+The hosted preparation log reports curated, already curated or last good; for
+a fresh selection it counts prior rotation repeats and rotation gifts found
+only by the 72-item sweep. A saved selection is not proof of publication. After
+merge compare five normally published editions with the Nov 25–28 baseline
+(16, 16, 17, 18 of 18 repeats), inspect the jokes in the opening rows, and check
+QA-excluded homepage-attributed retailer clicks per 100 homepage visits when
+available. No minimum turnover; a great repeat beats weak filler.
 
 Review the supplied photos and short descriptions. The temporary preview is
 localhost-only and closes after ten minutes; it stores no photo or supplier body.

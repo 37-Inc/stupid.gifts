@@ -49,7 +49,9 @@ test("all 43 canonical guide definitions are unique, linked and remain pure", ()
   assert.equal(giftGuides.length, 43);
   assert.equal(new Set(giftGuides.map((g) => g.slug)).size, 43);
   for (const guide of giftGuides) {
-    assert.ok(giftGuideFocusKeywordGroups[guide.slug]?.length);
+    if (!guide.curatedProductIds?.length || guide.includeKeywordMatches) {
+      assert.ok(giftGuideFocusKeywordGroups[guide.slug]?.length, guide.slug);
+    }
     for (const section of guide.editorialSections || []) {
       for (const link of section.links || [])
         assert.ok(giftGuides.some((g) => g.slug === link.slug));
@@ -88,6 +90,28 @@ test("guide membership needs every canonical title focus group, not generated ta
     ),
     select("office-prank-gifts"),
   );
+});
+test("coworker guide shows available editorial picks in order before regular matches", () => {
+  const guide = giftGuides.find((g) => g.slug === "funny-gifts-for-coworkers");
+  const holder = product("B0H2WPYYF4", "Dumpster Fire Sticky Note Holder");
+  const book = product("B0HTH2XRD5", "How to Look Busy While Doing Nothing");
+  const coworker = product("calendar", "Coworker Calendar");
+  const ids = (...items) => selectGuideProducts(snapshot([coworker, ...items]), guide).map(p => p.id);
+  assert.deepEqual(ids(book, holder), [holder.id, book.id, coworker.id]);
+  assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id, coworker.id]);
+  assert.deepEqual(ids(holder), [holder.id, coworker.id]);
+  assert.deepEqual(ids({ ...holder, title: "Coworker Dumpster Fire" }), [holder.id, coworker.id]);
+  assert.deepEqual(ids({ ...holder, isActive: false }), [coworker.id]);
+});
+test("paperback features fit the exchange and preserve regular guide picks", () => {
+  const pencil = product("B0HTCBDVYJ", "How to Grow Your Pencil");
+  const dinner = product("B0HTH638Z6", "How to Survive a Family Dinner");
+  const products = snapshot([pencil, dinner, product("swap", "Adult White Elephant Christmas Mug")]);
+  const ids = slug => selectGuideProducts(products, giftGuides.find(g => g.slug === slug)).map(p => p.id);
+  assert.deepEqual(ids("dirty-santa-gifts"), [pencil.id]);
+  assert.deepEqual(ids("white-elephant-gifts-for-adults"), [pencil.id, "swap"]);
+  assert.deepEqual(ids("white-elephant-gifts"), [dinner.id, "swap"]);
+  assert.deepEqual(ids("funny-christmas-gifts"), [dinner.id, "swap"]);
 });
 test("membership uses whole words and existing conservative family deduplication", () => {
   const guide = giftGuides.find((g) => g.slug === "cat-lover-gag-gifts");
