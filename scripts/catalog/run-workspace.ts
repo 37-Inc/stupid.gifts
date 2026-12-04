@@ -81,6 +81,7 @@ export interface PublicationRequestBudget {
 type RequestGrant=PublicationRequestBudget&{usage:BudgetTotals};
 export interface BudgetReservation { id:string; requestSha256:string; units:{httpRequests:number;sqlStatements:number} }
 export type BudgetSettlement = {status:'known';usage:{rowsRead:number;rowsWritten:number}} | {status:'unknown';usage:null};
+export type ConfirmedUsage={id:string;usage:Extract<BudgetSettlement,{status:'known'}>['usage']};
 export interface RunWorkspaceOptions {
   /** One canonical shared PRIVATE root, not the per-run directory. Separate
    * roots/hosts do NOT share filesystem locks. No implicit default. */
@@ -135,7 +136,7 @@ type Event = {type:'artifact';ref:ArtifactRef} | {type:'checkpoint';ref:Artifact
   | {type:'publication-request-budget';grant:RequestGrant}
   | {type:'publication-success';proof:PublicationSuccess}
   | {type:'catalog-successor-part';sha256:string;index:number;count:number;data:string}
-  | {type:'reserve';reservation:BudgetReservation} | {type:'settle';id:string;settlement:BudgetSettlement};
+  | {type:'reserve';reservation:BudgetReservation;previousUsage?:ConfirmedUsage} | {type:'settle';id:string;settlement:BudgetSettlement};
 type RecordFile = {schemaVersion:1;sequence:number;parent:string|null;event:Event};
 type JournalHead={sequence:number;sha256:string|null};
 type State = {manifest:WorkspaceManifest;requestLimit:'enforce'|'observe';execution:ExecutionAdoption|null;recovery:RecoveryGrant|null;finish:FinishGrant|null;requestGrant:RequestGrant|null;success:PublicationSuccess|null;head:string|null;count:number;checkpoint:CheckpointView|null;body:ArtifactRef|null;previous:string|null;totals:BudgetTotals;
@@ -177,7 +178,7 @@ export interface RunWorkspace {
   writeControlCheckpoint(expectedSha256:string,input:{phase:'attention'|'published'|'finalized';owner:MutationOwner|null;control:WorkspaceControl}):Promise<CheckpointView>;
   /** Exact registered permanent-public/technical proof only, never provider bodies. */
   readPermanentFinalization(label:'revision'|'summary'):Promise<Json>;
-  reserveBudget(input:BudgetReservation):Promise<void>;settleBudget(id:string,input:BudgetSettlement):Promise<void>;
+  reserveBudget(input:BudgetReservation,previousUsage?:ConfirmedUsage):Promise<void>;settleBudget(id:string,input:BudgetSettlement):Promise<void>;
   /** Explicit, once-only reconciliation allowance. Does not change the manifest,
    * old charges, claims, leases or retention. Requires separately approved NEW
    * operator code; old readers deliberately reject its unknown journal event. */
@@ -682,19 +683,33 @@ function apply(state:State,event:Event,dry=false) {
     if(!exact(event,['type','proof']))fail('publication_success');publicationSuccess(state,event.proof);
     if(!dry)state.success=event.proof;
   } else if(event.type==='reserve'){
-    if(!exact(event,['type','reservation']))fail('event');reservation(event.reservation,state.requestLimit);
+    if(!exact(event,['type','reservation',...(event.previousUsage?['previousUsage']:[])]))fail('event');reservation(event.reservation,state.requestLimit);
     if(state.reservations.has(event.reservation.id))fail('budget_duplicate');
+    if(event.previousUsage){
+      const previous=event.previousUsage;
+      if(state.recovery||state.finish||state.requestGrant||!exact(previous,['id','usage']))fail('budget_settlement');
+      applySettlement(state,previous.id,{status:'known',usage:previous.usage},dry);
+    }
     budgetReservation(state,event.reservation);
     if(!dry){state.reservations.set(event.reservation.id,{reservation:event.reservation});state.totals.httpRequests+=event.reservation.units.httpRequests;
       state.totals.sqlStatements+=event.reservation.units.sqlStatements;state.totals.unconfirmedRequests++;}
   }else if(event.type==='settle'){
-    if(!exact(event,['type','id','settlement']))fail('event');settlement(event.settlement);const r=state.reservations.get(event.id);
-    if(!r||r.settlement)fail('budget_settlement');
-    if(event.settlement.status==='known'&&(!integer(state.totals.knownRowsRead+event.settlement.usage.rowsRead)
-      ||!integer(state.totals.knownRowsWritten+event.settlement.usage.rowsWritten)))fail('budget_overflow');
-    if(!dry){r.settlement=event.settlement;if(event.settlement.status==='known'){state.totals.knownRowsRead+=event.settlement.usage.rowsRead;
-      state.totals.knownRowsWritten+=event.settlement.usage.rowsWritten;state.totals.unconfirmedRequests--;}}
+    if(!exact(event,['type','id','settlement']))fail('event');
+    applySettlement(state,event.id,event.settlement,dry);
   }else fail('event');
+}
+function applySettlement(state:State,id:string,value:BudgetSettlement,dry:boolean){
+  settlement(value);const prior=state.reservations.get(id);
+  if(!prior||prior.settlement)fail('budget_settlement');
+  if(value.status==='known'&&(!integer(state.totals.knownRowsRead+value.usage.rowsRead)
+    ||!integer(state.totals.knownRowsWritten+value.usage.rowsWritten)))fail('budget_overflow');
+  if(dry)return;
+  prior.settlement=value;
+  if(value.status==='known'){
+    state.totals.knownRowsRead+=value.usage.rowsRead;
+    state.totals.knownRowsWritten+=value.usage.rowsWritten;
+    state.totals.unconfirmedRequests--;
+  }
 }
 function validateControlTransition(old:CheckpointControl,next:CheckpointControl,state:State) {
   checkpoint({...next,state:null});
@@ -1620,9 +1635,15 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
             ?JSON.parse((await loadBlob(ref,registered)).toString('utf8')):body.value;
         return structuredClone(label==='revision'?activatedPermanentRevisionControl(value,p,p.permit?.mutationOwner??cp.owner??undefined):activatedPermanentSummary(value)) as unknown as Json;
       }),
-      reserveBudget:(value:BudgetReservation)=>serial(async()=>{reservation(value,state.requestLimit);const old=state.reservations.get(value.id);
-        if(old){if(!same(old.reservation,value))fail('budget_replay');return;}budgetReservation(state,value);
-        await append({type:'reserve',reservation:json(value) as unknown as BudgetReservation});}),
+      reserveBudget:(value:BudgetReservation,previousUsage?:ConfirmedUsage)=>serial(async()=>{
+        if(previousUsage&&state.requestLimit!=='observe')fail('budget_settlement');
+        reservation(value,state.requestLimit);const old=state.reservations.get(value.id);
+        if(old){
+          if(!same(old.reservation,value)||previousUsage&&!same(state.reservations.get(previousUsage.id)?.settlement??null,
+            {status:'known',usage:previousUsage.usage}))fail('budget_replay');
+          return;
+        }
+        await append({type:'reserve',reservation:value,...(previousUsage?{previousUsage}:{})});}),
       settleBudget:(id:string,value:BudgetSettlement)=>serial(async()=>{settlement(value);const old=state.reservations.get(id);if(!old)fail('budget_reservation_missing');
         if(old.settlement){if(!same(old.settlement,value))fail('budget_settlement_replay');return;}await append({type:'settle',id,settlement:json(value) as unknown as BudgetSettlement});}),
       grantActivationRecoveryBudget:(input:ActivationRecoveryBudget)=>serial(async()=>{

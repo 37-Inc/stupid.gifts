@@ -536,6 +536,8 @@ test('COMPOSED runtime driver prepares owner-free then publishes the same saved 
   assert.equal(f.calls.getItems,paid.getItems);const approval=await f.approve();
   const result=await f.run('resume',approval,{publicationOnly:true});assert.equal(result.state,'finalized',JSON.stringify(result));
   assert.equal(result.catalogSeal.kind,'runtime-delta-seal');assert.equal(result.catalogSeal.nativeHistorySha256,runtime.seal.nativeHistorySha256);
+  assert.ok([...runtime.objects].some(([key,object])=>key.includes('/events/')&&JSON.parse(object.bytes).event.previousUsage));
+  assert.equal(result.budget.unconfirmedRequests,0);
   const edition=f.sql.prepare("SELECT payload_json FROM catalog_runtime_collections WHERE name='/collections/homepage'").get();
   assert.deepEqual(JSON.parse(edition.payload_json).edition,f.config.publication.homepage);
   assert.equal(f.calls.upsert+f.calls.delete+f.calls.build+f.calls.upload+f.calls.activate,0);

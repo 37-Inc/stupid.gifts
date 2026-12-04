@@ -8,7 +8,7 @@ import {openRunWorkspace,readRunWorkspace,readApprovedPublicationRoute} from '..
 import {canonicalJson,sha256} from '../scripts/catalog/migration.ts';
 import {inventoryPublicationPackage} from '../scripts/catalog/publish-release.ts';
 import {createReviewedPhaseJournal} from '../scripts/catalog/reviewed-provider-phases.mjs';
-import {putOrdered,readOrdered} from '../scripts/catalog/run-cloudflare-weekly.ts';
+import {pairApplicationUsage,putOrdered,readOrdered} from '../scripts/catalog/run-cloudflare-weekly.ts';
 import {validatePublicationControlArtifact} from '../scripts/catalog/publication-control.ts';
 
 const NOW='2026-11-06T12:00:00.000Z',LATER='2026-11-06T14:00:00.000Z',HASH='a'.repeat(64);
@@ -293,6 +293,51 @@ for(const corrupt of [false,true])test(`cold body restore is parallel, joined an
   assert.ok(peak>1&&peak<=16);assert.equal(active,0);
   assert.deepEqual(Buffer.from(f.objects.get('runs/test-run/head.json').bytes),head);
   assert.ok(f.calls.every(([method])=>method==='get'));
+});
+
+test('paired application usage halves durable writes and restores identical exact charges',async t=>{
+  const results=[];
+  for(const paired of [false,true]){
+    const f=await fixture(t),w=await f.open({requestLimit:'observe'}),usage=paired?pairApplicationUsage(w):w;
+    f.calls.length=0;
+    for(let n=1;n<=20;n++){
+      const id='request-'+n;
+      await usage.reserveBudget({...reservation,id});
+      await usage.settleBudget(id,{status:'known',usage:{rowsRead:n,rowsWritten:n%2}});
+    }
+    if(paired)await usage.flush();
+    const writes=f.calls.filter(([method])=>method==='put'||method==='cas').length;
+    const restored=await f.open({directory:join(f.parent,'cold'),mode:'resume',requestLimit:'observe'});
+    const totals=await restored.budget();
+    assert.deepEqual(totals,{httpRequests:20,sqlStatements:40,knownRowsRead:210,knownRowsWritten:10,unconfirmedRequests:0});
+    assert.deepEqual(await w.budget(),totals);
+    results.push(writes);
+  }
+  assert.deepEqual(results,[80,42]); // first reserve, 19 paired events, final settlement
+});
+
+test('interruption retains the outstanding charge, lost ACK recovers both halves, unknown stays unknown',async t=>{
+  const f=await fixture(t),w=await f.open({requestLimit:'observe'}),usage=pairApplicationUsage(w);
+  const known={status:'known',usage:{rowsRead:12,rowsWritten:1}};
+  await usage.reserveBudget(reservation);await usage.settleBudget(reservation.id,known);
+  const cold=directory=>f.open({directory:join(f.parent,directory),mode:'resume',requestLimit:'observe'});
+  const before=await cold('before');
+  assert.deepEqual(await before.budget(),{httpRequests:1,sqlStatements:2,knownRowsRead:0,knownRowsWritten:0,unconfirmedRequests:1});
+  f.setFault('after');
+  await usage.reserveBudget({...reservation,id:'second'});
+  await usage.settleBudget('second',{status:'unknown',usage:null});
+  const after=await cold('after');
+  assert.deepEqual(await after.budget(),{httpRequests:2,sqlStatements:4,knownRowsRead:12,knownRowsWritten:1,unconfirmedRequests:1});
+  await assert.rejects(w.settleBudget('second',known),/settlement_replay/);
+  await assert.rejects(w.reserveBudget({...reservation,id:'third'},{id:reservation.id,usage:known.usage}),/budget_settlement/);
+});
+
+test('a refused next reservation cannot dispatch or drop the previous known usage',async t=>{
+  const f=await fixture(t),w=await f.open({requestLimit:'observe'}),usage=pairApplicationUsage(w);
+  await usage.reserveBudget(reservation);
+  await usage.settleBudget(reservation.id,{status:'known',usage:{rowsRead:7,rowsWritten:0}});
+  await assert.rejects(usage.reserveBudget({...reservation,id:''}),/budget_reservation/);
+  assert.deepEqual(await w.budget(),{httpRequests:1,sqlStatements:2,knownRowsRead:7,knownRowsWritten:0,unconfirmedRequests:0});
 });
 
 test('cold journal reads are parallel but original hash chain, charges and write ordering stay authoritative',async t=>{
