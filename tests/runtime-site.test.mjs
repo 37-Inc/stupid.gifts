@@ -97,6 +97,27 @@ test('runtime pages retain saved/custom shows, submit-only search, product links
   assert.equal((await f.request('/',{method:'HEAD'})).body,null);
 });
 
+test('guide directory pairs short subtitles with the same topic icons used across the storefront',async t=>{
+  const f=await runtimeFixture(t);
+  f.products[0].title='Funny white elephant gift exchange';
+  f.products[1].title='Funny office gift for a coworker';
+  f.head.version++;await f.publish();
+  const html=async path=>(await f.request(path)).text();
+  const directory=await html('/gift-guides'),home=await html('/');
+  const elephant=await html('/gift-guides/white-elephant-gifts');
+  const office='/gift-guides/funny-gifts-for-coworkers';
+  const icons=(page,path)=>[...page.matchAll(/<a href="([^"]+)"[^>]*><svg class="icon guide-icon"[^>]*><path d="([^"]+)"/g)]
+    .filter(([,href])=>href===path).map(match=>match[2]);
+  const [briefcase]=icons(directory,office);
+  assert.ok(briefcase);
+  assert.deepEqual(icons(home,office),[briefcase]);
+  assert.deepEqual(icons(elephant,office),[briefcase,briefcase]); // editorial and related links
+  assert.match(directory,/Funny Gifts for Coworkers<small>[^<]+<\/small>/);
+  const [microphone]=icons(directory,'/howies-picks');
+  assert.ok(microphone&&microphone!==briefcase);
+  assert.match(elephant,/The best white elephant gift gets a quick laugh/);
+});
+
 test('public podcast archive follows exact listings without changing the private filming lineup',async t=>{
   const f=await runtimeFixture(t),path='/howies-picks';
   Object.assign(f.products[0],{id:'B0G9M9XPSX',affiliateUrl:'https://www.amazon.com/dp/B0G9M9XPSX?tag=goose-gifts-37-20'});

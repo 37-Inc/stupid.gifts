@@ -4,6 +4,7 @@ import type { GiftGuideFaq } from './gift-guide-editorial';
 export interface GiftGuideDefinition {
   slug: string;
   title: string;
+  subtitle: string;
   metadataTitle?: string;
   h1: string;
   description: string;
@@ -97,6 +98,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'white-elephant-gifts',
     title: 'Funny White Elephant Gifts',
+    subtitle: 'The gifts everyone tries to steal before the last swap.',
     metadataTitle: 'Funny White Elephant Gifts People Will Actually Steal',
     h1: 'Funny white elephant gifts people will actually steal',
     description: 'Browse funny white elephant gifts people will actually steal, with useful gag-gift ideas, real product images, and current affiliate links.',
@@ -148,6 +150,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-coworkers',
     title: 'Funny Gifts for Coworkers',
+    subtitle: 'For the people who know what you really meant by “per my last email.”',
     h1: 'Funny gifts for coworkers that stay office-safe',
     description: 'Browse funny coworker gifts for bosses, employees, and work colleagues, with office-safe desk ideas from the goose.gifts catalog.',
     intro: 'Office gifts need a narrow lane: funny enough to land, safe enough to hand over in daylight, and useful enough to avoid the junk drawer.',
@@ -201,6 +204,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-dads',
     title: 'Funny Gifts for Dads',
+    subtitle: 'Give him some new material. You’ve heard the old stuff.',
     metadataTitle: 'Funny Dad Gifts and Dad Joke Gifts',
     h1: 'Funny dad gifts for birthdays, holidays, and bad puns',
     description: 'Browse funny dad gifts and dad joke gifts for birthdays and holidays, with practical novelty ideas for fishing, grilling, and everyday routines.',
@@ -251,6 +255,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'weird-kitchen-gadgets',
     title: 'Weird Kitchen Gadgets',
+    subtitle: 'Tools that look like a joke until you need one.',
     metadataTitle: 'Funny Kitchen Gadgets and Weird Kitchen Gifts',
     h1: 'Funny kitchen gadgets that earn drawer space',
     description: 'Browse funny kitchen gadgets and weird kitchen gifts, with practical checks for usefulness, cleanup, storage, and cook-friendly fit.',
@@ -300,6 +305,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'novelty-desk-toys',
     title: 'Novelty Desk Toys',
+    subtitle: 'Something to do with your hands while the meeting runs over.',
     h1: 'Novelty desk toys for bored hands and bad meetings',
     description: 'Find novelty desk toys, office gadgets, fidgets, and small funny gifts for workspaces and home offices.',
     intro: 'Small desk gifts earn their spot by being glanceable, fiddly, and just distracting enough between calls.',
@@ -308,6 +314,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'secret-santa-gag-gifts',
     title: 'Secret Santa Gag Gifts',
+    subtitle: 'For the name you pulled and the person you barely know.',
     metadataTitle: 'Funny Secret Santa Gifts and Gag Gift Ideas',
     h1: 'Funny Secret Santa gifts that fit the person and the room',
     description: 'Find funny Secret Santa gifts and gag gift ideas for coworkers, friends, and holiday exchanges, with practical ways to keep the joke low-risk.',
@@ -357,6 +364,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'dirty-santa-gifts',
     title: 'Dirty Santa Gifts',
+    subtitle: 'Make the next player put down their perfectly good gift and steal yours.',
     h1: 'Dirty Santa gifts worth stealing',
     description: 'Funny gift ideas for a holiday swap, from a fortune-telling pickle to a tortilla blanket.',
     intro: 'Pick something the whole room gets on sight and at least one person will fight to take home. A useful object with a stupid twist is a good place to start.',
@@ -392,6 +400,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-dads-who-fish',
     title: 'Funny Gifts for Dads Who Fish',
+    subtitle: 'For the man who still talks about the one that got away.',
     h1: 'Funny gifts for dads who fish, tinker, and already own enough gear',
     description: 'Shop funny fishing dad gifts, practical gag gifts, and oddball finds for dads who already have the basics.',
     intro: 'For the dad who has a tackle box, a favorite chair, and a story about the one that got away. These lean practical, punny, and easy to hand over.',
@@ -400,6 +409,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'cat-lover-gag-gifts',
     title: 'Cat Lover Gag Gifts',
+    subtitle: 'For people who live in a house their cat owns.',
     h1: 'Cat lover gag gifts for people with very specific taste',
     description: 'Find funny cat gifts, cat lover gag gifts, and oddball pet-themed products from the goose.gifts catalog.',
     intro: 'Cat people appreciate specificity. The best gag gift feels like it was chosen by someone who knows the exact household dynamic.',
@@ -408,6 +418,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'dog-lover-gag-gifts',
     title: 'Dog Lover Gag Gifts',
+    subtitle: 'For the person who signs the dog’s name on every card.',
     h1: 'Dog lover gag gifts for proud pet people',
     description: 'Browse funny dog gifts, dog dad and dog mom finds, pet gag gifts, and silly catalog picks.',
     intro: 'Dog gifts can be sweet, practical, or completely unnecessary. The best ones make the owner laugh before the dog investigates.',
@@ -416,6 +427,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'prank-gifts-for-friends',
     title: 'Prank Gifts for Friends',
+    subtitle: 'A few seconds of panic, followed by a much longer laugh.',
     h1: 'Prank gifts for friends who can take the joke',
     description: 'Find prank gifts for friends, fake product boxes, gag accessories, and funny surprise gifts with real links.',
     intro: 'A good prank gift should land quickly and still leave the recipient with something worth keeping, hiding, or telling people about.',
@@ -424,6 +436,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-birthday-gag-gifts',
     title: 'Funny Birthday Gag Gifts',
+    subtitle: 'Another year older. Still not ready for a sensible present.',
     h1: 'Funny birthday gag gifts that beat another generic card',
     description: 'Shop funny birthday gag gifts, joke presents, novelty candles, and silly surprise ideas.',
     intro: 'Birthday gag gifts work when they feel personal enough to be intentional and ridiculous enough to earn a photo.',
@@ -432,6 +445,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-retirement-gifts',
     title: 'Funny Retirement Gifts',
+    subtitle: 'For someone whose calendar just opened up permanently.',
     h1: 'Funny retirement gifts for the newly unbothered',
     description: 'Browse funny retirement gifts, coworker farewell gifts, office-safe gag gifts, and novelty keepsakes.',
     intro: 'Retirement gifts should celebrate the escape without turning into a plaque nobody knows where to put.',
@@ -440,6 +454,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-bosses',
     title: 'Funny Gifts for Bosses',
+    subtitle: 'Funny enough for the team. Safe enough for your next review.',
     h1: 'Funny gifts for bosses that still feel safe to hand over',
     description: 'Find funny boss gifts, office-safe gag gifts, desk finds, and meeting-friendly novelty products.',
     intro: 'The boss gift lane is narrow: funny, useful, and extremely unlikely to require an apology.',
@@ -448,6 +463,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'office-prank-gifts',
     title: 'Office Prank Gifts',
+    subtitle: 'Low-stakes mischief for the desk next door.',
     h1: 'Office prank gifts that stay on the safe side of chaos',
     description: 'Browse office prank gifts, desk jokes, coworker gag gifts, and small workplace-friendly surprises.',
     intro: 'Office prank gifts should be funny at a glance, easy to clean up, and safe enough for shared spaces.',
@@ -456,6 +472,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-coffee-mugs',
     title: 'Funny Coffee Mugs',
+    subtitle: 'Let the mug do the talking until the coffee kicks in.',
     h1: 'Funny coffee mugs and caffeine-adjacent gifts',
     description: 'Find funny coffee mugs, coffee lover gag gifts, kitchen oddities, and practical novelty drinkware.',
     intro: 'A good mug gift earns counter space by being useful before 9 a.m. and funny after the second sip.',
@@ -464,6 +481,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'weird-bathroom-gifts',
     title: 'Weird Bathroom Gifts',
+    subtitle: 'Give guests something to think about while they’re in there.',
     h1: 'Weird bathroom gifts for remodels, housewarmings, and bad taste jokes',
     description: 'Browse weird bathroom gifts, bath gag gifts, novelty decor, and funny housewarming finds.',
     intro: 'Bathroom gifts are where useful, decorative, and deeply unserious all overlap. That makes them perfect for the right recipient.',
@@ -472,6 +490,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-poop-gifts',
     title: 'Funny Poop Gifts',
+    subtitle: 'For anyone who still laughs when somebody says “poop.”',
     h1: 'Funny poop gifts for people who think bathroom humor still works',
     description: 'Browse funny poop gifts, toilet jokes, bathroom gag gifts, fart pranks, and ridiculous potty-humor products from the goose.gifts catalog.',
     intro: 'Poop gifts are not subtle, which is exactly the point. These picks work for white elephant exchanges, prank-loving friends, and anyone whose sense of humor never fully grew up.',
@@ -480,6 +499,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-housewarming-gifts',
     title: 'Funny Housewarming Gifts',
+    subtitle: 'Help them make the new place a little less respectable.',
     h1: 'Funny housewarming gifts for people with enough normal candles',
     description: 'Find funny housewarming gifts, weird home decor, novelty kitchen gifts, and practical gag finds.',
     intro: 'Housewarming gifts should survive the party and still make sense on a shelf, counter, or drawer a week later.',
@@ -488,6 +508,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-stocking-stuffers',
     title: 'Funny Stocking Stuffers',
+    subtitle: 'Little gifts that get a bigger laugh than the box under the tree.',
     h1: 'Funny stocking stuffers small enough to be dangerous',
     description: 'Browse funny stocking stuffers, small gag gifts, holiday novelty products, and weird little finds.',
     intro: 'Stocking stuffers should be small, fast, and more memorable than their size suggests.',
@@ -496,6 +517,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'white-elephant-gifts-for-adults',
     title: 'White Elephant Gifts for Adults',
+    subtitle: 'For the gift exchange after the kids go to bed.',
     h1: 'White elephant gifts for adults who want the room to react',
     description: 'Find white elephant gifts for adults, funny party exchange ideas, and weird gag products.',
     intro: 'Adult gift exchanges reward gifts that are clear, funny, and just useful enough to keep after the laugh.',
@@ -506,6 +528,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'gifts-for-people-who-have-everything',
     title: 'Funny Gifts for People Who Have Everything',
+    subtitle: 'A few things they almost certainly didn’t think to buy.',
     h1: 'Funny gifts for people who have everything except this nonsense',
     description: 'Find funny gifts for people who have everything, weird catalog picks, practical gag gifts, and oddball products.',
     intro: 'When someone already owns the sensible options, specificity and absurdity become the advantage.',
@@ -514,6 +537,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-men',
     title: 'Funny Gifts for Men',
+    subtitle: 'For his oddly specific hobbies and deeply questionable taste.',
     h1: 'Funny gifts for men that are better than another multitool',
     description: 'Browse funny gifts for men, dad jokes, practical novelty products, and weird finds for hard-to-shop-for guys.',
     intro: 'The best funny gifts for men are specific enough to feel chosen and useful enough not to vanish into a drawer.',
@@ -522,6 +546,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-women',
     title: 'Funny Gifts for Women',
+    subtitle: 'For her running jokes, favorite things, and stranger obsessions.',
     h1: 'Funny gifts for women that are playful without being lazy',
     description: 'Find funny gifts for women, friend gifts, beauty gag gifts, self-care jokes, and novelty products.',
     intro: 'Funny gifts work best when they match a real interest first and make the joke second.',
@@ -530,6 +555,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'sarcastic-gifts',
     title: 'Sarcastic Gifts',
+    subtitle: 'For people who say “love that for you” and mean almost the opposite.',
     h1: 'Sarcastic gifts for people fluent in side-eye',
     description: 'Browse sarcastic gifts, snarky desk finds, funny mugs, and gag products for dry-humor people.',
     intro: 'Sarcastic gifts need a sharp edge but not a mean one. The best ones feel like an inside joke.',
@@ -538,6 +564,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-cooking-gifts',
     title: 'Funny Cooking Gifts',
+    subtitle: 'For the person who takes dinner seriously and very little else.',
     h1: 'Funny cooking gifts for kitchens that already have the basics',
     description: 'Shop funny cooking gifts, weird kitchen tools, novelty food gifts, and practical gadgets.',
     intro: 'Kitchen gifts are strongest when they are actually useful once and funny every time they appear.',
@@ -546,6 +573,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'weird-home-decor-gifts',
     title: 'Weird Home Decor Gifts',
+    subtitle: 'Conversation starters for shelves, walls, and unsuspecting guests.',
     h1: 'Weird home decor gifts for people who do not want another beige thing',
     description: 'Find weird home decor gifts, oddball shelf pieces, funny housewarming gifts, and novelty room finds.',
     intro: 'Weird decor works when it gives a room a story without requiring a full explanation.',
@@ -554,6 +582,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'optical-illusion-decor-gifts',
     title: 'Optical Illusion Decor Gifts',
+    subtitle: 'Things that make you look twice and still get it wrong.',
     h1: 'Optical illusion decor gifts for rooms that need a double take',
     description: 'Browse optical illusion decor gifts, weird statues, odd shelf pieces, and conversation-starting home finds.',
     intro: 'Optical illusion decor works when the joke is visual before anyone reads the box. These picks are built for shelves, desks, and rooms that need one strange focal point.',
@@ -562,6 +591,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-teachers',
     title: 'Funny Gifts for Teachers',
+    subtitle: 'For the person who deserves a laugh after the bell rings.',
     h1: 'Funny gifts for teachers who have earned the joke',
     description: 'Browse funny teacher gifts, classroom-safe gag gifts, desk items, mugs, and practical novelty finds.',
     intro: 'Teacher gifts should be useful, respectful, and funny enough to survive the last week of school.',
@@ -570,6 +600,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-nurses',
     title: 'Funny Gifts for Nurses',
+    subtitle: 'A little comic relief for the end of a long shift.',
     h1: 'Funny gifts for nurses with a strong tolerance for chaos',
     description: 'Find funny nurse gifts, work-safe gag gifts, coffee gifts, desk finds, and self-care novelty products.',
     intro: 'Nurse gifts should respect the job and still acknowledge that the shift probably deserves a laugh.',
@@ -578,6 +609,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-book-lover-gifts',
     title: 'Funny Book Lover Gifts',
+    subtitle: 'For readers who swear they have room for one more book.',
     h1: 'Funny book lover gifts for readers with shelf control issues',
     description: 'Browse funny book lover gifts, trivia books, coloring books, journals, and bookish gag finds.',
     intro: 'Bookish gifts work when they fit the ritual: reading, collecting, annotating, or avoiding people politely.',
@@ -586,6 +618,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-sports-fan-gifts',
     title: 'Funny Sports Fan Gifts',
+    subtitle: 'For the person who thinks their seat on the couch affects the score.',
     h1: 'Funny sports fan gifts for people who narrate the game from the couch',
     description: 'Find funny sports fan gifts, soccer finds, game-day gag gifts, and novelty products for competitive people.',
     intro: 'Sports gifts are easiest when they combine team-day usefulness with a joke that lands before kickoff.',
@@ -594,6 +627,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-wine-gifts',
     title: 'Funny Wine Gifts',
+    subtitle: 'Something to go with the bottle besides another bottle.',
     h1: 'Funny wine gifts for people who bring commentary with the bottle',
     description: 'Browse funny wine gifts, drinkware, kitchen gag gifts, party products, and silly host gifts.',
     intro: 'Wine gifts should either help pour the drink, protect the table, or make the next toast a little less dignified.',
@@ -602,6 +636,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-bath-gifts',
     title: 'Funny Bath Gifts',
+    subtitle: 'For people who take their soaking time very seriously.',
     h1: 'Funny bath gifts for people who deserve dramatic relaxation',
     description: 'Find funny bath gifts, bath bombs, spa gag gifts, self-care novelty products, and weird bathroom finds.',
     intro: 'Bath gifts can be soothing and ridiculous at the same time, which is exactly why they work.',
@@ -610,6 +645,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'adult-coloring-book-gifts',
     title: 'Adult Coloring Book Gifts',
+    subtitle: 'Stay inside the lines. Everything else is fair game.',
     h1: 'Adult coloring book gifts for stress, jokes, and questionable themes',
     description: 'Browse adult coloring book gifts, funny activity books, pet coloring books, holiday coloring books, and weird book finds.',
     intro: 'A coloring book gift is low pressure, easy to wrap, and surprisingly specific when the theme is strange enough.',
@@ -618,6 +654,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-halloween-gifts',
     title: 'Funny Halloween Gifts',
+    subtitle: 'More laughs than screams for the spookiest night of the year.',
     h1: 'Funny Halloween gifts for spooky people with a sense of humor',
     description: 'Find funny Halloween gifts, spooky novelty products, horror coloring books, and weird seasonal gag gifts.',
     intro: 'Halloween gifts get to be theatrical, strange, and seasonal without apologizing for it.',
@@ -626,6 +663,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-christmas-gifts',
     title: 'Funny Christmas Gifts',
+    subtitle: 'Give the family something new to talk about this Christmas.',
     h1: 'Funny Christmas gifts that do more than fill wrapping paper',
     description: 'Browse funny Christmas gifts, holiday gag gifts, stocking stuffers, and white elephant-ready products.',
     intro: 'Christmas gag gifts work best when they fit the person, the party, or the stocking without needing a long setup.',
@@ -636,6 +674,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-valentines-gifts',
     title: 'Funny Valentines Gifts',
+    subtitle: 'Say “I love you” in a way no florist would suggest.',
     h1: 'Funny Valentines gifts for people who prefer jokes with affection',
     description: 'Find funny Valentines gifts, silly couple gifts, candles, self-care finds, and romantic gag products.',
     intro: 'A funny Valentines gift should feel affectionate first and unserious second.',
@@ -644,6 +683,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-moms',
     title: 'Funny Gifts for Moms',
+    subtitle: 'For the woman who knows all your embarrassing stories.',
     h1: 'Funny gifts for moms who deserve better than another plain candle',
     description: 'Browse funny gifts for moms, mom gag gifts, coffee finds, self-care jokes, and useful novelty products.',
     intro: 'Mom gifts work best when they feel useful, personal, and just ridiculous enough to prove you did not panic-buy the first beige thing.',
@@ -652,6 +692,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gifts-for-gamers',
     title: 'Funny Gifts for Gamers',
+    subtitle: 'For the person who’s been saying “one more game” for two hours.',
     h1: 'Funny gifts for gamers who already have the serious gear',
     description: 'Find funny gamer gifts, gaming desk finds, controller-adjacent jokes, and novelty products for people who live in side quests.',
     intro: 'Gamer gifts should fit the setup, the desk, or the running joke. The best ones feel like a side quest with free shipping.',
@@ -660,6 +701,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-golf-gifts',
     title: 'Funny Golf Gifts',
+    subtitle: 'For the friend whose best shots happen at the nineteenth hole.',
     h1: 'Funny golf gifts for people who narrate every bad shot',
     description: 'Browse funny golf gifts, golfer gag gifts, dad golf finds, and novelty game-day products from the goose.gifts catalog.',
     intro: 'Golf gifts have permission to be practical, smug, and a little too specific. That is the whole sport.',
@@ -668,6 +710,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-gardening-gifts',
     title: 'Funny Gardening Gifts',
+    subtitle: 'For people who have named every plant in the house.',
     h1: 'Funny gardening gifts for plant people with dirt under control',
     description: 'Shop funny gardening gifts, plant lover finds, yard jokes, and useful novelty products for people who treat seedlings like pets.',
     intro: 'Gardening gifts are strongest when they belong outside, near a windowsill, or in the hands of someone who has opinions about soil.',
@@ -676,6 +719,7 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-hostess-gifts',
     title: 'Funny Hostess Gifts',
+    subtitle: 'A little thank-you for the person who let everyone into their house.',
     h1: 'Funny hostess gifts that do more than replace the wine',
     description: 'Find funny hostess gifts, party host finds, kitchen jokes, wine-adjacent gifts, and housewarming-ready novelty products.',
     intro: 'A good host gift should be easy to hand over, useful after the party, and strange enough to remember who brought it.',

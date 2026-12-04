@@ -25,9 +25,10 @@ function load(file, overrides = {}) {
 test("each published guide has an intentional, accessible line icon instead of a number or emoji", () => {
   const icon = load("components/Icon.tsx");
   const { GuideIcon, guideIcons } = load("components/GuideIcon.tsx", { "./Icon": icon });
-  assert.deepEqual(Object.keys(guideIcons).sort(), giftGuides.map(({ slug }) => slug).sort());
+  assert.deepEqual(Object.keys(guideIcons).sort(), ["howies-picks", ...giftGuides.map(({ slug }) => slug)].sort());
   assert.ok(new Set(Object.values(guideIcons)).size >= 25);
   for (const guide of giftGuides) {
+    assert.ok(guide.subtitle.trim() && guide.subtitle !== guide.intro);
     const html = renderToStaticMarkup(GuideIcon({ slug: guide.slug }));
     assert.match(html, /<svg[^>]*aria-hidden="true"[^>]*focusable="false"/);
     assert.match(html, /stroke="currentColor"/);
