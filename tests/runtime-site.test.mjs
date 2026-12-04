@@ -97,6 +97,35 @@ test('runtime pages retain saved/custom shows, submit-only search, product links
   assert.equal((await f.request('/',{method:'HEAD'})).body,null);
 });
 
+test('public podcast archive follows exact listings without changing the private filming lineup',async t=>{
+  const f=await runtimeFixture(t),path='/howies-picks';
+  Object.assign(f.products[0],{id:'B0G9M9XPSX',affiliateUrl:'https://www.amazon.com/dp/B0G9M9XPSX?tag=goose-gifts-37-20'});
+  f.head.version++;await f.publish();
+  const response=await f.request(path+'?utm_medium=qa'),html=await response.text();
+  assert.equal(response.status,200);
+  assert.doesNotMatch(response.headers.get('X-Robots-Tag')??'',/noindex/);
+  assert.match(html,/rel="canonical" href="https:\/\/stupid.gifts\/howies-picks"/);
+  for(const anchor of ['jeff-dunham','matan-even','trisha-paytas']){
+    assert.ok(html.includes('href="#'+anchor+'"')&&html.includes('id="'+anchor+'"'));
+  }
+  assert.match(html,/youtube.com\/watch\?v=21-VRDdGxxM&amp;t=3188s/);
+  assert.match(html,/href="\/gifts\/offline-desk-toy-1"/);
+  assert.match(html,/data-analytics-context="howies-picks:trisha-paytas"/);
+  assert.match(html,/Inflatable girlfriend.*Not currently listed/s);
+  assert.doesNotMatch(html,/href="\/gifts\/offline-desk-toy-2"/);
+  for(const route of ['/gift-guides','/howie'])assert.match(await(await f.request(route)).text(),/href="\/howies-picks"/);
+  assert.match(await(await f.request('/robots.txt')).text(),/Allow: \/howies-picks\nDisallow: \/h\n/);
+  assert.match(await(await f.request('/sitemap.xml')).text(),/https:\/\/stupid.gifts\/howies-picks<\/loc>/);
+  assert.match((await f.request('/h')).headers.get('X-Robots-Tag'),/noindex/);
+  const override={name:'/products/'+f.products[0].publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})};
+  f.collections.push(override);f.head.version++;f.time.now+=6000;
+  const later=await(await f.request(path)).text();
+  assert.match(later,/Raw chicken vase.*Not currently listed/s);
+  assert.doesNotMatch(later,/href="\/gifts\/offline-desk-toy-1"/);
+  f.collections.pop();f.head.version++;f.time.now+=6000;
+  assert.match(await(await f.request(path)).text(),/href="\/gifts\/offline-desk-toy-1"/);
+});
+
 test('a curated guide resolves only available picks in editorial order and agrees with directory and sitemap',async t=>{
   const f=await runtimeFixture(t),path='/gift-guides/dirty-santa-gifts';
   const getGuide=async()=>{

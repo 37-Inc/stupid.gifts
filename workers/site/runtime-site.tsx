@@ -1,5 +1,6 @@
 import {renderToReadableStream} from 'react-dom/server.browser';
 import {RuntimeApp} from '../../static-site/runtime/App.tsx';
+import {episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView} from './runtime-data.ts';
@@ -125,7 +126,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     {value:shard('feed',items,i+1<feedCount?`${base}/feed-${i+2}.json`:null),deadline:Math.min(...items.map(p=>catalogDeadline(p.eligibleUntil)))});}
   const random=cards.slice(0,48);virtual.set(base+'/random.json',{value:shard('random',random,null),deadline:Math.min(...random.map(p=>catalogDeadline(p.eligibleUntil)))});
   const routes:SiteAssetManifest['routes']={'/':pageRoute('/'),'/h':pageRoute('/h',false),'/random-gift':pageRoute('/random-gift'),
-    '/gift-guides':pageRoute('/gift-guides'),'/privacy':pageRoute('/privacy'),'/howie':pageRoute('/howie',false)};
+    '/gift-guides':pageRoute('/gift-guides'),'/howies-picks':pageRoute('/howies-picks'),'/privacy':pageRoute('/privacy'),'/howie':pageRoute('/howie',false)};
   for(const p of snapshot.products){const base=persistentPublicProduct(p);routes['/gifts/'+p.slug]={...pageRoute('/gifts/'+p.slug),
     eligibleUntil:p.eligibleUntil,persistentIndexable:Boolean(base)};}
   for(const p of snapshot.heldProducts)routes[p.path]={...pageRoute(p.path,false),state:'held'};
@@ -177,7 +178,12 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
     props.kind='show';props.action=path;props.products=p.showIds(showName).flatMap(id=>p.byId.get(id)??[]);
     title='Saved picks';description='The saved Stupid Gifts lineup.';indexable=false;
   }else if(path==='/random-gift'){props.kind='random';props.cards=p.cards.slice(0,1);title='A random stupid gift';description='Find something absurd, useful, and deeply unnecessary.';}
-  else if(path==='/howie'){props.kind='howie';title='From the show';description='No episode selection has been published.';indexable=false;}
+  else if(path==='/howie'){props.kind='howie';title='From the show';description='Find the gifts from the podcast.';indexable=false;}
+  else if(path==='/howies-picks'){
+    props.kind='picks';title='Howie’s Picks';description='Find the gifts from Howie Mandel Does Stuff and watch the moment Howie offered each one.';
+    const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
+    props.products=p.products.filter(product=>ids.has(product.id));
+  }
   else if(path==='/gift-guides'){props.kind='guides';title='Funny gift guides';description='Find the right kind of stupid gift.';}
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
@@ -260,9 +266,9 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(historical&&(p.bySlug.has(historical.canonicalSlug)||p.snapshot.heldProducts.some(item=>item.slug===historical.canonicalSlug)))
         return finish(new Response(null,{status:308,headers:{Location:'/gifts/'+historical.canonicalSlug+campaignQuery(url.searchParams),'Cache-Control':'no-store'}}));
       if(Object.hasOwn(view.data.assets,path))return finish(await runtimePublicAsset(request,env,view,path,now));
-      if(path==='/robots.txt')return finish(new Response('User-agent: *\nAllow: /\nDisallow: /h\nDisallow: /api/\nSitemap: '+ORIGIN+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}}));
+      if(path==='/robots.txt')return finish(new Response('User-agent: *\nAllow: /\nAllow: /howies-picks\nDisallow: /h\nDisallow: /api/\nSitemap: '+ORIGIN+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}}));
       if(path==='/sitemap.xml'||path==='/sitemap/0.xml'){
-        const paths=['/','/gift-guides','/random-gift','/privacy',...p.listedGuides.map(g=>'/gift-guides/'+g.slug),...p.products.filter(product=>{
+        const paths=['/','/gift-guides','/howies-picks','/random-gift','/privacy',...p.listedGuides.map(g=>'/gift-guides/'+g.slug),...p.products.filter(product=>{
           const route=p.manifest.routes['/gifts/'+product.slug];return catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
         }).map(product=>'/gifts/'+product.slug)];
         return finish(new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(path=>'<url><loc>'+escape(ORIGIN+path)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}}));
