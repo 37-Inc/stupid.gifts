@@ -18,7 +18,7 @@ import { deliverOwnedOutboxEvent, deliverOwnedApprovedCohortVector, deliverOwned
 import { canonicalJson, sha256 } from './migration.ts';
 import { decodePgvectorSendBase64 } from './pgvector-binary.ts';
 import { openRunWorkspace, readRunWorkspace, WORKSPACE_BLOB_LIMITS } from './run-workspace.ts';
-import type { ArtifactRef, RetentionPolicy, RunWorkspace, RunWorkspaceOptions, WorkspaceCheckpoint, PublicationFinishBudget } from './run-workspace.ts';
+import type { ArtifactRef, BudgetReservation, BudgetSettlement, ConfirmedUsage, RetentionPolicy, RunWorkspace, RunWorkspaceOptions, WorkspaceCheckpoint, PublicationFinishBudget } from './run-workspace.ts';
 import { executePublication, validatePublicationConfig } from './publish-release.ts';
 import {publishRuntimeCatalog,readAcceptedRuntimeHandoff,applyReviewedRuntimeHomepage} from './publish-runtime-catalog.ts';
 import {prepareRuntimeDeltaPublication,commitPreparedRuntimeDelta} from './runtime-delta-publication.ts';
@@ -225,6 +225,29 @@ function finalization(input:Record<string,unknown>) {
   return{counts:numbers(input.counts),timingsMs:input.timingsMs,usage:input.usage,
     warnings:(Array.isArray(input.warnings)?input.warnings:[]).map(w=>({phase:String(w.phase||'unknown').slice(0,40),reasonCode:String(w.reasonCode||'unknown').slice(0,80)}))};
 }
+// Only the row counts of one answered request may wait. Its reservation is
+// already durable, so a hard stop leaves it charged and explicitly unknown.
+// This never buffers product writes, owner changes, receipts or failed calls.
+export function pairApplicationUsage(ws:Pick<RunWorkspace,'reserveBudget'|'settleBudget'>){
+  let pending:ConfirmedUsage|undefined;
+  const take=()=>{const last=pending;pending=undefined;return last;};
+  const save=async(last?:ConfirmedUsage)=>{
+    if(last)await ws.settleBudget(last.id,{status:'known',usage:last.usage});
+  };
+  return {
+    async reserveBudget(request:BudgetReservation){
+      const previous=take();
+      try{await ws.reserveBudget(request,previous);}
+      catch(error){await save(previous);throw error;}
+    },
+    async settleBudget(id:string,result:BudgetSettlement){
+      if(result.status==='unknown'||pending)return ws.settleBudget(id,result);
+      pending={id,usage:result.usage};
+    },
+    flush:()=>save(take()),
+  };
+}
+
 // Snapshot/projection receipts bind JSON.stringify order, not canonicalJson.
 // Preserve that reviewed byte order through the workspace's canonical store.
 export async function putOrdered(ws:RunWorkspace,value:unknown,observedAt:string,kind:'phase'|'publication'='publication'){
@@ -497,6 +520,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
     const identityAuthorization=async()=>config.credentials.stagingAuthSecret
       ?`Basic ${Buffer.from(`staging:${await resolveCatalogCredential(config.credentials.stagingAuthSecret,resolveToken)}`).toString('base64')}`:undefined;
     const admittedReadCap=await ws.budgetRowsReadCeiling()??finish?.budget.reportedRowsRead;
+    let accounting:Pick<RunWorkspace,'reserveBudget'|'settleBudget'>=ws;
     const db=await createCatalogD1Rest({accountId:config.accountId,databaseId:config.database.id,databaseName:config.database.name,
       token,fetch:dependencies.fetch,...(config.cadence?{requestLimit:'observe' as const}:{}),limits:finish?{...config.limits,requests:(await ws.budgetCeiling()).httpRequests,
         statements:(await ws.budgetCeiling()).sqlStatements,reportedRowsRead:admittedReadCap}:config.limits,accounting:{scope:{accountId:config.accountId,databaseId:config.database.id,databaseName:config.database.name},
@@ -506,8 +530,8 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           // 5k; both retain the SAME absolute admitted read ceiling.
           if(finish&&value.units.sqlStatements&&(await ws.budget()).knownRowsRead+(finish.terminalReceiptOnly?5000:80000)>admittedReadCap!)
             throw new Error('weekly_finish_read_margin');
-          await ws.reserveBudget(value);
-        },settle:(id,value)=>ws.settleBudget(id,value)}});
+          await accounting.reserveBudget(value);
+        },settle:(id,value)=>accounting.settleBudget(id,value)}});
     if(permanentFinalization)return await settleActivatedPermanentWeekly({db,ws,config,configSha256:options.configSha256,token,
       publication,reviewedUploadRetry,finish});
     if(saved?.checkpoint.control?.runtimeCatalog&&options.durable){
@@ -716,6 +740,8 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           beforeMutation});
         const run=async()=>{
           const applicationStarted=performance.now(),d1Start=db.queryTimings();
+          const paired=config.cadence&&config.publication.runtimeCatalog?.mode==='public-delta'&&!finish?pairApplicationUsage(ws):null;
+          accounting=paired??ws;
           const results=[],warnings=[],timingsMs:Record<string,number>={},merchandising:Record<string,unknown>={},changed=new Set<string>(),admitted=new Set<string>();
           try{
             await telemetry.startCatalogRun({id:config.runId,mode:'daily',trigger:'scheduled',gitSha:config.codeSha,config:{backfillLimit:0}});
@@ -735,9 +761,13 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
               }
             }
           }finally{
+            accounting=ws;
+            const flushStarted=performance.now();
+            await paired?.flush();
+            const flushMs=performance.now()-flushStarted;
             const end=db.queryTimings(),elapsedMs=Math.round(performance.now()-applicationStarted);
             const reserveMs=Math.round(end.reserveMs-d1Start.reserveMs),requestMs=Math.round(end.requestMs-d1Start.requestMs),
-              settleMs=Math.round(end.settleMs-d1Start.settleMs),journalMs=Math.round(intentJournalMs),
+              settleMs=Math.round(end.settleMs-d1Start.settleMs+flushMs),journalMs=Math.round(intentJournalMs),
               engineStatements=end.engineStatements-d1Start.engineStatements,
               engineMs=engineStatements?Math.round(end.engineMs-d1Start.engineMs):null;
             Object.assign(timingsMs,{productApplication:elapsedMs,applicationD1Request:requestMs,applicationD1Reserve:reserveMs,

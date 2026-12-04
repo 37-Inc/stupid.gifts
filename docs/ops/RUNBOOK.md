@@ -38,6 +38,14 @@ Readers still accept older separate registrations. Use the run's source (or
 a compatible newer reader) for recovery. Per-request accounting, owner checks
 and receipt reconciliation still run; a log line is not a committed write.
 
+During public-delta product application, the next D1 reservation also records
+the previous response's row counts. The last counts flush on exit, including
+errors. Unknown responses are recorded immediately. A hard stop between calls
+can leave the last row counts unknown, never zero: the request and statement
+charges were already saved before dispatch. Product receipts, ownership and
+retry checks are unchanged. Compare **reserve + settle** time across versions;
+the combined write is timed under reserve.
+
 ### November 11 speed and clock changes
 
 - Data-only care no longer installs the isolated legacy uploader. Only explicit
