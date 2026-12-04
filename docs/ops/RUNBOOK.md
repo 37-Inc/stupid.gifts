@@ -144,6 +144,17 @@ duration claims. The existing `.36.4` observation owns the next ordinary run's
 actual preparation/apply/review/publication timing; do not dispatch a new batch
 to benchmark it.
 
+For preparation, compare like-sized scheduled runs. `amazon_lookup` and
+`amazon_search` time real supplier calls (including photo URLs, not a separate
+image download). `discovery_collect` includes search and saving candidates;
+`discovery_filter` covers local selection and `discovery_photo_review` covers
+visual admission. These nest inside broader totals; don't add them to
+`productPreparation`. Compare phase elapsed with that timer for final handoff
+overhead on fresh work only. Replayed phases retain their original timings.
+Provider calls stay serial: checkpoint time counts toward the supplier gap.
+After expiry registration, immutable bytes and their event can upload together;
+the journal head advances only after both succeed.
+
 The reviewed public-delta rollout is documented in
 [RUNTIME_DELTA_PUBLICATION.md](RUNTIME_DELTA_PUBLICATION.md). After additive
 migration0022, NEW supported runtime runs prepare outside `catalog-production`,
