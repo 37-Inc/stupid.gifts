@@ -1,4 +1,5 @@
 // Finish an acknowledged permanent upload; never fetch, build, or upload again.
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
@@ -34,7 +35,8 @@ export function validateResumeCheckpoint(cp){
 }
 export async function resumePublication(day){
   requireThat(/^\d{4}-\d{2}-\d{2}$/.test(day),'day');
-  requireThat(process.versions.node.startsWith('22.')&&!Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_|CLOUDFLARE_API_TOKEN)/.test(k)),'environment');
+  requireOperatorNode();
+  requireThat(!Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_|CLOUDFLARE_API_TOKEN)/.test(k)),'environment');
   const directory=care+'/'+day,record=await read(directory+'/operator.json'),config=validateCloudflareWeeklyConfig(await read(record.configPath,record.configSha256));
   const root=config.publication.sourceRoot;
   requireThat(record.source===config.codeSha&&git(root,'rev-parse','HEAD')===config.codeSha&&!git(root,'status','--porcelain')

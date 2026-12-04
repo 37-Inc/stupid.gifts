@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -45,7 +46,8 @@ const self=digest(await fs.readFile(new URL(import.meta.url)));
 function refuse(code){throw Error('routine_'+code);}
 async function source(command,runKey,pending){
   const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8'}).trim();
-  if(process.versions.node.split('.')[0]!=='22'||process.cwd()!==ROOT||git('rev-parse','HEAD')!==SOURCE||git('status','--porcelain','--untracked-files=all'))refuse('source');
+  requireOperatorNode();
+  if(process.cwd()!==ROOT||git('rev-parse','HEAD')!==SOURCE||git('status','--porcelain','--untracked-files=all'))refuse('source');
   if(Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_)/.test(k)))refuse('ambient_configuration');
   if(RUNTIME.hosted&&process.env.GITHUB_SHA!==SOURCE){
     if(!['prepare','start','resume','publish','review','status','recover'].includes(command)||!pending||!runKey)refuse('hosted_source');

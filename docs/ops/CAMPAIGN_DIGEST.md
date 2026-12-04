@@ -28,7 +28,7 @@ photo-only. No command in this integration joins a campaign.
 
 ## Existing morning task
 
-Use the accepted operator and runbook's scrubbed Node22 prefix, before preparing
+Use the accepted operator and runbook's scrubbed Node prefix, before preparing
 a NEW run. Never change a prepared/active run's source or captured config.
 
 1. `npm run catalog:campaigns -- status`. Reuse complete saved Creator Research

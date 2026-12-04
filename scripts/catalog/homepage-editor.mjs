@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
@@ -134,7 +135,7 @@ export async function automatedHomepage({db,revision,prior,day,merchandising={},
 }
 
 export async function main(){
-  if(process.versions.node.split('.')[0]!=='22')throw Error('homepage_requires_node22');
+  requireOperatorNode();
   const [command,arg,...extra]=process.argv.slice(2);
   if(!['brief','preview','select'].includes(command)||extra.length||command!=='select'&&arg)throw Error('homepage_command');
   if(Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_)/.test(k)))throw Error('homepage_ambient_configuration');

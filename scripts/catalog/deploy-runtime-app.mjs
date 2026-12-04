@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -126,10 +127,11 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
 }
 async function main(){
   const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8'}).trim(),runtime=automationRuntime();
-  if(git('status','--porcelain','--untracked-files=all')||process.versions.node.split('.')[0]!=='22'||process.env.GITHUB_SHA!==git('rev-parse','HEAD')
+  requireOperatorNode();
+  if(git('status','--porcelain','--untracked-files=all')||process.env.GITHUB_SHA!==git('rev-parse','HEAD')
     ||git('rev-parse','origin/main')!==git('rev-parse','HEAD'))fail('source_not_clean_or_current_main');
   console.log(JSON.stringify(await deployRuntimeApp({runtime,source:process.env.GITHUB_SHA})));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)main().catch(error=>{
-  console.error(JSON.stringify({state:'attention',errorCode:/^runtime_app_[a-z_]+$/.test(error.message)?error.message:'runtime_app_failed'}));process.exitCode=1;
+  console.error(JSON.stringify({state:'attention',errorCode:/^(?:runtime_app_[a-z_]+|catalog_operator_node_mismatch)$/.test(error.message)?error.message:'runtime_app_failed'}));process.exitCode=1;
 });
