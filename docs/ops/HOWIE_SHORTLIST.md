@@ -7,9 +7,19 @@ same heading, search bar and shared cards, with no guest-specific label. Search
 runs only on Search/Enter; Clear and Back restore the shortlist on `/h`.
 There is no fake search match or reveal gate.
 
+## After an episode airs
+
+The public [Howie’s Picks](https://stupid.gifts/howies-picks) archive is
+independent of filming. Add one entry, newest first, in
+[`howies-picks.ts`](../../static-site/lib/howies-picks.ts) and ship the app.
+Verify the exact gifts and timestamp against the aired video. Say “offered”
+if there was no clear choice. Keep the anchor stable for show notes, e.g.
+`/howies-picks#trisha-paytas`. Unlisted items keep their name without a
+shopping link; the same item links again automatically when listed.
+
 ## Saved filming lineups
 
-`/h` now opens the Matan edition. `/h/matan` is its stable saved URL.
+`/h` opens the active filming lineup. `/h/matan` is the saved Matan URL.
 Billy Ray's exact original order is preserved at `/h/billy-ray`; a postponed
 filming can use that link immediately, without changing production again.
 All three pages look like the regular storefront, with no guest label. Each

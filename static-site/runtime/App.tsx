@@ -6,6 +6,7 @@ import type {GiftGuideDefinition} from '../../lib/gift-guide-definitions.ts';
 import {privacyPolicySections,privacyPolicyIntro,privacyPolicyUpdated} from '../../lib/privacy-policy.ts';
 import {PUBLIC_CONTACT_EMAIL} from '../../lib/site.ts';
 import {ProductCard} from '../components/ProductCard.tsx';
+import {episodes} from '../lib/howies-picks.ts';
 import {CatalogPhotos,CatalogImage,CatalogDescription,CatalogDisclosure} from '../components/CatalogPhotos.tsx';
 import {Search} from '../components/Search.tsx';
 import {CatalogFeed} from '../components/CatalogFeed.tsx';
@@ -18,7 +19,7 @@ import {catalogDeadline} from '../../lib/catalog/display.ts';
 import {shortProductName} from '../lib/product-presentation.ts';
 
 export interface RuntimePageProps {
-  kind:'home'|'show'|'howie'|'product'|'held'|'random'|'guides'|'guide'|'privacy'|'missing';
+  kind:'home'|'show'|'howie'|'picks'|'product'|'held'|'random'|'guides'|'guide'|'privacy'|'missing';
   products:PublicCatalogProduct[];cards:CatalogCard[];related?:PublicCatalogProduct[];
   catalogRevision:string;version:string;next:string|null;poolSize:number;
   action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'intro'>>;
@@ -41,6 +42,21 @@ function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean
 function Grid({products,show=false,context=show?'show-curated':'catalog'}:{products:PublicCatalogProduct[];show?:boolean;context?:string}){
   return <div className="catalog-grid" aria-label="Gifts">{products.map((p,index)=><ProductCard key={p.publicId} product={p}
     lead={show&&index===0} eager={show&&index<SHOW_PRIORITY_COUNT} context={context}/>)}</div>;
+}
+function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
+  return <><div className="page-heading"><p className="eyebrow">Howie Mandel Does Stuff</p>
+    <h1>Howie’s Picks</h1><p>The gifts Howie offered on the podcast, with a link straight to each bit.</p>
+    <nav className="podcast-links" aria-label="Jump to an episode">{episodes.map(e=><a key={e.anchor} href={'#'+e.anchor}>{e.guest}</a>)}</nav>
+  </div>
+  {episodes.map(e=><section key={e.anchor} id={e.anchor} className="podcast-pick">
+    <p className="eyebrow">{e.date}</p><h2>{e.guest}</h2><p>{e.story}</p>
+    <a className="text-action" href={e.watch}>Watch the bit on YouTube <Icon name="arrow"/></a>
+    <div className="catalog-grid">{e.gifts.map(([id,name])=>{
+      const product=products.find(p=>p.id===id);
+      return product?<ProductCard key={id} product={product} context={'howies-picks:'+e.anchor}/>
+        :<p key={id} className="quiet">{name} · Not currently listed</p>;
+    })}</div>
+  </section>)}</>;
 }
 function Detail({product,related=[]}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[]}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
@@ -77,11 +93,12 @@ export function RuntimeApp(props:RuntimePageProps){
     {Boolean(props.guide.faqs?.length)&&<section className="section-block"><h2>What to know before picking one.</h2>{props.guide.faqs?.map(faq=><article key={faq.question}><h3>{faq.question}</h3><p>{faq.answer}</p></article>)}</section>}
     <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.filter(g=>g.slug!==props.guide?.slug).slice(0,8).map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}>{g.title}</a>)}</div></section></>;
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
-    <div className="guide-links">{props.guides.map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}><span>{g.title}<small>{g.intro}</small></span><Icon name="chevron"/></a>)}</div></>;
+    <div className="guide-links"><a href="/howies-picks"><span>Howie’s Picks<small>Find the gifts from Howie Mandel Does Stuff.</small></span><Icon name="chevron"/></a>
+      {props.guides.map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}><span>{g.title}<small>{g.intro}</small></span><Icon name="chevron"/></a>)}</div></>;
+  else if(props.kind==='picks')content=<HowiesPicks products={props.products}/>;
   else if(props.kind==='privacy')content=<div className="prose"><h1>Privacy Policy</h1><p className="quiet">Last updated {privacyPolicyUpdated}</p><p>{privacyPolicyIntro.replaceAll('goose.gifts','stupid.gifts')}</p>
     {privacyPolicySections.map(s=><section key={s.title}><h2>{s.title}</h2>{s.body.map(p=><p key={p}>{p.replaceAll('goose.gifts','stupid.gifts')}</p>)}</section>)}</div>;
-  else if(props.kind==='howie')content=<div className="page-heading"><p className="eyebrow">From the show</p><h1>Nothing to announce. Yet.</h1>
-    <p>No episode selection has been published. When there is a confirmed selection, you’ll find the exact products here.</p><a className="button" href="/">Browse gifts</a></div>;
+  else if(props.kind==='howie')content=<div className="page-heading"><h1>From the show</h1><a className="button" href="/howies-picks">See Howie’s Picks</a></div>;
   else content=<div className="page-heading"><h1>{props.kind==='held'?'Gift currently unavailable.':'That gift wandered off.'}</h1><p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p><a className="button" href="/">Browse all gifts</a></div>;
   return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
     initialPhotos={props.initialShowPhotos} editorialDisclosures={props.disclosures}>
