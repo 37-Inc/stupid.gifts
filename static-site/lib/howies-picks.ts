@@ -4,7 +4,7 @@ export const episodes = [
   {
     anchor:'jeff-dunham', guest:'Jeff Dunham & Walter', date:'December 1, 2026',
     watch:'https://www.youtube.com/watch?v=V0cFFQx7bW4&t=3330s',
-    story:'On the episode with Arnold Schwarzenegger, Howie went shopping for Walter, not Jeff. He offered these three gifts. Walter had a comeback ready for the first one.',
+    story:'Jeff Dunham and Arnold Schwarzenegger came on the show, but Howie brought the gifts for Walter. He gave him three options.',
     gifts:[['B01DVUSR1Y','Pink butt plug set'],['B08BC25ZTP','Butt tape dispenser'],['B09VTJRGBJ','Shart survival kit']],
   },
   {

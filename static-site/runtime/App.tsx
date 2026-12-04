@@ -45,7 +45,7 @@ function Grid({products,show=false,context=show?'show-curated':'catalog'}:{produ
 }
 function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
   return <><div className="page-heading"><p className="eyebrow">Howie Mandel Does Stuff</p>
-    <h1>Howie’s Picks</h1><p>The gifts Howie offered on the podcast, with a link straight to each bit.</p>
+    <h1>Howie’s Picks</h1><p>Find the gift you saw on the podcast or jump straight to the joke.</p>
     <nav className="podcast-links" aria-label="Jump to an episode">{episodes.map(e=><a key={e.anchor} href={'#'+e.anchor}>{e.guest}</a>)}</nav>
   </div>
   {episodes.map(e=><section key={e.anchor} id={e.anchor} className="podcast-pick">
