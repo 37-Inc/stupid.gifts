@@ -380,22 +380,42 @@ nav .nav-search {
   display: flex;
   align-items: center;
   gap: 20px;
-  justify-content: space-between;
   border-bottom: 1px solid var(--line);
-  padding: 25px 0;
-  font-size: 24px;
-  font-weight: 450;
+  padding: 22px 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 550;
   letter-spacing: -0.035em;
+}
+.guide-links small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 400;
+  letter-spacing: normal;
 }
 .icon {
   flex-shrink: 0;
   vertical-align: middle;
 }
 .guide-links .guide-icon {
-  color: var(--muted);
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.4;
 }
+.eyebrow .guide-icon { margin-right: 9px; }
+.guide-reference {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--accent);
+}
+.guide-reference:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .guide-links > a > .icon:last-child {
   margin-left: auto;
   color: var(--muted);
@@ -569,7 +589,7 @@ nav .nav-search {
 .related-guide-links a {
   border-top: 1px solid var(--line);
   padding: 18px 0;
-  font-size: 13px;
+  color: inherit;
 }
 .related-guide-links a:hover,
 .guide-links a:hover {
@@ -1106,9 +1126,12 @@ body:has(.presentation-main) > .preview-notice {
     white-space: nowrap;
   }
   .guide-links > a {
-    font-size: 21px;
-    padding: 23px 0;
+    font-size: 18px;
+    gap: 13px;
+    padding: 18px 0;
   }
+  .guide-links small { font-size: 14px; }
+  .guide-links .guide-icon { width: 24px; height: 24px; }
   .catalog-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 28px 16px;

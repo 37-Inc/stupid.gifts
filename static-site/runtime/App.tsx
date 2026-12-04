@@ -14,6 +14,7 @@ import {RandomSelection} from '../components/RandomSelection.tsx';
 import {ShowLineup} from '../components/ShowLineup.tsx';
 import {StaticAnalytics} from '../components/StaticAnalytics.tsx';
 import {Icon} from '../components/Icon.tsx';
+import {GuideIcon,GuideLink} from '../components/GuideIcon.tsx';
 import {useEffect,useState} from 'react';
 import {catalogDeadline} from '../../lib/catalog/display.ts';
 import {shortProductName} from '../lib/product-presentation.ts';
@@ -22,7 +23,7 @@ export interface RuntimePageProps {
   kind:'home'|'show'|'howie'|'picks'|'product'|'held'|'random'|'guides'|'guide'|'privacy'|'missing';
   products:PublicCatalogProduct[];cards:CatalogCard[];related?:PublicCatalogProduct[];
   catalogRevision:string;version:string;next:string|null;poolSize:number;
-  action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'intro'>>;
+  action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'subtitle'>>;
   analytics:boolean;disclosures:Record<string,string>;
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
   initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
@@ -44,7 +45,7 @@ function Grid({products,show=false,context=show?'show-curated':'catalog'}:{produ
     lead={show&&index===0} eager={show&&index<SHOW_PRIORITY_COUNT} context={context}/>)}</div>;
 }
 function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
-  return <><div className="page-heading"><p className="eyebrow">Howie Mandel Does Stuff</p>
+  return <><div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
     <h1>Howie’s Picks</h1><p>Find the gift you saw on the podcast or jump straight to the joke.</p>
     <nav className="podcast-links" aria-label="Jump to an episode">{episodes.map(e=><a key={e.anchor} href={'#'+e.anchor}>{e.guest}</a>)}</nav>
   </div>
@@ -78,27 +79,27 @@ export function RuntimeApp(props:RuntimePageProps){
       ?<ShowLineup catalogRevision={props.catalogRevision} action={props.action}><Grid products={props.products} show/></ShowLineup>
       :<><CatalogFeed initial={props.cards} next={props.next} catalogRevision={props.catalogRevision} version={props.version}/>
         <section className="section-block"><div className="section-heading"><h2>Gift guides</h2><a className="text-action" href="/gift-guides">All guides</a></div>
-          <div className="guide-links">{props.guides.slice(0,2).map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}>{g.title}<Icon name="chevron"/></a>)}
+          <div className="guide-links">{props.guides.slice(0,2).map(g=><GuideLink key={g.slug} slug={g.slug} title={g.title}/>)}
             <a href="/random-gift"><Icon name="dice" className="guide-icon"/>Surprise me<Icon name="chevron"/></a></div></section></>}
     </Search></>;
   else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related}/>;
   else if(props.kind==='random')content=<><div className="page-heading"><h1>Something stupid, just for you.</h1></div>
     <RandomSelection initial={props.cards[0]} poolSize={props.poolSize} poolPath={`/catalog/${props.version}/random.json`} catalogRevision={props.catalogRevision} version={props.version}/></>;
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>
-    <div className="page-heading"><p className="eyebrow">Gift guides</p><h1>{props.guide.h1}</h1><p>{props.guide.intro}</p></div>
+    <div className="page-heading"><p className="eyebrow"><GuideIcon slug={props.guide.slug}/>Gift guides</p><h1>{props.guide.h1}</h1><p>{props.guide.intro}</p></div>
     <section className="guide-selection"><div className="section-heading"><h2>Gift ideas</h2><span className="quiet">{props.products.length} selections</span></div>
       {props.products.length?<Grid products={props.products} context={`gift_guide:${props.guide.slug}`}/>:<p>No matching gifts yet. <a href="/">Browse all gifts.</a></p>}</section>
     {props.guide.editorialSections?.map(s=><section className="section-block" key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}
-      {s.links?.map(link=><a className="text-action" key={link.slug} href={`/gift-guides/${link.slug}`}>{link.label}</a>)}</section>)}
+      {s.links?.map(link=><GuideLink compact key={link.slug} slug={link.slug} title={link.label}/>)}</section>)}
     {Boolean(props.guide.faqs?.length)&&<section className="section-block"><h2>What to know before picking one.</h2>{props.guide.faqs?.map(faq=><article key={faq.question}><h3>{faq.question}</h3><p>{faq.answer}</p></article>)}</section>}
-    <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.filter(g=>g.slug!==props.guide?.slug).slice(0,8).map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}>{g.title}</a>)}</div></section></>;
+    <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.filter(g=>g.slug!==props.guide?.slug).slice(0,8).map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</div></section></>;
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
-    <div className="guide-links"><a href="/howies-picks"><span>Howie’s Picks<small>Find the gifts from Howie Mandel Does Stuff.</small></span><Icon name="chevron"/></a>
-      {props.guides.map(g=><a key={g.slug} href={`/gift-guides/${g.slug}`}><span>{g.title}<small>{g.intro}</small></span><Icon name="chevron"/></a>)}</div></>;
+    <div className="guide-links"><GuideLink slug="howies-picks" title="Howie’s Picks" subtitle="See what Howie offered his guests and jump straight to the joke."/>
+      {props.guides.map(g=><GuideLink key={g.slug} {...g}/>)}</div></>;
   else if(props.kind==='picks')content=<HowiesPicks products={props.products}/>;
   else if(props.kind==='privacy')content=<div className="prose"><h1>Privacy Policy</h1><p className="quiet">Last updated {privacyPolicyUpdated}</p><p>{privacyPolicyIntro.replaceAll('goose.gifts','stupid.gifts')}</p>
     {privacyPolicySections.map(s=><section key={s.title}><h2>{s.title}</h2>{s.body.map(p=><p key={p}>{p.replaceAll('goose.gifts','stupid.gifts')}</p>)}</section>)}</div>;
-  else if(props.kind==='howie')content=<div className="page-heading"><h1>From the show</h1><a className="button" href="/howies-picks">See Howie’s Picks</a></div>;
+  else if(props.kind==='howie')content=<div className="page-heading"><h1>From the show</h1><a className="button" href="/howies-picks"><GuideIcon slug="howies-picks"/>See Howie’s Picks</a></div>;
   else content=<div className="page-heading"><h1>{props.kind==='held'?'Gift currently unavailable.':'That gift wandered off.'}</h1><p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p><a className="button" href="/">Browse all gifts</a></div>;
   return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
     initialPhotos={props.initialShowPhotos} editorialDisclosures={props.disclosures}>

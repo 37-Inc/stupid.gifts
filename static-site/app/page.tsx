@@ -3,7 +3,7 @@ import { previewMetadata } from "../lib/metadata";
 import { isSitePreview, siteIdentity } from "../lib/site-identity";
 import { Search } from "../components/Search";
 import { CatalogFeed } from "../components/CatalogFeed";
-import { GuideIcon } from "../components/GuideIcon";
+import { GuideLink } from "../components/GuideIcon";
 import { Icon } from "../components/Icon";
 import SafeCatalog from "./safe/catalog/page";
 
@@ -36,12 +36,8 @@ export default function Home() {
           </a>
         </div>
         <div className="guide-links">
-          <a href="/gift-guides/white-elephant-gifts">
-            <GuideIcon slug="white-elephant-gifts" /> The gift exchange <Icon name="chevron" />
-          </a>
-          <a href="/gift-guides/funny-gifts-for-coworkers">
-            <GuideIcon slug="funny-gifts-for-coworkers" /> The office <Icon name="chevron" />
-          </a>
+          <GuideLink slug="white-elephant-gifts" title="The gift exchange" />
+          <GuideLink slug="funny-gifts-for-coworkers" title="The office" />
           <a href="/random-gift">
             <Icon name="dice" className="guide-icon" /> Surprise me <Icon name="chevron" />
           </a>

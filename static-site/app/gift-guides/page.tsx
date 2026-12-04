@@ -3,8 +3,7 @@ import { previewMetadata } from "../../lib/metadata";
 import { PREVIEW_ORIGIN } from "../../lib/metadata";
 import { JsonLd } from "../../components/JsonLd";
 import { catalog, isFixtureRelease } from "../../lib/catalog";
-import { GuideIcon } from "../../components/GuideIcon";
-import { Icon } from "../../components/Icon";
+import { GuideLink } from "../../components/GuideIcon";
 export const metadata = previewMetadata(
   "Gift guides",
   "Browse gift guides with original editorial and matching selections from the curated collection.",
@@ -39,11 +38,7 @@ export default function Guides() {
       </div>
       <div className="guide-links">
         {available.map((guide) => (
-          <a key={guide.slug} href={`/gift-guides/${guide.slug}`}>
-            <GuideIcon slug={guide.slug} />
-            {guide.title}
-            <Icon name="chevron" />
-          </a>
+          <GuideLink key={guide.slug} slug={guide.slug} title={guide.title} subtitle={guide.subtitle} />
         ))}
       </div>
     </main>

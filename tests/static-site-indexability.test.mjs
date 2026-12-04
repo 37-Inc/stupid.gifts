@@ -20,10 +20,13 @@ function controlledSnapshot(dataKind, empty = false) {
   };
 }
 const script = `
+  import {mock} from 'node:test';
+  // Exercise guide metadata while the fixed, fictional catalog is eligible.
+  mock.timers.enable({apis:['Date'],now:Date.parse('${owned.generatedAt}')});
   import React from 'react';
   globalThis.React = React;
   import {renderToStaticMarkup} from 'react-dom/server';
-  import {show} from './static-site/lib/show-data.ts';
+  const {show}=await import('./static-site/lib/show-data.ts');
   if(process.env.CONTROLLED_PUBLISHED === 'true') {
     const episode={key:'controlled-archive',title:'Controlled metadata fixture - not aired',status:'published',eligibleUntil:null};
     show.episodes.push(episode); show.latest=episode;

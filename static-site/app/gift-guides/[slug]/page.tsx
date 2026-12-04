@@ -7,6 +7,7 @@ import {
 } from "../../../lib/guides";
 import { catalog, isFixtureRelease } from "../../../lib/catalog";
 import { ProductCard } from "../../../components/ProductCard";
+import { GuideIcon, GuideLink } from "../../../components/GuideIcon";
 import { previewMetadata } from "../../../lib/metadata";
 import { JsonLd } from "../../../components/JsonLd";
 import { og } from "../../../lib/og-data";
@@ -45,7 +46,7 @@ export default async function Guide({
         ← Gift guides
       </a>
       <div className="page-heading">
-        <p className="eyebrow">Gift guides</p>
+        <p className="eyebrow"><GuideIcon slug={slug} />Gift guides</p>
         <h1>{guide.h1}</h1>
         <p>{guide.intro}</p>
       </div>
@@ -103,13 +104,7 @@ export default async function Guide({
                   <p key={paragraph}>{paragraph}</p>
                 ))}
                 {section.links?.map((link) => (
-                  <a
-                    className="text-action"
-                    key={link.slug}
-                    href={`/gift-guides/${link.slug}`}
-                  >
-                    {link.label}
-                  </a>
+                  <GuideLink compact key={link.slug} slug={link.slug} title={link.label} />
                 ))}
               </article>
             ))}
@@ -131,9 +126,7 @@ export default async function Guide({
         <h2>Keep browsing.</h2>
         <div className="related-guide-links">
           {relatedGuides(guide).map((item) => (
-            <a key={item.slug} href={`/gift-guides/${item.slug}`}>
-              {item.title}
-            </a>
+            <GuideLink compact key={item.slug} slug={item.slug} title={item.title} />
           ))}
         </div>
       </section>

@@ -167,7 +167,7 @@ async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
 }
 function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSiteOptions,now:()=>number){
   const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,version:p.version,next:null,poolSize:p.cards.slice(0,48).length,
-    action:'/',guides:p.listedGuides.map(({slug,title,intro})=>({slug,title,intro})),analytics:options.analytics===true,
+    action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:options.analytics===true,
     disclosures:view.data.disclosures??{},photoIndex:p.photoIndex,photoSlots:p.photoSlots,eligibleUntil:null};
   let title='That gift wandered off.',description='We couldn’t find that page.',status=200,indexable=true,schema:unknown;
   if(path==='/'){props.kind='home';props.cards=p.cards.slice(0,24);props.next=p.feedCount?p.base+'/feed-1.json':null;indexable=props.cards.length>0;
