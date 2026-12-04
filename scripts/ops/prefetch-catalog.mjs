@@ -1172,18 +1172,22 @@ function sleep(ms) {
 // the same bounded ASIN selection the existing client actually requests.
 // The existing image normalization is an explicit, reproducible derivation;
 // capture both original and normalized facts without changing provider values.
-function observedAmazon(operation, request, evidence, beforeRequest) {
-  const load = () => amazonCreators[operation](request, beforeRequest ? { beforeRequest } : undefined);
+function observedAmazon(operation, request, evidence, beforeRequest, telemetry) {
+  const load = async () => {
+    const start = Date.now();
+    try { return await amazonCreators[operation](request, beforeRequest ? { beforeRequest } : undefined); }
+    finally { addTiming(telemetry?.timingsMs, operation === 'getItems' ? 'amazon_lookup' : 'amazon_search', Date.now() - start); }
+  };
   return evidence ? evidence.amazon(operation, load, product => ({
     ...product, imageUrl: cleanAmazonImageUrl(product.imageUrl),
   }), operation === 'getItems' ? [...new Set(request.filter(id => /^[A-Z0-9]{10}$/.test(id)))].slice(0, 10) : undefined) : load();
 }
 
-async function searchAmazonCandidates(theme, options, evidence) {
+async function searchAmazonCandidates(theme, options, evidence, telemetry) {
   // Discovery is Creators-only. Keep short/empty responses as returned, and
   // let existing theme/telemetry handling distinguish throttling from failure.
   return finalizeProducts(
-    await observedAmazon('searchItems', { keywords: theme, itemCount: options.perTheme }, evidence),
+    await observedAmazon('searchItems', { keywords: theme, itemCount: options.perTheme }, evidence, undefined, telemetry),
     theme,
     options
   );
@@ -1418,7 +1422,7 @@ async function revalidateCatalog(options, telemetry, store, evidence) {
     options.assertRefreshDay?.();
     let remoteProducts;
     try {
-      remoteProducts = await observedAmazon('getItems', batch.map((product) => product.id), evidence, options.assertRefreshDay);
+      remoteProducts = await observedAmazon('getItems', batch.map((product) => product.id), evidence, options.assertRefreshDay, telemetry);
     } catch (error) {
       if (isAmazonThrottleError(error)) {
         throttled = true;
@@ -1444,7 +1448,7 @@ async function revalidateCatalog(options, telemetry, store, evidence) {
       await sleep(2000);
       try {
         options.assertRefreshDay?.();
-        const confirmation = await observedAmazon('getItems', missing.map((product) => product.id), evidence, options.assertRefreshDay);
+        const confirmation = await observedAmazon('getItems', missing.map((product) => product.id), evidence, options.assertRefreshDay, telemetry);
         const confirmedPresent = new Map(confirmation.map((product) => [product.id, product]));
         confirmedPresent.forEach((product, id) => remoteById.set(id, product));
         confirmedIds = missing.filter((product) => !confirmedPresent.has(product.id)).map((product) => product.id);
@@ -1522,7 +1526,7 @@ async function revalidateCatalog(options, telemetry, store, evidence) {
       });
     }
     await telemetry.items.flush();
-    await sleep(1200);
+    if (!evidence?.pacesAmazon) await sleep(1200);
   }
 
   for (const product of existing.filter((candidate) => !terminalIds.has(candidate.id))) {
@@ -2008,9 +2012,9 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
     try {
       const requestedAsins=asins??options.admitAsins;
       const collect=async()=>requestedAsins
-        ? finalizeProducts((await observedAmazon('getItems', requestedAsins, evidence))
+        ? finalizeProducts((await observedAmazon('getItems', requestedAsins, evidence, undefined, telemetry))
           .filter(product => requestedAsins.includes(product.id)), theme, options)
-        : await searchAmazonCandidates(theme, options, evidence);
+        : await searchAmazonCandidates(theme, options, evidence, telemetry);
       found=reviewedDiscovery
         ?(await options.editorialStages.run('discovery-collect',{
           run:options.discoveryRunKey||telemetry.runId,theme,admitAsins:requestedAsins||null,
@@ -2060,6 +2064,8 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
   }
   await telemetry.items.flush();
 
+  const filterStarted = Date.now();
+  addTiming(telemetry.timingsMs, 'discovery_collect', filterStarted - discoveryStartedAt);
   candidates.sort((a, b) => reviewedDiscovery?a.id.localeCompare(b.id):b.qualityScore - a.qualityScore || a.id.localeCompare(b.id));
   const rawCandidates = candidates.length;
   // The reviewed path uses source readiness only. Legacy keyword heuristics
@@ -2165,10 +2171,13 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
     };
   }
 
+  addTiming(telemetry.timingsMs, 'discovery_filter', Date.now() - filterStarted);
   let editorialDeferred=contradictoryDiscoveries.size,editorialRejected=0;
   if(reviewedDiscovery&&candidates.length){
+    const reviewStarted = Date.now();
     const decisions=await options.discoveryEditor.reviewDiscovery(candidates,{catalog:discoveryCatalog,
       verifiedDuplicates:options.verifiedDiscoveryDuplicates||{}});
+    addTiming(telemetry.timingsMs, 'discovery_photo_review', Date.now() - reviewStarted);
     if(!Array.isArray(decisions)||decisions.length!==candidates.length||new Set(decisions.map(p=>p.id)).size!==candidates.length
       ||decisions.some(d=>!candidates.some(p=>p.id===d.id)||!['admit','reject','defer'].includes(d.decision)
         ||typeof d.reason!=='string'||d.reason.trim().length<8

@@ -673,7 +673,8 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           if(pin.day!==config.cadence!.day||pin.asin!==config.cadence!.admitAsins![0]||Object.values(config.retention.rules).some(r=>Date.parse(r.notAfter)>Date.parse(pin.expiresAt)))throw Error('weekly_staff_preparation_scope');
           await (await import('./staff-preparation.mjs')).importStaffPreparation({runtime:dependencies.staffRuntime??automationRuntime(),repository:repo,pin,ws,journal,runId:config.runId,now});
         }
-        const needsProvider=needsApplication&&(await Promise.all(phases.map((_,index)=>journal.read(`phase-${index}-prepared`)))).some(value=>!value);
+        const savedPhases=needsApplication?await Promise.all(phases.map((_,index)=>journal.read(`phase-${index}-prepared`))):[];
+        const needsProvider=savedPhases.some(value=>!value);
         if(options.publicationOnly&&needsProvider)return{state:'pending',phase:cp.phase,errorCode:'catalog_preparation_required',budget:await ws.budget()};
         const needsModel=needsProvider&&Boolean(config.cadence!.automation?.discovery||config.cadence!.admitAsins);
         const preparationIdentity={schemaVersion:1,kind:'product-preparation',runId:config.runId,configSha256:options.configSha256};
@@ -704,7 +705,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           const prepare=async()=>{
             const {executeCatalog}=await import('../ops/prefetch-catalog.mjs');
             let client:import('openai').default|undefined;
-            preparedPhases=await prepareCatalogProducts({phases,runId:config.runId,journal,evidence,store:preparationStore,now,execute:executeCatalog,
+            preparedPhases=await prepareCatalogProducts({phases,savedPhases,runId:config.runId,journal,evidence,store:preparationStore,now,execute:executeCatalog,
               complete:needsModel?async(request:unknown)=>{if(!client){const {default:OpenAI}=await import('openai');client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,maxRetries:0});}
                 return client.chat.completions.create(request as never);}:undefined,
               progress:(value:unknown)=>console.log(JSON.stringify({state:'catalog_phase_progress',...value as object}))});

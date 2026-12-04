@@ -95,6 +95,27 @@ test('ID/hash phase journals avoid content registrations while preserving checkp
   console.info(JSON.stringify({fixture:'phase-journal-10-mutations',before:measured[1].writes,after:measured[2].writes}));
 });
 
+test('phase body overlaps only its immutable event, after expiry registration and before head commit',async t=>{
+  const f=await fixture(t),w=await f.open(),put=f.store.putImmutable;
+  let started=0,finished=0,release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  f.store.putImmutable=async(key,bytes)=>{
+    if(key.includes('/events/')&&JSON.parse(Buffer.from(bytes)).event.type==='body-registered')return put(key,bytes);
+    assert.equal(f.calls.filter(([method])=>method==='cas').length,1);
+    if(++started===2)release();
+    await gate;
+    finished++;
+    return put(key,bytes);
+  };
+  f.calls.length=0;
+  const ref=await w.putArtifact({photo:'exact variant'},{kind:'phase',observedAt:NOW});
+  assert.equal(finished,2);
+  assert.equal(f.calls.filter(([method])=>method==='cas').length,2);
+  await w.close();
+  const restored=await f.open({directory:join(f.parent,'cold'),mode:'resume'});
+  assert.deepEqual(await restored.readArtifact(ref),{photo:'exact variant'});
+});
+
 test('paired journal uploads overlap, but neither a partial upload nor a lost head ACK permits an unconfirmed dispatch',async t=>{
   const f=await fixture(t),w=await f.open({publicationControls:true});
   const journal={schemaVersion:1,entries:{},receipts:[],mutations:{}},checkpoint={...cp(),state:{}};

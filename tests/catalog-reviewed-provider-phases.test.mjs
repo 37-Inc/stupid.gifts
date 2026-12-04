@@ -15,7 +15,24 @@ import { canonicalJson, sha256 } from '../scripts/catalog/migration.ts';
 import { editorialSourceHash } from '../scripts/ops/catalog-editorial-core.mjs';
 import { decodePgvectorSendBase64 } from '../scripts/catalog/pgvector-binary.ts';
 import { executeCatalog,parseArgs } from '../scripts/ops/prefetch-catalog.mjs';
-import {prepareCatalogProducts} from '../scripts/catalog/prepare-products.mjs';
+import {paceSupplier,prepareCatalogProducts} from '../scripts/catalog/prepare-products.mjs';
+
+test('supplier pacing credits checkpoint time, keeps the gap after errors, and never sleeps at the end',async()=>{
+  let time=0;
+  const calls=[],waits=[];
+  const request=paceSupplier(async fail=>{
+    calls.push(time);time+=300;
+    if(fail)throw Error('throttled');
+  },()=>time,async ms=>{waits.push(ms);time+=ms;});
+  await request();
+  time+=2000;
+  await assert.rejects(request(true),/throttled/);
+  time+=500;
+  await request();
+  assert.deepEqual(calls,[0,2300,3800]);
+  assert.deepEqual(waits,[700]);
+  assert.equal(time,4100);
+});
 
 const NOW = '2026-11-06T20:00:00.000Z', LATER = '2026-11-06T21:00:00.000Z';
 const id = n => `B${String(n).padStart(9, '0')}`;
@@ -50,7 +67,7 @@ function memory() {
 test('shared preparation restores evidence before use and saved exact additions never repeat providers or models', async () => {
   const saved=memory(),phases=[exactProductAdmissionPhase([id(1)])],events=[];
   let executions=0,modelCalls=0,lookups=0;
-  const run=journal=>prepareCatalogProducts({phases,runId:'staff-exact',journal,
+  const run=(journal,savedPhases)=>prepareCatalogProducts({phases,savedPhases,runId:'staff-exact',journal,
     evidence:{async restoreReceipt(){events.push('restore');},intent(){return {};},async amazon(){throw Error('test_only_unexpected_supplier');}},
     store:{async getActiveCatalogIdentities(){throw Error('full inventory not needed for one exact product');},
       async getExactCatalogIdentities(ids){lookups++;assert.deepEqual(ids,[id(1)]);return [];},async getProductSourceVersions(){return {}; }},
@@ -62,7 +79,9 @@ test('shared preparation restores evidence before use and saved exact additions 
   const journal=saved.journal();await journal.receipt(await saved.put({fixture:'original-observation'}));
   const first=await run(journal),second=await run(saved.journal());
   assert.deepEqual(second,first);assert.equal(executions,1);assert.equal(modelCalls,0);assert.equal(lookups,1);
-  assert.deepEqual(events,['restore','restore']);
+  const verified=[await journal.read('phase-0-prepared')];
+  assert.deepEqual(await run({...saved.journal(),read(){throw Error('duplicate handoff read');}},verified),first);
+  assert.deepEqual(events,['restore','restore','restore']);
   assert.deepEqual(first[0].mutations[0].intent.expectedSourceById,{[id(1)]:null});
 });
 async function sqliteFixture(t) {

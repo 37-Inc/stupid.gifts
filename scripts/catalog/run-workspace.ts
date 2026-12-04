@@ -976,22 +976,23 @@ async function durableJournal(input:RunWorkspaceOptions,directory:string,create:
     const event=record.event,refs=event.type==='artifact'||event.type==='checkpoint'?[event.ref]
       :event.type==='blob-parts'?event.refs:event.type==='execution-adoption'?[event.adoption.contexts.ref]:[];
     const manifest=refs.length?(await readManifest(directory,input)).manifest:null;
-    await transferAll(refs,async ref=>{artifactRef(ref);const registration=registrations.get(ref.sha256);
+    // Bodies already have a durable expiry registration. Their immutable
+    // bytes and this immutable event can travel together; only the head
+    // exposes the event, after every transfer has been acknowledged.
+    const digest=sha256(canonicalJson(record));
+    const uploads=[()=>put('events/'+eventName(record.sequence,digest),encoded(record))];
+    for(const ref of refs)uploads.push(async()=>{artifactRef(ref);const registration=registrations.get(ref.sha256);
       if(!registration)fail('durable_body_unregistered');
       const body=await loadStored(directory,ref,manifest!);
       if(registration.storedSha256!==sha256(canonicalJson(body)))fail('body_registration');
       await put(ref.reference,await readBytes(join(directory,ref.reference)));});
-    const digest=sha256(canonicalJson(record));
     const control=event.type==='publication-artifact'?event:event.type==='publication-checkpoint'&&event.phaseJournal
       ?{ref:event.phaseJournal,kind:'phase-journal' as const}:null;
-    // Both objects are immutable. Only the head makes them visible. Join both
-    // transfers (even on failure) before advancing it or releasing the writer.
-    const uploads=[{name:'events/'+eventName(record.sequence,digest),bytes:encoded(record)}];
-    if(control){
+    if(control)uploads.push(async()=>{
       await loadPublicationControl(directory,control.ref,control.kind);
-      uploads.push({name:control.ref.reference,bytes:await readBytes(join(directory,control.ref.reference),8*1024*1024)});
-    }
-    await transferAll(uploads,({name,bytes})=>put(name,bytes));
+      await put(control.ref.reference,await readBytes(join(directory,control.ref.reference),8*1024*1024));
+    });
+    await transferAll(uploads,upload=>upload());
     remote=await cas(remote.etag,{sequence:record.sequence,sha256:digest});
     if(event.type==='body-registered')registrations.set(event.artifact.ref.sha256,event.artifact);
     if(event.type==='blob-bodies')for(const artifact of event.artifacts)registrations.set(artifact.ref.sha256,artifact);
