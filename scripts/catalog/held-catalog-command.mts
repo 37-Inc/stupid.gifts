@@ -1,6 +1,7 @@
 /** One owner-reviewed catalog cleanup, not a second scheduler or merchant lane.
  * Source, accepted predecessor, authorization and SAME-run ledger are pinned.
  * Routine maintenance limits/cadence and all historical run charges stay intact. */
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -344,7 +345,8 @@ async function run(command:'prepare'|'publish',c:HeldCommandConfig,configSha256:
 export async function heldCatalogCommand(args:string[]){
   if(args.length===1&&args[0]==='--help')return{usage:'prepare|review|publish --config PRIVATE_JSON --config-sha256 SHA [--approve PLAN_SHA]',
     authority:'One explicitly authorized held-catalog cleanup; no merchant/model/native writes, cadence reset or paid upgrade. Prepare captures; publish requires exact agent-reviewed plan SHA.'};
-  if(process.versions.node.split('.')[0]!=='22'||Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_|CLOUDFLARE_API_TOKEN)/.test(k)))fail('environment');
+  requireOperatorNode();
+  if(Object.keys(process.env).some(k=>/^(AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_|CLOUDFLARE_API_TOKEN)/.test(k)))fail('environment');
   if(!['prepare','review','publish'].includes(args[0])||![5,7].includes(args.length)||args[1]!=='--config'||args[3]!=='--config-sha256'
     ||!HASH.test(args[4])||args[0]==='publish'&&args.length!==7||args.length===7&&(args[0]!=='publish'||args[5]!=='--approve'||!HASH.test(args[6])))fail('arguments');
   const c=validateHeldCommandConfig((await privateRead<HeldCommandConfig>(args[2],args[4])).value);clean(c);const reference=await authorize(c);

@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -74,9 +75,10 @@ manifest_sha256:options.manifestSha256,catalog_revision:view.head.catalogRevisio
     assetBytes:(await Promise.all(Object.keys(checksums).map(name=>fs.stat(path.join(assetsDirectory,name))))).reduce((n,s)=>n+s.size,0),workerBytes:(await fs.stat(entryPath)).size}};
 }
 async function main(){
+  requireOperatorNode();
   const [outdir,releaseId]=process.argv.slice(2);if(!outdir||!releaseId||process.argv.length!==4)throw Error('runtime_app_arguments');
   const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8'}).trim();
-  if(process.versions.node.split('.')[0]!=='22'||git('status','--porcelain','--untracked-files=all'))throw Error('runtime_app_source_not_clean');
+  if(git('status','--porcelain','--untracked-files=all'))throw Error('runtime_app_source_not_clean');
   console.log(JSON.stringify(await buildRuntimeApp({outdir,releaseId,codeSha:git('rev-parse','HEAD')})));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)await main();

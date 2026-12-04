@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
 import {constants,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -108,7 +109,8 @@ export function codeOnlyFetchScope(config){
 }
 function source(){
   const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8'}).trim();
-  if(process.versions.node.split('.')[0]!=='22'||process.cwd()!==ROOT||git('status','--porcelain','--untracked-files=all'))refuse('source');
+  requireOperatorNode();
+  if(process.cwd()!==ROOT||git('status','--porcelain','--untracked-files=all'))refuse('source');
   if(Object.keys(process.env).some(key=>/^(?:AMAZON_|OPENAI_|POSTGRES_|VERCEL_|CATALOG_|CLOUDFLARE_)/.test(key)))refuse('ambient_configuration');
   return git('rev-parse','HEAD');
 }

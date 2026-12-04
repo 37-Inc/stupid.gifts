@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {execFile,execFileSync} from 'node:child_process';
@@ -161,7 +162,8 @@ export async function bootstrapRuntimeCatalog({runtime,source,root=ROOT,send=fet
 }
 async function main(){
   process.umask(0o077);const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8'}).trim();
-  if(git('status','--porcelain','--untracked-files=all')||process.versions.node.split('.')[0]!=='22'||process.env.GITHUB_SHA!==git('rev-parse','HEAD')
+  requireOperatorNode();
+  if(git('status','--porcelain','--untracked-files=all')||process.env.GITHUB_SHA!==git('rev-parse','HEAD')
     ||git('rev-parse','origin/main')!==git('rev-parse','HEAD'))fail('source_not_clean_or_current_main');
   console.log(JSON.stringify(await bootstrapRuntimeCatalog({runtime:automationRuntime(),source:process.env.GITHUB_SHA})));
 }

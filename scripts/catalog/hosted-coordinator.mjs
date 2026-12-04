@@ -1,3 +1,4 @@
+import {requireOperatorNode} from './operator-node.mjs';
 import {execFile} from 'node:child_process';
 import {homepageFallbackReason} from '../../lib/catalog/homepage-edition.ts';
 import {promisify} from 'node:util';
@@ -520,7 +521,8 @@ export async function coordinateHostedCatalog({mode='shadow',canaryId,admitAsins
 }
 async function main(){
   process.umask(0o077);
-  if(process.platform!=='linux'||process.versions.node.split('.')[0]!=='22'||homedir()!=='/home/runner')fail('runner');
+  requireOperatorNode();
+  if(process.platform!=='linux'||homedir()!=='/home/runner')fail('runner');
   const values=process.argv.slice(2),preparing=values[0]==='stage';if(preparing)values.shift();
   const [mode='shadow',canaryId,admissionList,savedRun,photoList]=values;if(values.length>5)fail('invocation');
   const admitAsins=hostedAdmissionAsins(mode,admissionList);
@@ -593,7 +595,7 @@ async function main(){
   }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)main().catch(error=>{
-  const safe=/^(?:catalog_(?:hosted|admin|operator_state|object_store)|run_workspace|routine|weekly|publication)_[a-z0-9_]{1,100}$/;
+  const safe=/^(?:catalog_(?:hosted|admin|operator_state|operator_node|object_store)|run_workspace|routine|weekly|publication)_[a-z0-9_]{1,100}$/;
   const code=[error.cause?.message,error.message].find(m=>typeof m==='string'&&(safe.test(m)||['editorial_storage_unconfirmed','editorial_dispatch_uncertain'].includes(m)))??'catalog_hosted_coordinator_failed';
   console.error(JSON.stringify({state:'attention',errorCode:code,pendingPreserved:true}));process.exitCode=1;
 });
