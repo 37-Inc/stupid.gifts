@@ -92,7 +92,7 @@
     "@vercel/postgres": "^0.10.0",
     "drizzle-orm": "^0.45.2",
     "jose": "6.2.17",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "openai": "^7.4.0",
     "posthog-js": "^1.417.1",
     "react": "^19.2.8",
@@ -107,16 +107,15 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "0.31.10",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "postcss": "^8.5.26",
     "qrcode-generator": "2.0.4",
     "tailwindcss": "^3.4.19",
     "typescript": "^5",
-    "wrangler": "4.151.0"
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "@esbuild-kit/esm-loader": "npm:tsx@4.23.12",
-    "glob": "13.0.6",
     "postcss-selector-parser": "7.1.7",
     "undici": "7.30.1"
   },
