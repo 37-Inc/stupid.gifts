@@ -10,11 +10,13 @@ export function ProductCard({
   lead = false,
   eager = false,
   context = "catalog",
+  guideNote,
 }: {
   product: PublicCatalogProduct | CatalogCard;
   lead?: boolean;
   eager?: boolean;
   context?: string;
+  guideNote?: string;
 }) {
   const illustrative =
     "illustrative" in product ? product.illustrative : isIllustrative(product);
@@ -51,6 +53,7 @@ export function ProductCard({
         </h2>
         {!illustrative && <CatalogDisclosure source={product.source} id={product.id} />}
         <CatalogDescription source={product.source} id={product.id} title={product.title} fallback={product.description} card />
+        {guideNote && <p><em>{guideNote}</em></p>}
         <a className="card-action" data-analytics-product-link="" href={`/gifts/${product.slug}`}>
           View gift <Icon name="arrow" />
           <span className="sr-only">: {name}</span>

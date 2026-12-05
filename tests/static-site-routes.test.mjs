@@ -91,17 +91,17 @@ test("guide membership needs every canonical title focus group, not generated ta
     select("office-prank-gifts"),
   );
 });
-test("coworker guide shows available editorial picks in order before regular matches", () => {
+test("coworker guide keeps reviewed picks and skips unavailable ones without keyword filler", () => {
   const guide = giftGuides.find((g) => g.slug === "funny-gifts-for-coworkers");
   const holder = product("B0H2WPYYF4", "Dumpster Fire Sticky Note Holder");
   const book = product("B0HTH2XRD5", "How to Look Busy While Doing Nothing");
   const coworker = product("calendar", "Coworker Calendar");
   const ids = (...items) => selectGuideProducts(snapshot([coworker, ...items]), guide).map(p => p.id);
-  assert.deepEqual(ids(book, holder), [holder.id, book.id, coworker.id]);
-  assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id, coworker.id]);
-  assert.deepEqual(ids(holder), [holder.id, coworker.id]);
-  assert.deepEqual(ids({ ...holder, title: "Coworker Dumpster Fire" }), [holder.id, coworker.id]);
-  assert.deepEqual(ids({ ...holder, isActive: false }), [coworker.id]);
+  assert.deepEqual(ids(book, holder), [holder.id, book.id]);
+  assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id]);
+  assert.deepEqual(ids({ ...holder, isActive: false }), []);
+  assert.equal(new Set(guide.curatedProductIds).size, guide.curatedProductIds.length);
+  for (const id of guide.curatedProductIds) assert.ok(guide.pickNotes[id]?.trim(), id);
 });
 test("paperback features fit the exchange and preserve regular guide picks", () => {
   const pencil = product("B0HTCBDVYJ", "How to Grow Your Pencil");

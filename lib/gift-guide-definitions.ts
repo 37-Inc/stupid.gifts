@@ -12,6 +12,8 @@ export interface GiftGuideDefinition {
   keywords: string[];
   /** Ordered editorial picks, resolved against the currently eligible catalog. */
   curatedProductIds?: readonly string[];
+  /** Why a pick fits this guide. Never replaces the shared product description. */
+  pickNotes?: Readonly<Record<string, string>>;
   /** Keep automatic matches after the editorial picks instead of showing only the picks. */
   includeKeywordMatches?: boolean;
   editorialHeading?: string;
@@ -94,6 +96,20 @@ export const giftGuideFocusKeywordGroups: Record<string, string[][]> = {
   'funny-hostess-gifts': [['hostess', 'host gift', 'host gifts', 'party host']],
 };
 
+const officeIntro = 'Shopping for office Secret Santa? Try dumpster fire sticky notes for the person who puts out fires, or a grumpy frog for the one who stays on mute.';
+
+// Keep order explicit: some Amazon book IDs are numeric.
+const officePicks = [
+  ['B0H2WPYYF4', 'Write “tiny favor” on the first flame.'],
+  ['B0HTH2XRD5', 'For your lunch buddy. Not your direct report.'],
+  ['B0FR5J39PR', 'Let the frog make the face you can’t make on camera.'],
+  ['B0H2TW8LZ9', 'Write “Talk to the goose” and go to lunch.'],
+  ['0762460806', 'For the five seconds between “per my last email” and Send.'],
+  ['B09T39W736', 'For the golfer who has time for one hole before the next call.'],
+  ['B0BGXLMHRV', 'Give the unofficial office therapist someone to refer you to.'],
+  ['076248229X', 'For the friend who had to come into the office twice this month.'],
+] as const;
+
 export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'white-elephant-gifts',
@@ -151,53 +167,44 @@ export const giftGuides: GiftGuideDefinition[] = [
     slug: 'funny-gifts-for-coworkers',
     title: 'Funny Gifts for Coworkers',
     subtitle: 'For the people who know what you really meant by “per my last email.”',
-    h1: 'Funny gifts for coworkers that stay office-safe',
-    description: 'Browse funny coworker gifts for bosses, employees, and work colleagues, with office-safe desk ideas from the goose.gifts catalog.',
-    intro: 'Office gifts need a narrow lane: funny enough to land, safe enough to hand over in daylight, and useful enough to avoid the junk drawer.',
+    metadataTitle: 'Funny Gifts for Coworkers and Office Secret Santa',
+    h1: 'Funny gifts for coworkers',
+    description: officeIntro,
+    intro: officeIntro,
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
-    curatedProductIds: [
-      'B0H2WPYYF4', // AIR GAG Dumpster Fire sticky note holder
-      'B0HTH2XRD5', // How to Look Busy While Doing Nothing (paperback)
-    ],
-    includeKeywordMatches: true,
-    editorialHeading: 'Choose the joke before the product',
-    editorialAside: 'Useful office-gift criteria',
+    curatedProductIds: officePicks.map(([id]) => id),
+    pickNotes: Object.fromEntries(officePicks),
+    editorialHeading: 'Who’s opening it?',
     editorialSections: [
       {
-        title: 'Use the room test, not the shock test',
+        title: 'Drawing a name you barely know?',
         paragraphs: [
-          'The safest office joke points at work itself: an overbooked calendar, a familiar meeting habit, or a desk ritual. Skip anything about a protected trait, someone’s body, politics, religion, relationships, or private life. If you would hesitate to explain the joke with the recipient’s boss standing there, choose another gift.',
-          'A quick laugh is enough. Small useful objects and mildly distracting desk pieces are easier to receive than giant props, messy pranks, or anything that creates a display obligation.',
+          'Pick something they can use without being in on a joke. A pad of notes works even if you’ve only met on Zoom. Save the tiny violin for someone who already complains to you for sport.',
         ],
         links: [
-          { slug: 'novelty-desk-toys', label: 'Browse novelty desk toys' },
-          { slug: 'office-prank-gifts', label: 'See office prank gifts for trusted teams' },
+          { slug: 'secret-santa-gag-gifts', label: 'Secret Santa gifts' },
+          { slug: 'funny-gifts-for-bosses', label: 'Gifts for a boss' },
         ],
       },
       {
-        title: 'Match the joke to the working relationship',
+        title: 'Buying for your work best friend?',
         paragraphs: [
-          'For a close coworker, build on a harmless shared bit they already enjoy. For a colleague you know less well, choose something legible and low-pressure: a practical novelty, a small desk object, or a joke about the job rather than the person.',
-          'Bosses and direct reports need extra restraint because power changes how a joke lands. Keep the cost modest, avoid personal commentary, and favor team gifts or work-specific humor that does not ask for a particular reaction.',
+          'Bookmark a page in How to Look Busy and label it “Required training.” Bonus points if you can get it into a company envelope.',
         ],
         links: [
-          { slug: 'funny-gifts-for-bosses', label: 'Choose a funny gift for a boss' },
-          { slug: 'secret-santa-gag-gifts', label: 'Plan an office Secret Santa gift' },
+          { slug: 'novelty-desk-toys', label: 'Desk toys' },
+          { slug: 'office-prank-gifts', label: 'Office pranks' },
         ],
       },
     ],
     faqs: [
       {
-        question: 'What makes a funny coworker gift office-safe?',
-        answer: 'An office-safe gift makes the job, a shared routine, or a harmless desk habit the joke—not the recipient’s body, identity, politics, religion, relationships, health, or private life. It should be easy to open in a group and easy to put away afterward.',
+        question: 'What’s safe to open at an office party?',
+        answer: 'Make the printer, the deadline or the meeting the joke. If you have to explain something private about your coworker for it to be funny, pick another gift.',
       },
       {
-        question: 'What is a good funny gift for a boss?',
-        answer: 'Choose a modest, work-related joke with no personal edge. A team gift, practical novelty, or familiar meeting reference is safer than anything expensive, crude, intimate, or designed to embarrass the boss in front of other people.',
-      },
-      {
-        question: 'Are desk gifts better than pure gag gifts for coworkers?',
-        answer: 'Usually, if the recipient actually keeps things at their desk. A useful or mildly distracting object can earn a second life after the joke lands. For a minimalist workspace or a remote colleague, a small consumable or exchange-friendly gift may be a better fit.',
+        question: 'What if I drew my boss?',
+        answer: 'Stick to the exchange budget and a hobby they talk about. Golf pens for a golfer are a much safer bet than a book about pretending to work.',
       },
     ],
   },
