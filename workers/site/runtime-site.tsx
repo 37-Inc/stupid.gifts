@@ -117,20 +117,34 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     virtual.set(`${photoBase}/photos-${photoShard}.json`,{value:{schemaVersion:1,status:'ready',version:photoVersion,eligibleUntil,
       images},deadline:Date.parse(eligibleUntil)});}
   virtual.set(photoBase+'/photos.json',{value:index,deadline:Math.min(...Object.values(index.products).map(p=>Date.parse(p.eligibleUntil)))});
-  const ranked=picturedOpening(await browseProducts(products,snapshot,edition),index.products),cards=ranked.map(projectCard);
-  const version=await runtimeDigest(JSON.stringify({schemaVersion:1,initialBrowseCount:24,feedShardSize:24,randomPoolLimit:48,catalogRevision:snapshot.catalogRevision,cards})),base='/catalog/'+version;
-  const feedCount=Math.ceil(Math.max(0,cards.length-24)/24);
+  const ranked=picturedOpening(await browseProducts(products,snapshot,edition),index.products);
+  // Keep the daily opening and Surprise me pool. Don't reshuffle every deep URL overnight.
+  const size=24,random=ranked.slice(0,48).map(projectCard);
+  const cards=[...random.slice(0,size),...ranked.slice(size).sort((a,b)=>a.publicId.localeCompare(b.publicId)).map(projectCard)];
+  const version=await runtimeDigest(JSON.stringify({size,catalogRevision:snapshot.catalogRevision,cards,random})),base='/catalog/'+version;
   const shard=(kind:'feed'|'random',items:typeof cards,next:string|null)=>({schemaVersion:1,status:items.length?'ready':'unavailable',catalogRevision:snapshot.catalogRevision,
     version,kind,eligibleUntil:earliestCatalogExpiry(items),products:items,next});
-  for(let i=0;i<feedCount;i++){const items=cards.slice(24+i*24,48+i*24);virtual.set(`${base}/feed-${i+1}.json`,
-    {value:shard('feed',items,i+1<feedCount?`${base}/feed-${i+2}.json`:null),deadline:Math.min(...items.map(p=>catalogDeadline(p.eligibleUntil)))});}
-  const random=cards.slice(0,48);virtual.set(base+'/random.json',{value:shard('random',random,null),deadline:Math.min(...random.map(p=>catalogDeadline(p.eligibleUntil)))});
+  virtual.set(base+'/random.json',{value:shard('random',random,null),deadline:Math.min(...random.map(p=>catalogDeadline(p.eligibleUntil)))});
   const routes:SiteAssetManifest['routes']={'/':pageRoute('/'),'/h':pageRoute('/h',false),'/random-gift':pageRoute('/random-gift'),
     '/gift-guides':pageRoute('/gift-guides'),'/howies-picks':pageRoute('/howies-picks'),'/privacy':pageRoute('/privacy'),'/howie':pageRoute('/howie',false)};
+  const pages=new Map<string,{number:number;cards:typeof cards;next:string|null}>();
+  for(let offset=0;offset<Math.max(1,cards.length);offset+=size){
+    const number=offset/size+1,path=number===1?'/':'/page/'+number;
+    const items=cards.slice(offset,offset+size),next=offset+size<cards.length?`${base}/feed-${number}.json`:null;
+    pages.set(path,{number,cards:items,next});
+    if(number===1)continue;
+    routes[path]=pageRoute(path);
+    virtual.set(`${base}/feed-${number-1}.json`,{value:shard('feed',items,next),deadline:Math.min(...items.map(p=>catalogDeadline(p.eligibleUntil)))});
+  }
   for(const p of snapshot.products){const base=persistentPublicProduct(p);routes['/gifts/'+p.slug]={...pageRoute('/gifts/'+p.slug),
     eligibleUntil:p.eligibleUntil,persistentIndexable:Boolean(base)};}
   for(const p of snapshot.heldProducts)routes[p.path]={...pageRoute(p.path,false),state:'held'};
-  for(const guide of guides)routes['/gift-guides/'+guide.slug]=pageRoute('/gift-guides/'+guide.slug,selectGuideProducts({...snapshot,products},guide,at).length>0);
+  const guideProducts=new Map<string,PublicCatalogProduct[]>();
+  for(const guide of guides){
+    const picks=selectGuideProducts({...snapshot,products},guide,at);
+    guideProducts.set(guide.slug,picks);
+    routes['/gift-guides/'+guide.slug]=pageRoute('/gift-guides/'+guide.slug,picks.length>0);
+  }
   const listedGuides=guides.filter(guide=>routes['/gift-guides/'+guide.slug].indexable);
   const manifest:SiteAssetManifest={schemaVersion:1,dataKind:'catalog',sourceMode:'stupid-production',siteIdentitySha256:'0'.repeat(64),releaseId:options.releaseId,codeSha:options.codeSha,
     catalogRevision:snapshot.catalogRevision,catalogSnapshotSha256:view.head.snapshotSha256,generatedAt:snapshot.generatedAt,nextExpiry:null,
@@ -150,7 +164,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
   };
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
-  return{snapshot,products,ranked,cards,version,base,feedCount,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,api,bySlug,byId,related,names,showIds,activeName,listedGuides};
+  return{snapshot,products,cards,version,pages,guideProducts,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,api,bySlug,byId,related,names,showIds,activeName,listedGuides};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -170,8 +184,9 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
     action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:options.analytics===true,
     disclosures:view.data.disclosures??{},photoIndex:p.photoIndex,photoSlots:p.photoSlots,eligibleUntil:null};
   let title='That gift wandered off.',description='We couldn’t find that page.',status=200,indexable=true,schema:unknown;
-  if(path==='/'){props.kind='home';props.cards=p.cards.slice(0,24);props.next=p.feedCount?p.base+'/feed-1.json':null;indexable=props.cards.length>0;
-    title='Stupid gifts. Excellent taste.';description='Stupid Gifts: Very bad ideas. Carefully considered.';
+  const browse=p.pages.get(path);
+  if(browse){props.kind='home';props.page=browse.number;props.cards=browse.cards;props.next=browse.next;indexable=props.cards.length>0;
+    title=path==='/'?'Stupid gifts. Excellent taste.':'Browse gifts · Page '+browse.number;description='Stupid Gifts: Very bad ideas. Carefully considered.';
     schema={'@context':'https://schema.org','@type':'ItemList',numberOfItems:props.cards.length,itemListElement:props.cards.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.title,url:ORIGIN+'/gifts/'+p.slug}))};}
   else if(path==='/h'||/^\/h\/[a-z0-9][a-z0-9-]{0,59}$/.test(path)&&p.names.has(path.slice(3))){
     const showName=path==='/h'?p.activeName:path.slice(3);
@@ -187,10 +202,11 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
   else if(path==='/gift-guides'){props.kind='guides';title='Funny gift guides';description='Find the right kind of stupid gift.';}
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
-    if(guide){props.kind='guide';props.guide=guide;props.products=selectGuideProducts({...p.snapshot,products:p.products},guide,now());title=guide.metadataTitle??guide.title;description=guide.intro;
+    if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)??[];title=guide.metadataTitle??guide.title;description=guide.intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
     if(product){props.kind='product';props.products=[product];props.related=p.related(product);title=shortProductName(product.title);description=product.description;
+      props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.some(pick=>pick.id===product.id)).slice(0,2);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
       schema=buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()));}
     else if(p.snapshot.heldProducts.some(item=>item.path===path)||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
