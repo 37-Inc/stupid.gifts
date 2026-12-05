@@ -72,6 +72,46 @@ test('data-independent app builds without catalog paths or ambient credentials a
   t.diagnostic(JSON.stringify({offline:true,...f.output.metrics,initialCards:24,afterOneShard:48}));
 });
 
+test('plain links cover the catalog once and serve the same slices as Load more',async t=>{
+  const f=await runtimeFixture(t),seen=[];
+  let path='/',previous,expected;
+  while(path){
+    assert.ok(seen.length<f.products.length,'pagination must terminate');
+    const response=await f.request(path+'?utm_medium=qa'),html=await response.text();
+    assert.equal(response.status,200);
+    assert.ok(html.includes('rel="canonical" href="https://stupid.gifts'+path+'"'));
+    assert.match(html,/name="robots" content="index, follow"/);
+    assert.equal(html.match(/rel="prev" href="([^"]+)"/)?.[1],previous);
+    if(path==='/')assert.doesNotMatch(html,/href="\/howies-picks"/);
+    const slugs=[...html.matchAll(/<h2><a data-analytics-product-link="" href="\/gifts\/([^"]+)"/g)].map(m=>m[1]);
+    assert.equal(slugs.length,Math.min(24,f.products.length-seen.length));
+    if(expected)assert.deepEqual(slugs,expected);
+    seen.push(...slugs);
+    const props=JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+    previous=path;path=html.match(/rel="next" href="([^"]+)"/)?.[1];
+    assert.equal(Boolean(path),Boolean(props.next));
+    if(path)expected=(await (await f.request(props.next)).json()).products.map(p=>p.slug);
+  }
+  assert.deepEqual(seen.sort(),f.products.map(p=>p.slug).sort());
+  assert.equal(previous,'/page/3');
+  for(const invalid of ['0','1','02','-2','2.5','4','999999','2/extra'])
+    assert.equal((await f.request('/page/'+invalid)).status,404,invalid);
+  assert.equal((await f.request('/page/2/')).headers.get('Location'),'/page/2');
+});
+
+test('a new day preserves deep page order when the opening stays the same',async t=>{
+  const f=await runtimeFixture(t),ids=f.products.map(p=>p.id);
+  f.data.homepage={schemaVersion:1,day:'2026-11-13',anchors:ids.slice(0,6),rotation:ids.slice(6,24)};
+  await f.publish();
+  const read=async()=>JSON.parse((await (await f.request('/page/2')).text()).match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+  const before=await read();
+  f.time.now+=86400000;f.data.snapshot.generatedAt=new Date(f.time.now).toISOString();f.head.version++;await f.publish();
+  const after=await read();
+  assert.deepEqual(after.cards,before.cards);
+  assert.notEqual(after.version,before.version,'daily random pool still rotates');
+  assert.equal((await f.request(before.next)).status,404,'stale shards must not mix editions');
+});
+
 test('runtime pages retain saved/custom shows, submit-only search, product links/history, guides, privacy and branded 404',async t=>{
   const f=await runtimeFixture(t);
   const show=await (await f.request('/h')).text();assert.match(show,/<form[^>]+action="\/h"/);assert.match(show,/Owned offline disclosure/);
@@ -173,6 +213,15 @@ test('a curated guide resolves only available picks in editorial order and agree
   assert.equal((populated.html.match(/data-analytics-context="gift_guide:dirty-santa-gifts"/g)??[]).length,2);
   assert.equal(populated.response.headers.get('X-Robots-Tag'),null);
   assert.equal(await inDirectory(),true);assert.equal(await inSitemap(),true);
+  const linkedGuides=async product=>{
+    const html=await(await f.request('/gifts/'+product.slug)).text();
+    const links=[...html.matchAll(/href="(\/gift-guides\/[^"]+)"/g)].map(m=>m[1]);
+    assert.ok(links.length<=2);
+    for(const link of links)assert.ok((await(await f.request(link)).text()).includes('href="/gifts/'+product.slug+'"'));
+    return links;
+  };
+  assert.ok((await linkedGuides(pickle)).length>0);
+  assert.ok(!(await linkedGuides(unrelated)).includes(path));
 
   f.collections.push({name:'/products/'+pickle.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
   f.head.version++;f.time.now+=6000;

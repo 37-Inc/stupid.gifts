@@ -198,7 +198,7 @@ test("Load more failure preserves visible gifts and the cursor for a successful 
   const initial = [{ id: "first", eligibleUntil: "2030-01-01T00:00:00.000Z" }];
   let state, calls = 0;
   const { CatalogFeed } = load("components/CatalogFeed.tsx", {
-    react: { useEffect() {}, useRef: (value) => ({ current: value }),
+    react: { useCallback: fn => fn, useEffect() {}, useRef: (value) => ({ current: value }),
       useState(value) { state = value; return [state, (update) => {
         state = typeof update === "function" ? update(state) : update;
       }]; } },
@@ -219,4 +219,34 @@ test("Load more failure preserves visible gifts and the cursor for a successful 
   assert.deepEqual(Array.from(state.products, ({ id }) => id), ["first", "second"]);
   assert.equal(state.next, null);
   assert.equal(state.status, "ready");
+});
+
+test("runtime Load more enhances ordinary clicks but keeps native links on failure", async () => {
+  let state, calls = 0;
+  const { CatalogFeed } = load("components/CatalogFeed.tsx", {
+    react: { useCallback: fn => fn, useEffect() {}, useRef: () => ({ current: null }),
+      useState(initial) { return [state ??= initial, update => {
+        state = typeof update === "function" ? update(state) : update;
+      }]; } },
+    "./ProductCard": { ProductCard: () => null },
+    "../lib/analytics": { captureRenderedLists() {} },
+    "../lib/card-shard": { async fetchCardShard() {
+      calls++;
+      throw new Error("Edition changed");
+    } },
+  });
+  const next = () => CatalogFeed({ initial: [], next: "/feed-1.json", page: 1,
+    catalogRevision: "owned", version: "owned" }).props.children.find(child => child?.type === "a").props;
+  const native = { button: 0, preventDefault: () => assert.fail("should follow the href") };
+  assert.equal(next().href, "/page/2");
+  next().onClick({ ...native, metaKey: true });
+  assert.equal(calls, 0);
+  let prevented = false;
+  next().onClick({ button: 0, preventDefault() { prevented = true; } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(prevented);
+  assert.equal(state.status, "unavailable");
+  assert.equal(next().href, "/page/2");
+  next().onClick(native);
+  assert.equal(calls, 1);
 });

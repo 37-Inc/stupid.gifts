@@ -22,7 +22,7 @@ import {shortProductName} from '../lib/product-presentation.ts';
 export interface RuntimePageProps {
   kind:'home'|'show'|'howie'|'picks'|'product'|'held'|'random'|'guides'|'guide'|'privacy'|'missing';
   products:PublicCatalogProduct[];cards:CatalogCard[];related?:PublicCatalogProduct[];
-  catalogRevision:string;version:string;next:string|null;poolSize:number;
+  catalogRevision:string;version:string;next:string|null;poolSize:number;page?:number;
   action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'subtitle'>>;
   analytics:boolean;disclosures:Record<string,string>;
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
@@ -59,7 +59,7 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
     })}</div>
   </section>)}</>;
 }
-function Detail({product,related=[]}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[]}){
+function Detail({product,related=[],guides}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[];guides:RuntimePageProps['guides']}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
   return <><a className="back-link" href="/">Browse all gifts</a><article className="product-detail">
     <div className="detail-art retailer-art"><CatalogImage id={product.id} imageUrl={product.imageUrl} alt={product.title} className="object-contain" sizes="(max-width: 700px) 90vw, 55vw" priority/></div>
@@ -70,19 +70,25 @@ function Detail({product,related=[]}:{product:PublicCatalogProduct;related?:Publ
         <a data-analytics-outbound="" href={product.affiliateUrl} target="_blank" rel="sponsored noopener noreferrer" className="button">Check price on {retailer}<Icon name="external"/><span className="sr-only"> (opens in a new tab)</span></a>
         <p className="quiet">Check current price and availability at the retailer. We may earn a commission.</p></div>
       {product.editorialWriteup&&<details className="editorial"><summary>More about this gift</summary>{product.editorialWriteup.split(/\n\s*\n/).map((p,i)=><p key={i}>{p}</p>)}</details>}
-    </div></article>{related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related}/></section>}</>;
+    </div></article>
+    {guides.length>0&&<nav className="related-guide-links" aria-label="Featured in">{guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</nav>}
+    {related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related}/></section>}</>;
 }
 export function RuntimeApp(props:RuntimePageProps){
   let content:React.ReactNode;
-  if(props.kind==='home'||props.kind==='show')content=<><div className="opening-line"><h1>Stupid gifts. <span>Excellent taste.</span></h1></div>
+  const feed=<CatalogFeed initial={props.cards} next={props.next} page={props.page} catalogRevision={props.catalogRevision} version={props.version}/>;
+  if(props.kind==='home'&&props.page&&props.page>1)content=<>
+    <a className="back-link" rel="prev" href={props.page===2?'/':'/page/'+(props.page-1)}>← Previous page</a>
+    <div className="opening-line"><h1>Browse gifts. <span>Page {props.page}</span></h1></div>{feed}</>;
+  else if(props.kind==='home'||props.kind==='show')content=<><div className="opening-line"><h1>Stupid gifts. <span>Excellent taste.</span></h1></div>
     <Search action={props.action as '/'} autoSearch={props.kind!=='show'}>{props.kind==='show'
       ?<ShowLineup catalogRevision={props.catalogRevision} action={props.action}><Grid products={props.products} show/></ShowLineup>
-      :<><CatalogFeed initial={props.cards} next={props.next} catalogRevision={props.catalogRevision} version={props.version}/>
+      :<>{feed}
         <section className="section-block"><div className="section-heading"><h2>Gift guides</h2><a className="text-action" href="/gift-guides">All guides</a></div>
           <div className="guide-links">{props.guides.slice(0,2).map(g=><GuideLink key={g.slug} slug={g.slug} title={g.title}/>)}
             <a href="/random-gift"><Icon name="dice" className="guide-icon"/>Surprise me<Icon name="chevron"/></a></div></section></>}
     </Search></>;
-  else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related}/>;
+  else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related} guides={props.guides}/>;
   else if(props.kind==='random')content=<><div className="page-heading"><h1>Something stupid, just for you.</h1></div>
     <RandomSelection initial={props.cards[0]} poolSize={props.poolSize} poolPath={`/catalog/${props.version}/random.json`} catalogRevision={props.catalogRevision} version={props.version}/></>;
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>
