@@ -96,70 +96,60 @@ export const giftGuideFocusKeywordGroups: Record<string, string[][]> = {
   'funny-hostess-gifts': [['hostess', 'host gift', 'host gifts', 'party host']],
 };
 
-const officeIntro = 'Shopping for office Secret Santa? Try dumpster fire sticky notes for the person who puts out fires, or a grumpy frog for the one who stays on mute.';
-
-// Keep order explicit: some Amazon book IDs are numeric.
-const officePicks = [
-  ['B0H2WPYYF4', 'Write “tiny favor” on the first flame.'],
-  ['B0HTH2XRD5', 'For your lunch buddy. Not your direct report.'],
-  ['B0FR5J39PR', 'Let the frog make the face you can’t make on camera.'],
-  ['B0H2TW8LZ9', 'Write “Talk to the goose” and go to lunch.'],
-  ['0762460806', 'For the five seconds between “per my last email” and Send.'],
-  ['B09T39W736', 'For the golfer who has time for one hole before the next call.'],
-  ['B0BGXLMHRV', 'Give the unofficial office therapist someone to refer you to.'],
-  ['076248229X', 'For the friend who had to come into the office twice this month.'],
-] as const;
+// One ordered list keeps the guide notes attached to the right gifts when a pick drops out.
+function reviewedPicks(intro: string, picks: [id: string, note: string][]) {
+  return {
+    intro,
+    description: intro,
+    curatedProductIds: picks.map(([id]) => id),
+    pickNotes: Object.fromEntries(picks),
+  };
+}
 
 export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'white-elephant-gifts',
     title: 'Funny White Elephant Gifts',
-    subtitle: 'The gifts everyone tries to steal before the last swap.',
-    metadataTitle: 'Funny White Elephant Gifts People Will Actually Steal',
-    h1: 'Funny white elephant gifts people will actually steal',
-    description: 'Browse funny white elephant gifts people will actually steal, with useful gag-gift ideas, real product images, and current affiliate links.',
-    intro: 'The best white elephant gift gets a quick laugh, makes sense from across the room, and gives people a reason to steal it instead of politely passing.',
+    subtitle: 'For a room full of relatives, coworkers and people you just met.',
+    metadataTitle: 'Funny White Elephant Gifts for Family and Work',
+    h1: 'Funny white elephant gifts worth stealing',
     keywords: ['white elephant', 'secret santa', 'party', 'exchange', 'holiday', 'funny', 'gag'],
-    curatedProductIds: ['B0HTH638Z6'], // How to Survive a Family Dinner
-    includeKeywordMatches: true,
-    editorialHeading: 'Choose for the exchange, not one perfect recipient',
-    editorialAside: 'A four-part steal test',
+    ...reviewedPicks(
+      'A chicken vase for the host. A tortilla blanket for the couch. These white elephant gifts get a laugh without making anyone at the party the punchline.',
+      [
+        ['B0G9M9XPSX', 'Bring it with one long-stemmed rose. Say nothing.'],
+        ['B082SHCSH6', 'The first person to wrap up in it will be very hard to negotiate with.'],
+        ['0762463880', 'Challenge the next person who tries to steal it to a feat of strength.'],
+        ['B0H3P21YPW', 'Wrap it like a treasured family portrait.'],
+        ['B0HTH638Z6', 'Best opened immediately before the family dinner.'],
+        ['B0BVM3SZD3', 'Fill it with goldfish crackers.'],
+        ['B07VLBVQBP', 'Give it a wooden spoon to hold before you wrap it.'],
+        ['B0C2N6XDM1', 'For a loud party. Or the exact moment a quiet party becomes one.'],
+      ],
+    ),
+    editorialHeading: 'Picking for a mixed crowd',
     editorialSections: [
       {
-        title: 'Start with the room test',
+        title: 'The steal test',
         paragraphs: [
-          'A white elephant gift has to land with a mixed group before anyone knows who will take it home. Favor a joke people can understand in a few seconds, at ordinary speaking volume, without a long backstory about one specific recipient.',
-          'Broad room fit does not mean bland. A visibly strange useful object, an overcommitted version of an everyday tool, or a harmless gag with a second life usually travels better than clothing sizes, personal insults, dietary assumptions, or a joke that depends on embarrassing someone.',
+          'Can you picture two people fighting over it for different reasons? One wants the chicken because it’s ridiculous. The other already knows which flowers to put in it.',
         ],
         links: [
-          { slug: 'funny-gifts-for-coworkers', label: 'Use the office-safe room test' },
-          { slug: 'white-elephant-gifts-for-adults', label: 'Browse adult white elephant gifts' },
-        ],
-      },
-      {
-        title: 'Use the four-part steal test',
-        paragraphs: [
-          'Check four things: quick reaction, some usefulness after the laugh, enough visual or practical appeal to invite a steal, and a broad fit for the people in the room. A gift does not need to win every category, but it should have more going for it than shock value alone.',
-          'Pure prank packaging can get a reaction and still become dead weight once opened. If the gift underneath is useful, displayable, or satisfyingly odd, the joke keeps working after the exchange instead of ending at the reveal.',
-        ],
-        links: [
-          { slug: 'secret-santa-gag-gifts', label: 'Compare Secret Santa constraints' },
-          { slug: 'dirty-santa-gifts', label: 'Plan for a steal-heavy Dirty Santa game' },
+          { slug: 'funny-gifts-for-coworkers', label: 'Shopping for the office?' },
+          { slug: 'white-elephant-gifts-for-adults', label: 'Want a ruder exchange?' },
+          { slug: 'dirty-santa-gifts', label: 'More Dirty Santa picks' },
+          { slug: 'secret-santa-gag-gifts', label: 'Drew a name? Try Secret Santa' },
         ],
       },
     ],
     faqs: [
       {
-        question: 'What makes a good funny white elephant gift?',
-        answer: 'A strong white elephant gift gets a quick group reaction, works for more than one person in the room, and has enough usefulness or oddball appeal that somebody may steal it. The joke should be easy to understand without singling out or embarrassing a recipient.',
+        question: 'What if I barely know anyone at the swap?',
+        answer: 'Pick a useful gift that looks ridiculous. A crab holding a spoon makes sense across the room, and nobody has to explain an inside joke.',
       },
       {
-        question: 'Should a white elephant gift be useful or just a gag?',
-        answer: 'Useful and funny is the safest combination. A pure gag can work when the group expects one, but a practical object with a ridiculous shape, message, or function gives people a reason to keep competing for it after the first laugh.',
-      },
-      {
-        question: 'How do you choose a white elephant gift for work?',
-        answer: 'Use the strictest room test: no jokes about bodies, protected traits, politics, religion, relationships, health, or private life. Choose a modest gift that can be opened in front of managers and coworkers, then taken home or kept at a desk without creating a problem.',
+        question: 'How much should I spend?',
+        answer: 'Ask the host for the limit and check the current price before buying. Count any extras, like the flowers in the vase, toward the limit.',
       },
     ],
   },
@@ -169,11 +159,20 @@ export const giftGuides: GiftGuideDefinition[] = [
     subtitle: 'For the people who know what you really meant by “per my last email.”',
     metadataTitle: 'Funny Gifts for Coworkers and Office Secret Santa',
     h1: 'Funny gifts for coworkers',
-    description: officeIntro,
-    intro: officeIntro,
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
-    curatedProductIds: officePicks.map(([id]) => id),
-    pickNotes: Object.fromEntries(officePicks),
+    ...reviewedPicks(
+      'Shopping for office Secret Santa? Try dumpster fire sticky notes for the person who puts out fires, or a grumpy frog for the one who stays on mute.',
+      [
+        ['B0H2WPYYF4', 'Write “tiny favor” on the first flame.'],
+        ['B0HTH2XRD5', 'For your lunch buddy. Not your direct report.'],
+        ['B0FR5J39PR', 'Let the frog make the face you can’t make on camera.'],
+        ['B0H2TW8LZ9', 'Write “Talk to the goose” and go to lunch.'],
+        ['0762460806', 'For the five seconds between “per my last email” and Send.'],
+        ['B09T39W736', 'For the golfer who has time for one hole before the next call.'],
+        ['B0BGXLMHRV', 'Give the unofficial office therapist someone to refer you to.'],
+        ['076248229X', 'For the friend who had to come into the office twice this month.'],
+      ],
+    ),
     editorialHeading: 'Who’s opening it?',
     editorialSections: [
       {
@@ -524,13 +523,36 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'white-elephant-gifts-for-adults',
     title: 'White Elephant Gifts for Adults',
-    subtitle: 'For the gift exchange after the kids go to bed.',
-    h1: 'White elephant gifts for adults who want the room to react',
-    description: 'Find white elephant gifts for adults, funny party exchange ideas, and weird gag products.',
-    intro: 'Adult gift exchanges reward gifts that are clear, funny, and just useful enough to keep after the laugh.',
+    subtitle: 'For friends who will absolutely read the card out loud.',
+    metadataTitle: 'White Elephant Gifts for Adults: Gags and Pranks',
+    h1: 'White elephant gifts for adults',
     keywords: ['white elephant', 'adult', 'adults', 'party', 'exchange', 'gag', 'weird', 'funny'],
-    curatedProductIds: ['B0HTCBDVYJ'], // How to Grow Your Pencil
-    includeKeywordMatches: true,
+    ...reviewedPicks(
+      'Rude white elephant gifts for a friends-only swap, from instant underpants to a button that calls bullshit on the best story of the night.',
+      [
+        ['B004A2LW6A', 'Wrap these with a bottle of water marked “In case of emergency.”'],
+        ['B000L70MQO', 'Put it within reach of whoever has heard that fishing story before.'],
+        ['B0HPNLL9KJ', 'For the host who likes to leave a light on for guests.'],
+        ['B0HTCBDVYJ', 'Wrap it with a very short pencil.'],
+        ['B0B29GZHMK', 'An unofficial trophy for whoever got everyone to agree on a date.'],
+        ['B08BC25ZTP', 'Ask the winner to help wrap the next present.'],
+        ['B07H75BJWW', 'Tape a real gift card underneath as an apology.'],
+        ['B0CL62TGN7', 'Hand the remote to the most trustworthy-looking person in the room.'],
+      ],
+    ),
+    editorialHeading: 'How far to take the joke',
+    editorialSections: [
+      {
+        title: 'Know who’s opening it',
+        paragraphs: [
+          'If you know everyone well enough to give them the pencil book, go for it. If half the room is meeting for the first time, give the person who organized the whole thing the wine glass.',
+        ],
+        links: [
+          { slug: 'white-elephant-gifts', label: 'Keep it family-friendly' },
+          { slug: 'prank-gifts-for-friends', label: 'More pranks for friends' },
+        ],
+      },
+    ],
   },
   {
     slug: 'gifts-for-people-who-have-everything',

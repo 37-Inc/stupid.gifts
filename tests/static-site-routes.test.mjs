@@ -52,6 +52,10 @@ test("all 43 canonical guide definitions are unique, linked and remain pure", ()
     if (!guide.curatedProductIds?.length || guide.includeKeywordMatches) {
       assert.ok(giftGuideFocusKeywordGroups[guide.slug]?.length, guide.slug);
     }
+    if (guide.pickNotes) {
+      assert.equal(new Set(guide.curatedProductIds).size, guide.curatedProductIds.length, guide.slug);
+      for (const id of guide.curatedProductIds) assert.ok(guide.pickNotes[id]?.trim(), id);
+    }
     for (const section of guide.editorialSections || []) {
       for (const link of section.links || [])
         assert.ok(giftGuides.some((g) => g.slug === link.slug));
@@ -100,17 +104,15 @@ test("coworker guide keeps reviewed picks and skips unavailable ones without key
   assert.deepEqual(ids(book, holder), [holder.id, book.id]);
   assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id]);
   assert.deepEqual(ids({ ...holder, isActive: false }), []);
-  assert.equal(new Set(guide.curatedProductIds).size, guide.curatedProductIds.length);
-  for (const id of guide.curatedProductIds) assert.ok(guide.pickNotes[id]?.trim(), id);
 });
-test("paperback features fit the exchange and preserve regular guide picks", () => {
+test("the two exchanges keep their own paperbacks without filling both lists with the same keyword matches", () => {
   const pencil = product("B0HTCBDVYJ", "How to Grow Your Pencil");
   const dinner = product("B0HTH638Z6", "How to Survive a Family Dinner");
   const products = snapshot([pencil, dinner, product("swap", "Adult White Elephant Christmas Mug")]);
   const ids = slug => selectGuideProducts(products, giftGuides.find(g => g.slug === slug)).map(p => p.id);
   assert.deepEqual(ids("dirty-santa-gifts"), [pencil.id]);
-  assert.deepEqual(ids("white-elephant-gifts-for-adults"), [pencil.id, "swap"]);
-  assert.deepEqual(ids("white-elephant-gifts"), [dinner.id, "swap"]);
+  assert.deepEqual(ids("white-elephant-gifts-for-adults"), [pencil.id]);
+  assert.deepEqual(ids("white-elephant-gifts"), [dinner.id]);
   assert.deepEqual(ids("funny-christmas-gifts"), [dinner.id, "swap"]);
 });
 test("membership uses whole words and existing conservative family deduplication", () => {
