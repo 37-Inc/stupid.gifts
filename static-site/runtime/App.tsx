@@ -45,22 +45,27 @@ function Grid({products,show=false,context=show?'show-curated':'catalog',notes}:
     lead={show&&index===0} eager={show&&index<SHOW_PRIORITY_COUNT} context={context} guideNote={notes?.[p.id]}/>)}</div>;
 }
 function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
-  return <><div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
-    <h1>Howie’s Picks</h1><p>Find the gift you saw on the podcast or jump straight to the joke.</p>
+  return <><a className="back-link" href="/gift-guides">← Gift guides</a>
+  <div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
+    <h1>Howie’s Picks</h1><p>Find the gifts from the podcast, see what each guest wanted, or skip straight to the joke.</p>
     <nav className="podcast-links" aria-label="Jump to an episode">{episodes.map(e=><a key={e.anchor} href={'#'+e.anchor}>{e.guest}</a>)}</nav>
   </div>
   {episodes.map(e=><section key={e.anchor} id={e.anchor} className="podcast-pick">
     <p className="eyebrow">{e.date}</p><h2>{e.guest}</h2><p>{e.story}</p>
-    <a className="text-action" href={e.watch}>Watch the bit on YouTube <Icon name="arrow"/></a>
+    <a className="text-action" href={`https://www.youtube.com/watch?v=${e.video}&t=${e.start}s`}>
+      <span>Watch on YouTube at {Math.floor(e.start/60)}:{String(e.start%60).padStart(2,'0')}<span className="sr-only">: {e.guest}</span></span>
+      <Icon name="arrow"/>
+    </a>
     <div className="catalog-grid">{e.gifts.map(([id,name])=>{
       const product=products.find(p=>p.id===id);
-      return product?<ProductCard key={id} product={product} context={'howies-picks:'+e.anchor}/>
+      return product?<ProductCard key={id} product={product} displayName={name} context={'howies-picks:'+e.anchor}/>
         :<p key={id} className="quiet">{name} · Not currently listed</p>;
     })}</div>
   </section>)}</>;
 }
 function Detail({product,related=[],guides}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[];guides:RuntimePageProps['guides']}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
+  const episode=episodes.find(e=>e.gifts.some(([id])=>id===product.id));
   return <><a className="back-link" href="/">Browse all gifts</a><article className="product-detail">
     <div className="detail-art retailer-art"><CatalogImage id={product.id} imageUrl={product.imageUrl} alt={product.title} className="object-contain" sizes="(max-width: 700px) 90vw, 55vw" priority/></div>
     <div className="detail-copy"><h1>{shortProductName(product.title)}</h1><CatalogDisclosure source={product.source} id={product.id}/>
@@ -71,7 +76,10 @@ function Detail({product,related=[],guides}:{product:PublicCatalogProduct;relate
         <p className="quiet">Check current price and availability at the retailer. We may earn a commission.</p></div>
       {product.editorialWriteup&&<details className="editorial"><summary>More about this gift</summary>{product.editorialWriteup.split(/\n\s*\n/).map((p,i)=><p key={i}>{p}</p>)}</details>}
     </div></article>
-    {guides.length>0&&<nav className="related-guide-links" aria-label="Featured in">{guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</nav>}
+    {(episode||guides.length>0)&&<nav className="related-guide-links" aria-label="Featured in">
+      {episode&&<a className="guide-reference" href={'/howies-picks#'+episode.anchor}><GuideIcon slug="howies-picks"/>Howie’s Picks: {episode.guest}</a>}
+      {guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}
+    </nav>}
     {related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related}/></section>}</>;
 }
 export function RuntimeApp(props:RuntimePageProps){

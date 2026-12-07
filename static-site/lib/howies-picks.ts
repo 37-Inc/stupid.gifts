@@ -3,19 +3,19 @@
 export const episodes = [
   {
     anchor:'jeff-dunham', guest:'Jeff Dunham & Walter', date:'December 1, 2026',
-    watch:'https://www.youtube.com/watch?v=V0cFFQx7bW4&t=3330s',
-    story:'Jeff Dunham and Arnold Schwarzenegger came on the show, but Howie brought the gifts for Walter. He gave him three options.',
+    video:'V0cFFQx7bW4', start:3330,
+    story:'Arnold Schwarzenegger was there, but the gifts were for Walter. Howie offered Jeff Dunham’s puppet a butt plug set, a butt tape dispenser or a shart survival kit.',
     gifts:[['B01DVUSR1Y','Pink butt plug set'],['B08BC25ZTP','Butt tape dispenser'],['B09VTJRGBJ','Shart survival kit']],
   },
   {
     anchor:'matan-even', guest:'Matan Even', date:'November 17, 2026',
-    watch:'https://www.youtube.com/watch?v=0LBsveYxZtc&t=1596s',
+    video:'0LBsveYxZtc', start:1596,
     story:'Howie showed Matan a girlfriend you grow in water. A few minutes later, he asked the crew to order the inflatable one.',
     gifts:[['B0DK82DBDG','Inflatable girlfriend']],
   },
   {
     anchor:'trisha-paytas', guest:'Trisha Paytas', date:'November 3, 2026',
-    watch:'https://www.youtube.com/watch?v=21-VRDdGxxM&t=3188s',
+    video:'21-VRDdGxxM', start:3188,
     story:'Howie offered a fortune-telling pickle. Trisha had already made up her mind: she wanted the raw chicken vase.',
     gifts:[['B0G9M9XPSX','Raw chicken vase']],
   },

@@ -195,7 +195,8 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
   }else if(path==='/random-gift'){props.kind='random';props.cards=p.cards.slice(0,1);title='A random stupid gift';description='Find something absurd, useful, and deeply unnecessary.';}
   else if(path==='/howie'){props.kind='howie';title='From the show';description='Find the gifts from the podcast.';indexable=false;}
   else if(path==='/howies-picks'){
-    props.kind='picks';title='Howie’s Picks';description='Find the gifts from Howie Mandel Does Stuff and watch the moment Howie offered each one.';
+    props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
+    description='Find the gifts from Howie Mandel Does Stuff, from Trisha Paytas’s raw chicken vase to the choices for Jeff Dunham’s Walter. Watch each exchange by timestamp.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
     props.products=p.products.filter(product=>ids.has(product.id));
   }

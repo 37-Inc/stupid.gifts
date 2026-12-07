@@ -191,14 +191,24 @@ test('public podcast archive follows exact listings without changing the private
   assert.equal(response.status,200);
   assert.doesNotMatch(response.headers.get('X-Robots-Tag')??'',/noindex/);
   assert.match(html,/rel="canonical" href="https:\/\/stupid.gifts\/howies-picks"/);
+  assert.match(html,/<title>Howie’s Picks: Gifts from Howie Mandel Does Stuff — Stupid Gifts<\/title>/);
+  assert.match(html,/<meta name="description" content="[^"]*Trisha Paytas[^"]*Jeff Dunham/);
+  assert.match(html,/href="\/gift-guides"/);
   for(const anchor of ['jeff-dunham','matan-even','trisha-paytas']){
     assert.ok(html.includes('href="#'+anchor+'"')&&html.includes('id="'+anchor+'"'));
   }
   assert.match(html,/youtube.com\/watch\?v=21-VRDdGxxM&amp;t=3188s/);
+  const visible=html.replace(/<[^>]*>/g,'');
+  for(const time of ['55:30','26:36','53:08'])assert.ok(visible.includes('on YouTube at '+time));
+  assert.match(visible,/Arnold Schwarzenegger.*Howie offered Jeff Dunham’s puppet/);
   assert.match(html,/href="\/gifts\/offline-desk-toy-1"/);
   assert.match(html,/data-analytics-context="howies-picks:trisha-paytas"/);
+  assert.match(html,/href="\/gifts\/offline-desk-toy-1">Raw chicken vase<\/a>/);
   assert.match(html,/Inflatable girlfriend.*Not currently listed/s);
   assert.doesNotMatch(html,/href="\/gifts\/offline-desk-toy-2"/);
+  const detail=async p=>(await f.request('/gifts/'+p.slug)).text();
+  assert.match(await detail(f.products[0]),/href="\/howies-picks#trisha-paytas"/);
+  assert.doesNotMatch(await detail(f.products[1]),/href="\/howies-picks#/);
   for(const route of ['/gift-guides','/howie'])assert.match(await(await f.request(route)).text(),/href="\/howies-picks"/);
   assert.match(await(await f.request('/robots.txt')).text(),/Allow: \/howies-picks\nDisallow: \/h\n/);
   assert.match(await(await f.request('/sitemap.xml')).text(),/https:\/\/stupid.gifts\/howies-picks<\/loc>/);

@@ -1,5 +1,11 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-07 — Find a gift by podcast episode
+
+Use the existing episode names for readable cards, show the YouTube start
+times, and link exact matching gift pages back to the aired segment. Preserve
+the public archive URL, private filming lineup and unavailable-item behavior.
+
 ## 2026-12-07 — Distinct gift exchange guides (roadmap-lbbz1.47)
 
 Coworkers, both White Elephant guides, Secret Santa and Dirty Santa now use
