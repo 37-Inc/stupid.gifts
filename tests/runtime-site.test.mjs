@@ -139,8 +139,10 @@ test('runtime pages retain saved/custom shows, submit-only search, product links
 
 test('guide directory pairs short subtitles with the same topic icons used across the storefront',async t=>{
   const f=await runtimeFixture(t);
-  f.products[0].title='Funny white elephant gift exchange';
-  f.products[1].title='Funny office gift for a coworker';
+  Object.assign(f.products[0],{id:'B0HTH638Z6',title:'How to Survive a Family Dinner',affiliateUrl:'https://www.amazon.com/dp/B0HTH638Z6?tag=goose-gifts-37-20'});
+  Object.assign(f.products[2],{id:'B0HTCBDVYJ',title:'How to Grow Your Pencil',affiliateUrl:'https://www.amazon.com/dp/B0HTCBDVYJ?tag=goose-gifts-37-20'});
+  const id='B0H2WPYYF4';
+  Object.assign(f.products[1],{id,title:'Dumpster Fire Sticky Note Holder',affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
   f.head.version++;await f.publish();
   const html=async path=>(await f.request(path)).text();
   const directory=await html('/gift-guides'),home=await html('/');
@@ -155,7 +157,30 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   assert.match(directory,/Funny Gifts for Coworkers<small>[^<]+<\/small>/);
   const [microphone]=icons(directory,'/howies-picks');
   assert.ok(microphone&&microphone!==briefcase);
-  assert.match(elephant,/The best white elephant gift gets a quick laugh/);
+  assert.match(elephant,/href="\/gift-guides\/white-elephant-gifts-for-adults"/);
+  const adult=await html('/gift-guides/white-elephant-gifts-for-adults');
+  assert.match(adult,/href="\/gift-guides\/white-elephant-gifts"/);
+  assert.match(adult,/<em>Wrap it with a very short pencil\.<\/em>/);
+  assert.doesNotMatch(elephant,/How to Grow Your Pencil/);
+});
+
+test('coworker guide renders search metadata and guide-only notes alongside shared product copy',async t=>{
+  const f=await runtimeFixture(t),office='/gift-guides/funny-gifts-for-coworkers';
+  const id='B0H2WPYYF4',product=f.products[0];
+  Object.assign(product,{id,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  f.head.version++;await f.publish();
+  const page=await (await f.request(office)).text();
+  const card=page.match(/<article class="product-card\b[\s\S]*?<\/article>/)?.[0];
+  assert.ok(card);
+  assert.match(page,/<title>Funny Gifts for Coworkers and Office Secret Santa — Stupid Gifts<\/title>/);
+  assert.match(page,/<h1>Funny gifts for coworkers<\/h1>/);
+  assert.match(page,/<meta name="description" content="Shopping for office Secret Santa\? [^"]+">/);
+  assert.ok(page.includes('<link rel="canonical" href="https://stupid.gifts'+office+'">'));
+  assert.ok(card.includes('href="/gifts/'+product.slug+'"'));
+  assert.ok(card.includes(product.description));
+  assert.match(card,/<em>Write “tiny favor” on the first flame\.<\/em>/);
+  assert.doesNotMatch(page,/<em>For your lunch buddy/);
+  assert.doesNotMatch(await (await f.request('/gifts/'+product.slug)).text(),/tiny favor/);
 });
 
 test('public podcast archive follows exact listings without changing the private filming lineup',async t=>{
