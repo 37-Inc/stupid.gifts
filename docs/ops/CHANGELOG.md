@@ -1,5 +1,12 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-07 — Distinct gift exchange guides (roadmap-lbbz1.47)
+
+Coworkers, both White Elephant guides, Secret Santa and Dirty Santa now use
+reviewed picks with short guide-only notes. Keep existing URLs, shared product
+copy, eligibility filtering and structured data tied to the visible list.
+This is an app change, not a catalog import.
+
 ## 2026-12-03 — Node 26 development and operator toolchain
 
 [owner+codex] Qualify Node 26.13.1 for the local build/tests and catalog

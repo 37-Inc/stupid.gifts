@@ -66,16 +66,18 @@ test('the kitchen guide answers observed funny-kitchen intent with practical con
   assert.match(kitchenGuide, /How do I avoid giving a weird kitchen tool that becomes clutter/);
 });
 
-test('the Secret Santa guide separates assigned-recipient intent from group exchanges', async () => {
-  const source = await readFile(giftGuidesPath, 'utf8');
-  const secretSantaGuide = source.match(/slug: 'secret-santa-gag-gifts',[\s\S]*?\n  \},\n  \{\n    slug: 'dirty-santa-gifts'/)?.[0];
-
-  assert.ok(secretSantaGuide);
-  assert.match(secretSantaGuide, /metadataTitle: 'Funny Secret Santa Gifts and Gag Gift Ideas'/);
-  assert.match(secretSantaGuide, /choosing for one person/);
-  assert.match(secretSantaGuide, /where will it be opened, who else will be there/);
-  assert.match(secretSantaGuide, /confirm the current price at the retailer/);
-  assert.match(secretSantaGuide, /slug: 'funny-gifts-for-coworkers'/);
-  assert.match(secretSantaGuide, /slug: 'white-elephant-gifts'/);
-  assert.match(secretSantaGuide, /Are Secret Santa and white elephant gifts the same/);
+test('holiday guides have distinct selections and link to the other exchange formats', async () => {
+  const { getGiftGuide } = await import('../lib/gift-guide-definitions.ts');
+  const secret = getGiftGuide('secret-santa-gag-gifts');
+  const dirty = getGiftGuide('dirty-santa-gifts');
+  const links = guide => guide.editorialSections.flatMap(section => section.links.map(link => link.slug));
+  assert.ok(links(secret).includes('funny-gifts-for-coworkers'));
+  assert.ok(links(secret).includes('white-elephant-gifts'));
+  assert.ok(links(dirty).includes(secret.slug));
+  assert.ok(secret.curatedProductIds.length && dirty.curatedProductIds.length);
+  assert.notDeepEqual(secret.curatedProductIds, dirty.curatedProductIds);
+  for (const guide of [secret, dirty]) {
+    assert.ok(!guide.includeKeywordMatches);
+    for (const id of guide.curatedProductIds) assert.ok(guide.pickNotes[id]?.trim());
+  }
 });

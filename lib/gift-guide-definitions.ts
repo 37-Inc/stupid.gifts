@@ -321,49 +321,44 @@ export const giftGuides: GiftGuideDefinition[] = [
     slug: 'secret-santa-gag-gifts',
     title: 'Secret Santa Gag Gifts',
     subtitle: 'For the name you pulled and the person you barely know.',
-    metadataTitle: 'Funny Secret Santa Gifts and Gag Gift Ideas',
-    h1: 'Funny Secret Santa gifts that fit the person and the room',
-    description: 'Find funny Secret Santa gifts and gag gift ideas for coworkers, friends, and holiday exchanges, with practical ways to keep the joke low-risk.',
-    intro: 'A good Secret Santa gag gift fits one real recipient, stays appropriate for the room where it will be opened, and still has a life after the reveal.',
+    metadataTitle: 'Funny Secret Santa Gifts for Coworkers and Friends',
+    h1: 'Funny Secret Santa gifts by personality',
     keywords: ['secret santa', 'holiday', 'christmas', 'office-safe', 'coworker', 'party', 'gag'],
-    editorialHeading: 'Choose for one recipient, then check the room',
-    editorialAside: 'Recipient, setting, and handoff',
+    ...reviewedPicks(
+      'Drew the gym regular? Give them a workout for one finger. From birdwatchers to reluctant coworkers, here’s a Secret Santa gift for the person on your slip.',
+      [
+        ['0762463880', 'For the gym regular. Write “Never skip thumb day” on the tag.'],
+        ['1452174032', 'For the birder who can identify a warbler by ear and still holds a grudge against a particular goose.'],
+        ['B001XSFW42', 'For the friend who owns every power tool. Deliver it in an empty pizza box.'],
+        ['B009SQQB6O', 'For the coworker who gets every stray assignment. Stamp the wrapping paper first.'],
+        ['B094NTCSDJ', 'For the baker. The egg white comes out of the chicken’s mouth.'],
+        ['B09T39W736', 'For the golfer. Make the card a scorecard for the first round at their desk.'],
+        ['B0FR5J39PR', 'For the quiet one on video calls. The frog can handle the reaction shots.'],
+        ['076248229X', 'For your favorite complainer. Include a list of your own grievances to play it over.'],
+      ],
+    ),
+    editorialHeading: 'Buying for one person',
     editorialSections: [
       {
-        title: 'Start with what you actually know about the recipient',
+        title: 'What if you barely know them?',
         paragraphs: [
-          'Secret Santa is different from a steal-and-swap exchange: you are choosing for one person, even when everyone watches the gift open. Use a harmless habit, shared interest, or running joke that the recipient already enjoys. If the only idea you have is a stereotype about their age, job, body, identity, or relationship, it is not specific enough to be personal.',
-          'For a friend, a strange object tied to a familiar bit can work. For a coworker, boss, or newer acquaintance, narrow the joke to something public and low-pressure, such as coffee, meetings, a desk ritual, or a practical object with an absurd shape. The gift should not require the recipient to explain private context to the room.',
+          'Think of one thing you’ve seen them do. A stack of takeout boxes is enough to go on. Save the “Not My Job” stamp for someone who’s already made that joke in front of the boss.',
         ],
         links: [
-          { slug: 'funny-gifts-for-coworkers', label: 'Apply the office-safe gift test' },
-          { slug: 'funny-gifts-for-bosses', label: 'Choose a low-pressure boss gift' },
-        ],
-      },
-      {
-        title: 'Check the setting, budget, and second life',
-        paragraphs: [
-          'Before buying, picture the handoff: where will it be opened, who else will be there, and can the recipient carry it home without a cleanup project? Avoid messy pranks, clothing sizes, strong scents, and jokes that depend on politics, religion, health, or embarrassment. Follow the exchange budget and confirm the current price at the retailer instead of relying on an old remembered price.',
-          'The strongest gag gift does something after the laugh. A useful novelty, small desk object, funny kitchen tool, or displayable oddity gives the recipient a reason to keep it. Pure prank packaging works better when the real gift inside is still chosen for that person rather than being a random prop for the group.',
-        ],
-        links: [
-          { slug: 'white-elephant-gifts', label: 'Compare a steal-and-swap exchange' },
-          { slug: 'funny-christmas-gifts', label: 'Browse broader funny Christmas gifts' },
+          { slug: 'funny-gifts-for-coworkers', label: 'More coworker gifts' },
+          { slug: 'funny-gifts-for-bosses', label: 'Drew your boss?' },
+          { slug: 'white-elephant-gifts', label: 'Swapping instead? Try white elephant gifts' },
         ],
       },
     ],
     faqs: [
       {
-        question: 'What makes a good funny Secret Santa gift?',
-        answer: 'A good Secret Santa gift has one clear joke tied to something the recipient actually likes or does, stays appropriate for the room where it will be opened, and remains useful or displayable after the reveal. Specific and low-pressure usually works better than shocking or generic.',
-      },
-      {
-        question: 'How do I choose a Secret Santa gag gift for a coworker?',
-        answer: 'Keep the joke about a public work routine, desk habit, or shared interest rather than the person\'s body, identity, politics, religion, health, relationships, or private life. Choose something modest, easy to open in a group, and easy to take home or keep at a desk.',
+        question: 'How much should I spend on Secret Santa?',
+        answer: 'Use the organizer’s limit. Check the current price before ordering, and count any extras. A handwritten joke costs nothing.',
       },
       {
         question: 'Are Secret Santa and white elephant gifts the same?',
-        answer: 'Not usually. Secret Santa assigns one recipient, so the gift can reflect that person. White elephant gifts move around a group through choosing or stealing, so they need broader appeal and a joke the whole room can understand quickly.',
+        answer: 'In Secret Santa you draw a name and buy for that person. If anyone can steal the gift, pick a joke the whole room gets.',
       },
     ],
   },
@@ -371,35 +366,40 @@ export const giftGuides: GiftGuideDefinition[] = [
     slug: 'dirty-santa-gifts',
     title: 'Dirty Santa Gifts',
     subtitle: 'Make the next player put down their perfectly good gift and steal yours.',
+    metadataTitle: 'Funny Dirty Santa Gifts Worth Stealing',
     h1: 'Dirty Santa gifts worth stealing',
-    description: 'Funny gift ideas for a holiday swap, from a fortune-telling pickle to a tortilla blanket.',
-    intro: 'Pick something the whole room gets on sight and at least one person will fight to take home. A useful object with a stupid twist is a good place to start.',
     keywords: ['dirty santa', 'white elephant', 'holiday', 'christmas', 'party', 'exchange', 'gag'],
-    curatedProductIds: [
-      'B0CYKK1167', // Fortune-telling pickle
-      'B07VLBVQBP', // Crab spoon rest
-      'B0HTCBDVYJ', // How to Grow Your Pencil
-      '0762460806', // Desktop boxing set
-      'B082SHCSH6', // Tortilla blanket
-      'B0CRRWZHK1', // Sheep toilet paper holders
-      'B0FZDRNRH4', // Screaming goat
-      'B08TJ1BSDV', // Cowboy cat pillow cover
-      'B09T39W736', // Desktop golf pen set
-      'B0BHY3K6ZL', // Chicken-leg socks
-      'B0FR5J39PR', // Grumpy frog
-    ],
-    editorialHeading: 'Pick for the swap, not for one person',
+    ...reviewedPicks(
+      'Bring a fortune-telling pickle to settle disputed steals, or wrap a flock of toilet paper sheep. These Dirty Santa gifts come with a way to play the swap.',
+      [
+        ['B0CYKK1167', 'Ask the pickle, “Should I steal this?” Agree in advance whether its ruling is final.'],
+        ['B0CRRWZHK1', 'Put a roll on each sheep. Wrap the whole flock together.'],
+        ['B0FZDRNRH4', 'Appoint the goat to announce every theft. Best for a room without a sleeping baby.'],
+        ['B08TJ1BSDV', 'Slip the cover over a spare cushion so the cowboy can watch the rest of the game.'],
+        ['B07VLBVQBP', 'Give the crab a wooden spoon. Whoever holds it gets to read the rules.'],
+        ['B0BHY3K6ZL', 'Label the package “Two drumsticks.” Keep it away from the buffet.'],
+        ['0762460806', 'Offer a tiny rematch to the person who just lost their gift.'],
+        ['B0HTCBDVYJ', 'Adults only. Wrap it like a serious gardening manual and see who asks for it back.'],
+      ],
+    ),
+    editorialHeading: 'Picking for the swap',
     editorialSections: [
       {
-        title: 'Go for a joke that needs no explanation',
+        title: 'Does a Dirty Santa gift have to be rude?',
         paragraphs: [
-          'A crab that holds a spoon or a tiny punching bag makes sense before you finish unwrapping it. If the room is a mix of coworkers, relatives, and plus-ones, skip the inside joke and pick something the next person can use or display.',
-          'Check the host’s budget and steal rules, then check the current price at the retailer. For a quieter room, lean toward the spoon rest or blanket rather than a gift that makes noise.',
+          'No. The dirty part is stealing a gift someone else just opened. For a family swap, the sheep work without a single double meaning. Save the pencil book for friends.',
         ],
         links: [
-          { slug: 'white-elephant-gifts', label: 'Browse more steal-and-swap gifts' },
+          { slug: 'white-elephant-gifts', label: 'More gifts for a mixed crowd' },
+          { slug: 'white-elephant-gifts-for-adults', label: 'Ruder gifts for an adults-only swap' },
           { slug: 'secret-santa-gag-gifts', label: 'Buying for one assigned person instead?' },
         ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'How do you play Dirty Santa?',
+        answer: 'Everyone brings a wrapped gift and draws a number. On your turn, open a present or steal one that’s already open. If yours gets taken, you pick again. Ask the host about the spending limit, how many times a gift can move, and whether the first player gets a final steal.',
       },
     ],
   },
