@@ -9,6 +9,7 @@ import type {
   PublicCatalogProduct,
 } from "../../lib/catalog/types";
 import { PREVIEW_ORIGIN } from "./metadata";
+import { shortProductName } from "./product-presentation";
 import { readySnapshotProducts } from "./selection";
 import { siteIdentity } from "./site-identity";
 
@@ -129,7 +130,7 @@ export function guideSchema(
       itemListElement: products.map((p, i) => ({
         "@type": "ListItem",
         position: i + 1,
-        name: p.punnyTitle || p.title,
+        name: shortProductName(p.title),
         url: `${PREVIEW_ORIGIN}/gifts/${p.slug}`,
       })),
     },
