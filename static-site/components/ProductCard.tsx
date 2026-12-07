@@ -11,16 +11,18 @@ export function ProductCard({
   eager = false,
   context = "catalog",
   guideNote,
+  displayName,
 }: {
   product: PublicCatalogProduct | CatalogCard;
   lead?: boolean;
   eager?: boolean;
   context?: string;
   guideNote?: string;
+  displayName?: string;
 }) {
   const illustrative =
     "illustrative" in product ? product.illustrative : isIllustrative(product);
-  const name = shortProductName(product.title);
+  const name = displayName ?? shortProductName(product.title);
   return (
     <article className={`product-card ${lead ? "lead-card" : ""}`}
       data-analytics-card={illustrative ? undefined : ""}

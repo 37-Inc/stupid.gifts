@@ -405,7 +405,7 @@ nav .nav-search {
   height: 30px;
   stroke-width: 1.4;
 }
-.eyebrow .guide-icon { margin-right: 9px; }
+.eyebrow .guide-icon { display: inline-block; vertical-align: middle; margin-right: 9px; }
 .guide-reference {
   display: flex;
   align-items: center;
