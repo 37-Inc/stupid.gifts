@@ -133,13 +133,14 @@ test("membership uses whole words and existing conservative family deduplication
 test("guide schema lists exactly the rendered products and only explicit visible FAQs, without offers", () => {
   const guide = giftGuides.find((g) => g.slug === "cat-lover-gag-gifts");
   const selected = selectGuideProducts(
-    snapshot([product("cat", "Funny Cat Bookmark")]),
+    snapshot([product("cat", "Funny Cat Bookmark, Set of 3", { punnyTitle: "An old title nobody sees" })]),
     guide,
   );
   const schema = guideSchema(guide, selected);
   const list = schema["@graph"].find((s) => s["@type"] === "ItemList");
   assert.equal(list.numberOfItems, selected.length);
   assert.equal(list.itemListElement.length, selected.length);
+  assert.equal(list.itemListElement[0].name, "Funny Cat Bookmark");
   assert.equal(
     list.itemListElement[0].url,
     `${siteIdentity.origin}/gifts/gift-cat`,
