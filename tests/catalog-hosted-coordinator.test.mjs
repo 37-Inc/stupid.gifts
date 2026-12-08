@@ -34,6 +34,10 @@ test('resume-only coordination never creates a daily run when the queue is empty
 
 test('publication progress streams split lines before exit and never echoes raw data or secrets',async()=>{
   const home=value=>hostedPublicationProgress(JSON.stringify({notice:'homepage_editor',...value}));
+  assert.deepEqual(hostedPublicationProgress(JSON.stringify({notice:'title_repair',selected:50,approved:0,remaining:17,deferred:52,attention:'private error'})),
+    {step:'title_repair',selected:50,approved:0,remaining:17,deferred:52,needsAttention:true});
+  assert.deepEqual(hostedPublicationProgress(JSON.stringify({notice:'title_repair',attention:'private error'})),
+    {step:'title_repair',needsAttention:true});
   assert.deepEqual(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4}),
     {step:'homepage',outcome:'curated',historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4});
   assert.equal(home({outcome:'curated',attention:null,historyDays:8,priorRotationRepeats:8,sweepOnlyPicks:4}),undefined);

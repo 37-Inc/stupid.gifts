@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { ProductRights } from '../../lib/catalog/types.ts';
-import { editorialSourceHash, normalizedSourceSnapshot, sourceFactCount, hasCurrentApprovedCopy,completeProductName,SHORT_COPY_PROMPT_VERSION } from '../ops/catalog-editorial-core.mjs';
+import { editorialSourceHash, normalizedSourceSnapshot, sourceFactCount, hasCurrentApprovedCopy,completeProductName,PREVIOUS_TITLE_VERSION,SHORT_COPY_PROMPT_VERSION } from '../ops/catalog-editorial-core.mjs';
 import { canonicalJson, EMBEDDING_MODEL, sha256 } from './migration.ts';
 import { explicitMaintenanceTime, maintenanceEmbeddingText } from './maintenance-state.ts';
 import { decodePgvectorSendBase64, encodePgvectorSendBase64 } from './pgvector-binary.ts';
@@ -50,7 +50,7 @@ export function createCatalogProviderEvidence(options: {
   reviewedRightsById?:Record<string,ProductRights>;
   reviewedDeleteReference?:string;
   associateTag?:string;
-  saveReviewedShort?(input:Readonly<{id:string;sourceFactsHash:string;title:string;description:string;observationReference:string;reviewedAt:string;quality:number}>):Promise<{reference:string}>;
+  saveReviewedShort?(input:Readonly<{id:string;sourceFactsHash:string;title:string;description:string;observationReference:string;reviewedAt:string;quality:number;promptVersion?:string}>):Promise<{reference:string}>;
   now?:()=>string;
 }) {
   if (typeof options.saveReceipt!=='function' || options.reviewedDeleteReference!==undefined
@@ -172,9 +172,13 @@ export function createCatalogProviderEvidence(options: {
         ||affiliate.searchParams.getAll('tag').length!==1||affiliate.hash)return false;
       const reviewedAt=clock(),observedAt=new Date(observation.observedAt).toISOString(),expiresAt=new Date(Date.parse(observation.observedAt)+86400000).toISOString();
       if(Date.parse(reviewedAt)>=Date.parse(expiresAt))return false;
-      const title=p.editorialPromptVersion===SHORT_COPY_PROMPT_VERSION&&typeof p.punnyTitle==='string'&&completeProductName(p.punnyTitle)?p.punnyTitle:p.title;
-      if(p.editorialPromptVersion===SHORT_COPY_PROMPT_VERSION&&!completeProductName(p.punnyTitle))return false;
+      const current=p.editorialPromptVersion===SHORT_COPY_PROMPT_VERSION;
+      const reviewedName=current||p.editorialPromptVersion===PREVIOUS_TITLE_VERSION;
+      if(reviewedName&&!completeProductName(p.punnyTitle))return false;
+      const title=reviewedName?String(p.punnyTitle):p.title;
+      // Keep historical receipt bytes (and therefore their journal keys) unchanged.
       const saved=await options.saveReviewedShort({id:p.id,sourceFactsHash,title,description:p.wittyDescription,
+        ...(current?{promptVersion:SHORT_COPY_PROMPT_VERSION}:{}),
         observationReference:observation.reference,reviewedAt,quality:Number(review.qualityScore)});
       if(!saved||typeof saved.reference!=='string'||!REF.test(saved.reference))throw new Error('provider_evidence_storage_unconfirmed');
       const merchant=(value:string)=>({basis:'merchant' as const,reference:observation.reference,value,observedAt,expiresAt});

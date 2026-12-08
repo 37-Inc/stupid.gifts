@@ -3,7 +3,7 @@ import test from 'node:test';
 import amazonCreators from '../lib/amazon-creators.js';
 import { enrichProducts, executeCatalog, parseArgs } from '../scripts/ops/prefetch-catalog.mjs';
 import { createUsageLedger } from '../scripts/ops/catalog-telemetry.mjs';
-import { editorialSourceHash, hasCurrentApprovedCopy, resolveShortDescriptionAttempt,
+import { GIFT_NAME_RULES, editorialSourceHash, hasCurrentApprovedCopy, resolveShortDescriptionAttempt,
   validateEditorialDraft, validateShortDescription } from '../scripts/ops/catalog-editorial-core.mjs';
 
 const short = 'A brass lobster desk bell for a small tabletop.';
@@ -18,7 +18,7 @@ const ledger = () => ({ runId: 'test-only', usage: createUsageLedger(), warnings
   items: { record() {}, async flush() {} } });
 let mockClient = 0;
 
-function mockModels(t, { reject = false, rejectIds = [], long = false, draftVeto = false, expectedModel = 'gpt-6-luna' } = {}) {
+function mockModels(t, { reject = false, rejectIds = [], long = false, draftVeto = false, correctedTitle = null, expectedModel = 'gpt-6-luna' } = {}) {
   const calls = { drafted: [], reviewed: [], embedded: [] };
   const old = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = `TEST_ONLY_SHORT_COPY_${++mockClient}`;
@@ -41,10 +41,11 @@ function mockModels(t, { reject = false, rejectIds = [], long = false, draftVeto
       assert.equal('reasoning_effort' in body, false);
     }
     const reviewing = body.messages[0].content.includes('skeptical');
+    if(!long)assert.ok(body.messages[1].content.includes(GIFT_NAME_RULES));
     const inputs = JSON.parse(body.messages[1].content.split(reviewing ? 'Drafts:\n' : 'Products:\n')[1]);
     (reviewing ? calls.reviewed : calls.drafted).push(...inputs.map(p => p.id));
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ products: inputs.map(p => reviewing
-      ? { id: p.id, approved: !reject && !rejectIds.includes(p.id), qualityScore: .95,
+      ? { id: p.id, approved: !reject && !rejectIds.includes(p.id), qualityScore: .95, correctedTitle,
         reasons: reject || rejectIds.includes(p.id) ? ['unsupported capability'] : [], correctedDescription: null, correctedEditorial: null }
       : { id: p.id, shortTitle: p.title, shortDescription: short, editorialWriteup: long ? article : undefined,
         qualityScore: draftVeto ? .1 : .9, isActive: !draftVeto }) }) } }], usage: {} });
@@ -67,14 +68,16 @@ test('short readiness is a separate factual validator, not a weakened article ga
 });
 
 test('default enrichment creates reviewed short copy and no article', async t => {
-  const calls = mockModels(t);
+  const calls = mockModels(t,{correctedTitle:'Brass lobster bell'});
   const [after] = await enrichProducts([product()], { enrichmentBatchSize: 4 }, [], ledger());
   assert.equal(after.editorialStatus, 'short_ready');
   assert.equal(after.wittyDescription, short);
   assert.equal(after.editorialWriteup, undefined);
   assert.equal(calls.embedded.length, 1);
-  assert.equal(after.editorialPromptVersion, 'catalog-short-copy-v2-title');
-  assert.equal(after.punnyTitle, product().title);
+  assert.equal(after.editorialPromptVersion, 'catalog-short-copy-v3-object');
+  assert.equal(after.punnyTitle, 'Brass lobster bell');
+  assert.equal(calls.drafted.length,1);
+  assert.equal(calls.reviewed.length,1);
 });
 
 test('rejected descriptions never get new embeddings', async t => {

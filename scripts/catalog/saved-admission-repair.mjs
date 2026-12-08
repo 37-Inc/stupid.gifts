@@ -3,7 +3,7 @@ import {createD1CatalogMaintenanceStore} from './maintenance-d1.ts';
 import {maintenanceEmbeddingText} from './maintenance-state.ts';
 import {decodePgvectorSendBase64} from './pgvector-binary.ts';
 import {sha256} from './migration.ts';
-import {editorialSourceHash,SHORT_COPY_PROMPT_VERSION} from '../ops/catalog-editorial-core.mjs';
+import {editorialSourceHash,PREVIOUS_TITLE_VERSION,SHORT_COPY_PROMPT_VERSION} from '../ops/catalog-editorial-core.mjs';
 
 const fail=()=>{throw Error('saved_admission_repair_invalid');};
 /** Reuse the actual approved short copy and native embedding. Currency is US
@@ -14,11 +14,13 @@ export function savedAdmissionRepairProduct({id,observation,review,embedding,ass
   if(!source||!vector||review.kind!=='reviewed-short-copy'||review.id!==id||review.quality<.8||review.quality>1
     ||embedding.kind!=='embedding-response'||embedding.model!=='text-embedding-3-small'
     ||vector.sourceFactsHash!==source.sourceFactsHash||source.availabilityStatus!=='IN_STOCK')fail();
+  const version=review.promptVersion??PREVIOUS_TITLE_VERSION;
+  if(![PREVIOUS_TITLE_VERSION,SHORT_COPY_PROMPT_VERSION].includes(version))fail();
   const product={...structuredClone(source.snapshot),id,source:'amazon',currency:'USD',price:0,
     affiliateUrl:`https://www.amazon.com/dp/${id}?tag=${associateTag}`,availabilityStatus:source.availabilityStatus,
     isActive:true,remotelyVerified:true,humorTags:[],qualityScore:.8,punnyTitle:review.title,wittyDescription:review.description,
     editorialStatus:'short_ready',editorialSourceHash:source.sourceFactsHash,sourceFactsHash:source.sourceFactsHash,
-    editorialQualityScore:review.quality,editorialPromptVersion:SHORT_COPY_PROMPT_VERSION,editorialModel:'gpt-6-luna',
+    editorialQualityScore:review.quality,editorialPromptVersion:version,editorialModel:'gpt-6-luna',
     editorialGeneratedAt:review.reviewedAt,embedding:decodePgvectorSendBase64(vector.nativeBase64)};
   if(editorialSourceHash(product)!==source.sourceFactsHash||maintenanceEmbeddingText(product,vector.text)!==vector.text)fail();
   return product;

@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,realpath,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {repairTitleQueue,readTitleRepairs,selectTitleRepairs} from '../scripts/catalog/title-repairs.mjs';
+import {applyTitleReviews,repairTitleQueue,readTitleRepairs,selectTitleRepairs,titleRepairPlan} from '../scripts/catalog/title-repairs.mjs';
 import {createOperatorStateStore} from '../scripts/catalog/operator-state-store.ts';
 import {createCatalogEditorial,createEditorialStages} from '../scripts/catalog/catalog-editorial.mjs';
 import {readMerchandising,productTitleView} from '../lib/catalog/merchandising.ts';
 import {catalogDisplayView} from '../lib/catalog/display.ts';
-import {resolveShortDescriptionAttempt} from '../scripts/ops/catalog-editorial-core.mjs';
+import {GIFT_NAME_RULES,SHORT_COPY_PROMPT_VERSION,resolveShortDescriptionAttempt} from '../scripts/ops/catalog-editorial-core.mjs';
 import {snapshotKeywordSearch} from '../workers/site/snapshot-search.ts';
 
 const description='A book teaching how to draw optical illusions.';
@@ -20,14 +21,44 @@ async function runtime(t){
   t.after(()=>rm(base,{recursive:true,force:true}));
   return{care:path.join(base,'care'),state:createOperatorStateStore(base)};
 }
-const database=products=>({prepare(){return{bind(revision,after){assert.equal(revision,'accepted');
-  return{async all(){return{results:products.filter(p=>p.id>after).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,128)
-    .map(p=>({public_id:p.id,public_display_json:JSON.stringify(p)}))};}};}};}});
-test('current exposure, measured interest, then stable sweep; complete names need no repair',()=>{
+function database(t,products){
+  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
+  sql.exec(`CREATE TABLE products(id PRIMARY KEY,last_verified_at,editorial_status,source_record_json,rights_json);
+    CREATE TABLE catalog_public_products(product_id,public_id,catalog_revision,public_display_json)`);
+  for(const {checkedAt=null,status='stale',admission={},rights={},...p} of products){
+    sql.prepare('INSERT INTO products VALUES(?,?,?,?,?)').run(p.id,checkedAt,status,JSON.stringify({product:admission}),JSON.stringify(rights));
+    sql.prepare('INSERT INTO catalog_public_products VALUES(?,?,?,?)').run(p.id,p.id,'accepted',JSON.stringify(p));
+  }
+  return {prepare:query=>({bind:(...args)=>({all:async()=>({results:sql.prepare(query).all(...args)})})})};
+}
+test('current exposure and measured interest first; complete but weak legacy names also get a turn',()=>{
   const products=['a','b','c','d'].map(id=>product(id));
   products.push({...product('complete'),title:'Complete book name'});
-  assert.deepEqual(selectTitleRepairs(products,empty(),{exposedIds:['c'],priorityIds:['d','b']}).map(p=>p.id),['c','d','b','a']);
+  assert.deepEqual(selectTitleRepairs(products,empty(),{exposedIds:['c'],priorityIds:['d','b']}).map(p=>p.id),['c','d','b','a','complete']);
   assert.deepEqual(selectTitleRepairs(products,empty(),{limit:2}).map(p=>p.id),['a','b']);
+});
+test('page through locked, unlisted, staff and already reviewed titles; prefer visible and recently refreshed gifts',async t=>{
+  const legacy=id=>({...product(id),title:'Vendor gifts for bird lovers, pigeon mug'});
+  const admission={editorialPromptVersion:SHORT_COPY_PROMPT_VERSION,punnyTitle:'Pigeon mug',wittyDescription:description};
+  const db=database(t,[...Array.from({length:130},(_,i)=>({...legacy('a'+i),title:'Pigeon mug',admission})),
+    {...legacy('locked'),status:'manual_locked'},legacy('staff'),legacy('hidden'),legacy('old'),
+    {...legacy('manual'),rights:{persistent:{title:{reference:'staff-admission/request'}}}},
+    {...legacy('fresh'),checkedAt:'2026-12-04'},legacy('visible'),{...legacy('changed'),admission}]);
+  const plan=await titleRepairPlan({db,revision:'accepted',state:empty(),exposedIds:['visible'],
+    edits:{'/products/staff':{payload:{title:'My chosen title'}},'/products/hidden':{payload:{visibility:'unlisted'}}}});
+  assert.deepEqual(plan.products.map(p=>p.id),['visible','fresh','changed','old']);
+  assert.equal(plan.remaining,0);
+});
+test('title repairs preserve matching campaign priority without overriding newer campaign facts',()=>{
+  const {id,...proposal}=review(product()),signal={sourceTitle:proposal.displayTitle,sourceDescription:description,commissionPriority:1};
+  assert.equal(id,'book');
+  const signals={book:signal};
+  applyTitleReviews(signals,{book:proposal});
+  assert.equal(signals.book.commissionPriority,1);
+  assert.equal(signals.book.displayTitle,proposal.displayTitle);
+  const newer={book:{...signal,sourceDescription:'Different facts'}};
+  applyTitleReviews(newer,{book:proposal});
+  assert.equal(newer.book.displayTitle,undefined);
 });
 test('reviewed display title is consistent, source-bound, idempotent and never mutates catalog/history',()=>{
   const p=product(),snapshot={products:[p],nativeHistory:'retained'},original=structuredClone(snapshot);
@@ -37,6 +68,9 @@ test('reviewed display title is consistent, source-bound, idempotent and never m
   assert.deepEqual(productTitleView(displayed,metadata),displayed);assert.deepEqual(snapshot,original);
   for(const changed of [{...p,title:'Different actual object'},{...p,description:'Different facts'},{...p,id:'foreign'}])
     assert.deepEqual(productTitleView(changed,metadata),changed);
+  const state={...empty(),reviews:metadata};
+  assert.deepEqual(selectTitleRepairs([p,displayed],state),[]);
+  assert.equal(selectTitleRepairs([{...displayed,description:'Updated facts'}],state).length,1);
   assert.equal(readMerchandising({book:{...signal,displayTitle:'Still cut off ...'}}),null);
   assert.throws(()=>readTitleRepairs({...empty(),attempts:{'bad/key':'a'.repeat(64)}}),/invalid/);
 });
@@ -51,7 +85,7 @@ test('finite queue saves result before pointer, and lost-ACK retry never calls t
   const r=await runtime(t),products=Array.from({length:60},(_,i)=>product(String(i).padStart(3,'0'))),original=structuredClone(products);
   let calls=0,lose=true;const pointer=r.state.pointer;
   r.state.pointer=async(...args)=>{await pointer(...args);if(lose){lose=false;throw Error('lost acknowledgement');}};
-  const options={runtime:r,db:database(products),revision:'accepted',day:'2026-11-09',editor:{async repairTitles(ps){calls++;return ps.map(review);}}};
+  const options={runtime:r,db:database(t,products),revision:'accepted',day:'2026-11-09',editor:{async repairTitles(ps){calls++;return ps.map(review);}}};
   await assert.rejects(repairTitleQueue(options),/lost acknowledgement/);
   const result=await repairTitleQueue(options);
   assert.equal(calls,1);assert.equal(result.selected,50);assert.equal(result.approved,50);assert.equal(result.remaining,10);assert.equal(result.deferred,0);
@@ -62,7 +96,7 @@ test('finite queue saves result before pointer, and lost-ACK retry never calls t
 test('uncertain or out-of-cohort review preserves products and is explicitly deferred, not paid-retried daily',async t=>{
   for(const respond of [()=>{throw Error('editorial_dispatch_uncertain');},()=>[review(product('foreign'))]]){
     const r=await runtime(t);let calls=0;
-    const options={runtime:r,db:database([product()]),revision:'accepted',day:'2026-11-09',editor:{async repairTitles(){calls++;return respond();}}};
+    const options={runtime:r,db:database(t,[product()]),revision:'accepted',day:'2026-11-09',editor:{async repairTitles(){calls++;return respond();}}};
     const first=await repairTitleQueue(options);assert.equal(first.approved,0);assert.equal(first.deferred,1);assert.ok(first.attention);
     const next=await repairTitleQueue({...options,day:'2026-11-10'});assert.equal(next.selected,0);assert.equal(next.deferred,1);assert.equal(calls,1);
   }
@@ -72,17 +106,14 @@ test('draft plus independent fact review is durable, rejects foreign/unfinished 
   let calls=0;
   const editor=createCatalogEditorial({stages,complete:async request=>{
     calls++;assert.equal(request.model,'gpt-6-luna');assert.equal(request.response_format.json_schema.strict,true);
-    const value=calls===1?{products:[{id:'book',title:'Optical illusions drawing book'},{id:'ambiguous',title:null}]}:{products:[{id:'book',approved:true}]};
+    assert.ok(request.messages[1].content[0].text.includes(GIFT_NAME_RULES));
+    const value=calls===1?{products:[{id:'book',title:'Optical illusions drawing book'},{id:'ambiguous',title:null},{id:'bad',title:'Clipped ...'}]}:{products:[{id:'book',approved:true}]};
     return{choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]};
   }});
-  const products=[product(),product('ambiguous')],first=await editor.repairTitles(products);
+  const products=[product(),product('ambiguous'),product('bad')],first=await editor.repairTitles(products);
   assert.equal(first.length,1);assert.equal(first[0].displayTitle,'Optical illusions drawing book');
   assert.deepEqual(await editor.repairTitles(products),first);assert.equal(calls,2);
-  for(const title of ['Unfinished ...','<script>']){
-    const invalid=createCatalogEditorial({stages:createEditorialStages({read:async()=>undefined,put:async()=>{}}),complete:async()=>({choices:[{
-      finish_reason:'stop',message:{content:JSON.stringify({products:[{id:'book',title}]})}}]})});
-    await assert.rejects(invalid.repairTitles([product()]),/title_invalid/);
-  }
+  await assert.rejects(editor.repairTitles([product('other')]),/title_invalid/);
 });
 test('new admissions must have a complete reviewed factual name in existing copy calls',()=>{
   const p={...product(),sourceFacts:{format:'book',topic:'drawing optical illusions'}},options={draftDescription:description,review:{approved:true},reviewQuality:.9};

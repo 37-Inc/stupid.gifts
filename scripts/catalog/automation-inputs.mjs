@@ -5,7 +5,7 @@ import {productPresentation} from '../../lib/catalog/presentation.ts';
 import {resolvePublicProduct} from '../../lib/catalog/display.ts';
 import {searchDemandTopic} from '../../lib/search-demand.ts';
 import {searchDemandReportSql} from '../ops/search-demand-report.mjs';
-import {savedTitleRepairs} from './title-repairs.mjs';
+import {applyTitleReviews,savedTitleRepairs} from './title-repairs.mjs';
 
 const optional=async(runtime,file,fallback)=>{
   try{return JSON.parse(await runtime.state.bytes(file));}catch(error){if(error.code==='ENOENT')return fallback;throw error;}
@@ -31,10 +31,7 @@ async function campaignMerchandising({runtime,db,seal,now=Date.now()}){
 export async function loadAutomationMerchandising(options){
   const signals=await campaignMerchandising(options);
   try{const {state}=await savedTitleRepairs(options.runtime);
-    for(const [id,review] of Object.entries(state.reviews)){
-      const old=signals[id];
-      signals[id]={...(old?.sourceTitle===review.sourceTitle&&old?.sourceDescription===review.sourceDescription?old:{}),...review};
-    }
+    applyTitleReviews(signals,state.reviews);
   }catch{/* Optional title metadata never gates catalog or campaign care. */}
   return signals;
 }

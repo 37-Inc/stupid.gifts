@@ -56,7 +56,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
     const result=existingEdition?{state:'already_curated',edition:existingEdition}:await automatedHomepage({
       db,revision:seal.projectionReceipt.catalog_revision,prior,day,merchandising,edits,editor,save:edition=>runtime.state.put(file,edition)});
     try{
-      const titles=await repairTitleQueue({runtime,db,revision:seal.projectionReceipt.catalog_revision,day,editor,
+      const titles=await repairTitleQueue({runtime,db,revision:seal.projectionReceipt.catalog_revision,day,editor,edits,
         exposedIds:[...result.edition.anchors,...result.edition.rotation],priorityIds:INITIAL_TITLE_PRIORITY});
       return{...result,titleReviews:titles.state.reviews,titleRepair:{selected:titles.selected,approved:titles.approved,
         remaining:titles.remaining,deferred:titles.deferred,attention:titles.attention}};

@@ -11,6 +11,7 @@ import {PHOTO_EXPIRY_SQL} from './maintenance-d1.ts';
 import {readProductRows} from './read-product-rows.ts';
 import {planRoutineAutomation} from './automation-plan.ts';
 import {loadAutomationMerchandising,loadAutomationDiscoveryInputs} from './automation-inputs.mjs';
+import {applyTitleReviews} from './title-repairs.mjs';
 import {routineMerchandising} from './campaign-operator.mjs';
 import {hostedRunRecord,validSavedAdmissionRun,validAdmissionAsins} from './hosted-run-record.mjs';
 import {loadSavedAdmission} from './saved-admission.mjs';
@@ -307,10 +308,7 @@ async function prepare(directory,calendar,photosOnly=false,admitAsins,canaryId,a
     const edits=Object.fromEntries(rows.map(row=>[row.name,{revision:row.revision,payload:JSON.parse(row.payload_json)}]));
     const result=await curateAutomationHomepage({runtime:RUNTIME,db,seal,prior:homepageEdition,day:calendar.day,merchandising,edits,repository:ROOT,source:SOURCE});
     if(readHomepageEdition(result.edition))homepageEdition=result.edition;
-    for(const [id,review] of Object.entries(result.titleReviews??{})){
-      const old=merchandising[id];
-      merchandising[id]={...(old?.sourceTitle===review.sourceTitle&&old?.sourceDescription===review.sourceDescription?old:{}),...review};
-    }
+    applyTitleReviews(merchandising,result.titleReviews??{});
     if(result.titleRepair)console.log(JSON.stringify({notice:'title_repair',...result.titleRepair,catalogBlocked:false}));
     console.log(JSON.stringify({notice:'homepage_editor',outcome:result.state,attention:result.attention??null,...result.mix}));
   }catch{console.log(JSON.stringify({notice:'homepage_editor',outcome:'last_good',attention:'homepage_editor_unavailable'}));}}

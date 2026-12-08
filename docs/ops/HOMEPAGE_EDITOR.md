@@ -101,12 +101,18 @@ saves the last good ID-only edition next to the normal catalog receipt.
 
 ## Fallback and scope
 
-The same morning editor also repairs at most50 incomplete display names per day
-using one text-only draft and one independent factual review with the existing
-Luna key/journal. Priority is the current24 and `/h`, then the November9
-QA-excluded most-clicked ID seed, then a stable catalog sweep. This is finite
-editorial work, not a supplier allowance, usage cutoff or another schedule.
-Only names still ending in an ellipsis after safe formatting need review.
+The morning editor reviews up to 50 older public names per day, including
+complete but generic retailer titles. Intake, repair and independent review
+share one rule: name the object and its distinguishing joke, without seller
+keywords or invented details. Complete names display intact, including punctuation.
+Only visibly clipped legacy subtitles get a temporary display fallback.
+
+Priority: today's opening and show picks, the historical click seed, clipped
+names, then recently checked products (longer names first within a day).
+Refresh affects priority, not eligibility: changing a photo or stock status
+does not buy another review. A refresh today can affect tomorrow's selection.
+Skip staff copy, manual admissions, matching new-policy intake copy and names
+already reviewed against the same facts. No quota for rewriting good names.
 Approved names are saved as exact-title/description-bound presentation metadata
 and used on every page, cards, JSON feeds and search. Original catalog titles,
 IDs, slugs, photos, descriptions, articles and native embeddings remain intact.
@@ -114,7 +120,9 @@ No merchant fetch, article regeneration or re-embedding is needed for this queue
 
 Private `title-repairs/YYYY-MM-DD/plan.json` and `result.json` plus the existing
 state-store CAS pointer retain decisions and selected/approved/remaining/deferred
-counts. Retries reuse saved responses; uncertain or ambiguous items keep their
+counts. The hosted log reports these counts, not product text. Remaining means
+unattempted, not guaranteed fixes; deferred needs separate attention.
+Retries reuse saved responses; uncertain or ambiguous items keep their
 original title and are explicitly deferred, not paid-retried every day. Changed
 source facts make an item eligible again; unchanged deferred cases need a later
 targeted review. Storage/model failure is attention, never a catalog/site gate.
