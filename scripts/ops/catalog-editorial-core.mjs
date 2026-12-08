@@ -7,7 +7,7 @@ export const PREVIOUS_TITLE_VERSION = 'catalog-short-copy-v2-title';
 export const SHORT_COPY_PROMPT_VERSION = 'catalog-short-copy-v3-object';
 // One naming standard for intake, independent review and the daily repair pass.
 export const GIFT_NAME_RULES = `Name the actual object and what makes it funny or distinctive, in plain English.
-Use the shortest natural, complete name. Drop seller prefixes, search keywords, generic recipients, repeated nouns and incidental specs.
+Use the shortest natural, complete name with the everyday words someone would search for. Drop seller prefixes, keyword lists, generic recipients, repeated nouns and incidental specs.
 Keep a recognizable character, real work title, quoted joke, brand, quantity, size or compatibility when needed to identify the exact gift or distinguish a variant.
 For example, prefer "Lobster claw gloves" to "Valentoria Red Latex Lobster Claw Gloves, 1 Pair" and "Eat Sleep Game Repeat mug" to "Funny gifts for gamers" when the wording is supported.
 Never invent the joke, fill in missing facts, add a pun or end with an ellipsis.`;

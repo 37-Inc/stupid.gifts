@@ -1,5 +1,12 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-07 — Two independent title batches (roadmap-lbbz1.47)
+
+[owner+codex] Review up to 100 names per normal morning in two groups of 50.
+Keep everyday search terms, not seller keyword lists. The Dec 8 plan may
+reopen the exact 178 reviewed legacy deferrals once. If their fingerprint
+changes, keep them deferred. No replay of historical runs or display deployment.
+
 ## 2026-12-07 — Name the gift, not the listing (roadmap-lbbz1.47)
 
 [owner+codex] Share the object-first naming rules across intake and review.

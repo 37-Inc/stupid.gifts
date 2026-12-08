@@ -38,6 +38,8 @@ test('publication progress streams split lines before exit and never echoes raw 
     {step:'title_repair',selected:50,approved:0,remaining:17,deferred:52,needsAttention:true});
   assert.deepEqual(hostedPublicationProgress(JSON.stringify({notice:'title_repair',attention:'private error'})),
     {step:'title_repair',needsAttention:true});
+  assert.deepEqual(hostedPublicationProgress(JSON.stringify({notice:'title_repair',selected:100,approved:91,remaining:1777,deferred:9,reopened:178})),
+    {step:'title_repair',selected:100,approved:91,remaining:1777,deferred:9,reopened:178,needsAttention:false});
   assert.deepEqual(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4}),
     {step:'homepage',outcome:'curated',historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4});
   assert.equal(home({outcome:'curated',attention:null,historyDays:8,priorRotationRepeats:8,sweepOnlyPicks:4}),undefined);

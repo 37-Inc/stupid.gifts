@@ -116,7 +116,8 @@ export function hostedPublicationProgress(line){
   if(value?.notice==='title_repair'){
     const {selected,approved,remaining,deferred,attention}=value;
     const counts=[selected,approved,remaining,deferred].every(n=>Number.isSafeInteger(n)&&n>=0);
-    return {step:'title_repair',...(counts?{selected,approved,remaining,deferred}:{}),needsAttention:!!attention||!counts};
+    return {step:'title_repair',...(counts?{selected,approved,remaining,deferred}:{}),
+      ...(Number.isSafeInteger(value.reopened)&&value.reopened>=0?{reopened:value.reopened}:{}),needsAttention:!!attention||!counts};
   }
   if(value?.notice==='homepage_editor'){
     const {outcome,attention,historyDays,priorRotationRepeats,sweepOnlyPicks}=value;

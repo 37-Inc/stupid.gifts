@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,realpath,rm} from 'node:fs/promises';
 import os from 'node:os';
@@ -82,16 +83,67 @@ test('database-free keyword search returns the same reviewed name, without model
   assert.equal(JSON.stringify(snapshot),before);
 });
 test('finite queue saves result before pointer, and lost-ACK retry never calls the editor again',async t=>{
-  const r=await runtime(t),products=Array.from({length:60},(_,i)=>product(String(i).padStart(3,'0'))),original=structuredClone(products);
+  const r=await runtime(t),products=Array.from({length:110},(_,i)=>product(String(i).padStart(3,'0'))),original=structuredClone(products);
   let calls=0,lose=true;const pointer=r.state.pointer;
   r.state.pointer=async(...args)=>{await pointer(...args);if(lose){lose=false;throw Error('lost acknowledgement');}};
   const options={runtime:r,db:database(t,products),revision:'accepted',day:'2026-11-09',editor:{async repairTitles(ps){calls++;return ps.map(review);}}};
   await assert.rejects(repairTitleQueue(options),/lost acknowledgement/);
   const result=await repairTitleQueue(options);
-  assert.equal(calls,1);assert.equal(result.selected,50);assert.equal(result.approved,50);assert.equal(result.remaining,10);assert.equal(result.deferred,0);
+  assert.equal(calls,2);assert.equal(result.selected,100);assert.equal(result.approved,100);assert.equal(result.remaining,10);assert.equal(result.deferred,0);
+  assert.deepEqual(result.batches,[{selected:50,approved:50},{selected:50,approved:50}]);
   assert.deepEqual(products,original);
   const next=await repairTitleQueue({...options,day:'2026-11-10'});
-  assert.equal(next.selected,10);assert.equal(next.approved,10);assert.equal(next.remaining,0);assert.equal(calls,2);
+  assert.equal(next.selected,10);assert.equal(next.approved,10);assert.equal(next.remaining,0);assert.equal(calls,3);
+});
+test('either batch can fail without losing its sibling or buying another attempt tomorrow',async t=>{
+  for(const fail of [0,1]){
+    const r=await runtime(t),products=Array.from({length:73},(_,i)=>product('p'+i)),calls=[];
+    const editor={async repairTitles(ps){
+      calls.push(ps);
+      if(calls.length-1===fail)throw Error('editorial_dispatch_uncertain');
+      return ps.map(review);
+    }};
+    const options={runtime:r,db:database(t,products),revision:'accepted',editor};
+    const result=await repairTitleQueue({...options,day:'2026-12-09'});
+    assert.deepEqual(calls.map(ps=>ps.length),[50,23]);
+    assert.equal(result.approved,calls[1-fail].length);
+    assert.equal(result.deferred,calls[fail].length);
+    assert.equal(result.batches[fail].attention,'title_review_dispatch_unknown');
+    assert.deepEqual(Object.keys(result.state.reviews).sort(),calls[1-fail].map(p=>p.id).sort());
+    assert.equal((await repairTitleQueue({...options,day:'2026-12-10'})).selected,0);
+    assert.equal(calls.length,2);
+  }
+});
+test('restart before saving the daily result reuses both batches of draft and review responses',async t=>{
+  const r=await runtime(t),put=r.state.put,records=new Map(),calls=[];
+  const stages=createEditorialStages({read:async k=>records.get(k),put:async(k,v)=>records.set(k,v)});
+  const editor=createCatalogEditorial({stages,complete:async request=>{
+    const task=request.response_format.json_schema.name;
+    const inputs=JSON.parse(request.messages[1].content[0].text.split('\n').at(-1));
+    calls.push([task,inputs.length]);
+    const products=inputs.map(({id})=>task==='title-draft'?{id,title:'Optical illusions book'}:{id,approved:true});
+    return {choices:[{finish_reason:'stop',message:{content:JSON.stringify({products})}}]};
+  }});
+  const options={runtime:r,db:database(t,Array.from({length:51},(_,i)=>product('p'+i))),revision:'accepted',day:'2026-12-09',editor};
+  r.state.put=async(file,value)=>{if(file.endsWith('/result.json'))throw Error('interrupted');return put(file,value);};
+  await assert.rejects(repairTitleQueue(options),/interrupted/);
+  r.state.put=put;
+  assert.equal((await repairTitleQueue(options)).approved,51);
+  assert.deepEqual(calls,[['title-draft',50],['title-review',50],['title-draft',1],['title-review',1]]);
+});
+test('one reconsideration requires the exact deferred identities and facts, preserving other holds and prior evidence',async t=>{
+  const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+  const p=product(),source=digest([p.title,p.description]),reconsider=digest([[p.id,source]]);
+  const state={...empty(),attempts:{book:source,unlisted:source}},db=database(t,[p]);
+  const plan=await titleRepairPlan({db,revision:'accepted',state,reconsider});
+  assert.equal(plan.reopened,1);assert.equal(plan.deferred,0);assert.equal(plan.products[0].id,p.id);
+  assert.deepEqual(plan.state.attempts,{unlisted:source});
+  assert.equal(state.attempts.book,source);
+  const held=await titleRepairPlan({db,revision:'accepted',state,reconsider:digest([['other',source]])});
+  assert.equal(held.attention,'title_reconsider_scope_changed');
+  assert.equal(held.reopened,0);assert.equal(held.deferred,1);assert.deepEqual(held.products,[]);
+  const next=await titleRepairPlan({db,revision:'accepted',state});
+  assert.equal(next.reopened,0);assert.equal(next.deferred,1);assert.deepEqual(next.products,[]);
 });
 test('uncertain or out-of-cohort review preserves products and is explicitly deferred, not paid-retried daily',async t=>{
   for(const respond of [()=>{throw Error('editorial_dispatch_uncertain');},()=>[review(product('foreign'))]]){
