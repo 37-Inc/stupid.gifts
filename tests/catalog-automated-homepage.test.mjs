@@ -16,7 +16,8 @@ async function fixture(t){
     affiliateUrl:'https://www.amazon.com/dp/B'+String(n).padStart(9,'0')+'?tag=fixture-20',source:'amazon',currency:'USD',price:0,
     isActive:true,qualityScore:.5,eligibleUntil:null,indexable:true}));
   const rows=products.map(p=>({public_display_json:JSON.stringify(p)}));
-  const db={prepare(query){return{bind(){return this;},async all(){return{results:query.includes('SELECT public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
+  const db={prepare(query){return{bind(){return this;},async all(){return{results:query.includes('AS intake_copy')?[]:
+    query.includes('SELECT public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
     async batch(){return[{results:rows},{results:[]},{results:[]},{results:[]},{results:[]}];},metrics(){return{};}};
   const prior={schemaVersion:1,day,anchors:products.slice(0,6).map(p=>p.id),rotation:products.slice(6).map(p=>p.id)};
   const runtime={base,care:path.join(base,'care'),workspace:path.join(base,'workspace'),state:createOperatorStateStore(base)};
@@ -26,6 +27,7 @@ test('optional API edition is durable and an identical invocation never calls th
   const f=await fixture(t);let calls=0;
   const complete=async()=>{calls++;return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:f.prior.anchors,rotationTiers:[f.prior.rotation],anchorReplacements:[]})}}]};};
   const first=await curateAutomationHomepage({...f,complete});assert.equal(first.state,'curated',JSON.stringify(first));assert.equal(calls,1);
+  assert.equal(first.titleRepair.selected,0);
   const again=await curateAutomationHomepage({...f,complete});assert.equal(again.state,'already_curated');assert.equal(calls,1);
 });
 test('uncertain API dispatch keeps the prior edition without a repeated model call',async t=>{

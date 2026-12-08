@@ -26,6 +26,11 @@ function evidence(){
     vectorBytesSha256:sha256(Buffer.from(nativeBase64,'base64'))}]};
   add(embedding,'embedding-response');return{refs,values,kinds,add,observation,review,embedding,nativeBase64};
 }
+test('recovery preserves the actual naming policy, including receipts predating version tags',()=>{
+  const e=evidence(),restore=review=>savedAdmissionRepairProduct({...e,id:ID,review,associateTag:'fixture-20'});
+  assert.equal(restore(e.review).editorialPromptVersion,'catalog-short-copy-v2-title');
+  assert.equal(restore({...e.review,promptVersion:SHORT_COPY_PROMPT_VERSION}).editorialPromptVersion,SHORT_COPY_PROMPT_VERSION);
+});
 for(const loseAck of [false,true])test('saved-output admission repairs currency once through real D1 storage, retaining failed telemetry'+(loseAck?' after lost ACK':''),async t=>{
   const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('supplier/model/live network forbidden');};t.after(()=>{globalThis.fetch=originalFetch;});
   const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());

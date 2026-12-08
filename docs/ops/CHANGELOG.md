@@ -1,5 +1,13 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-07 — Name the gift, not the listing (roadmap-lbbz1.47)
+
+[owner+codex] Share the object-first naming rules across intake and review.
+Keep complete names intact on cards, details and guides. Extend the existing
+50-per-morning review to older generic names, prioritizing visible gifts and
+recent checks. Report the backlog and exceptions separately. No extra schedule,
+supplier batch or catalog-wide re-embedding. See HOMEPAGE_EDITOR.md.
+
 ## 2026-12-07 — Find a gift by podcast episode
 
 Use the existing episode names for readable cards, show the YouTube start

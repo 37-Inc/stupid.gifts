@@ -113,6 +113,11 @@ function parsedOutput(stdout){
 export function hostedPublicationProgress(line){
   if(typeof line!=='string'||line.length>1024)return;
   let value;try{value=JSON.parse(line);}catch{return;}
+  if(value?.notice==='title_repair'){
+    const {selected,approved,remaining,deferred,attention}=value;
+    const counts=[selected,approved,remaining,deferred].every(n=>Number.isSafeInteger(n)&&n>=0);
+    return {step:'title_repair',...(counts?{selected,approved,remaining,deferred}:{}),needsAttention:!!attention||!counts};
+  }
   if(value?.notice==='homepage_editor'){
     const {outcome,attention,historyDays,priorRotationRepeats,sweepOnlyPicks}=value;
     if(outcome==='curated'&&attention===null&&[historyDays,priorRotationRepeats,sweepOnlyPicks].every((n,i)=>

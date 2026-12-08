@@ -1,15 +1,8 @@
-/** Presentation only: the original merchant title and catalog copy stay intact. */
+/** Complete names (including staff and reviewed titles) are already ready to show.
+ * Only rescue an obviously clipped legacy subtitle while it awaits review. */
 export function shortProductName(title: string): string {
-  const clean = title.replace(/[®©™]/g, "").replace(/\s+/g, " ").trim();
-  const parts = clean.split(/\s+[|–—]\s*|\s+-\s+|,|\s*\(|:\s+(?=how to\b)/i).map(part => part.trim());
-  const object = /\b(?:mug|cup|shirt|socks?|hat|apron|towel|blanket|vase|statue|figurine|sculpture|tapestry|poster|print|plaque|lamp|light|box|button|toy|game|book|notebook|calendar|spatula|ladle|scraper|holder|bag|ring|toilet paper)\b/i;
-  // A keyword-only prefix is not a product name; retain the actual object
-  // from the same supplied title rather than inventing a replacement.
-  const first = /\bgifts?\b/i.test(parts[0]) && !object.test(parts[0])
-    ? parts.find(part => object.test(part)) || parts[0] : parts[0];
-  const name = first.length >= 12 ? first : clean;
-  // A clipped merchant suffix can leave a dangling connector. Drop only that
-  // unfinished qualifier; do not guess missing words or clip a complete name.
-  const beforeQualifier = name.replace(/\s+(?:with|for|and)\s*(?:\.{3}|…)$/i, "");
-  return beforeQualifier.length >= 12 ? beforeQualifier : name;
+  if (!/(?:\.{3}|…)\s*$/.test(title)) return title;
+  const [first] = title.split(/\s+[|–—-]\s+|,\s+|\s+\(|:\s+how to\b/i);
+  const name = first.replace(/\s+(?:with|for|and)\s*(?:\.{3}|…)\s*$/i, "").trim();
+  return name.length >= 12 ? name : title;
 }

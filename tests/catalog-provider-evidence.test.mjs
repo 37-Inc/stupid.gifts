@@ -57,6 +57,12 @@ test('new reviewed short copy receives only exact same-observation display grant
   assert.equal(grant.persistent.imageUrl.value,'/images/gift-placeholder.svg');
   assert.equal(grant.persistent.imageUrl.expiresAt,undefined);
   assert.equal(grant.imageUrl.expiresAt,new Date(Date.parse(NOW)+86400000).toISOString());
+  for(const version of ['catalog-short-copy-v2-title','catalog-short-copy-v3-object']){
+    const named={...candidate,editorialPromptVersion:version,punnyTitle:'Brass lobster bell'};
+    assert.equal(await evidence.reviewedShort(named,{approved:true,qualityScore:.95}),true);
+    assert.equal(saved.at(-1).title,named.punnyTitle);
+    assert.equal(saved.at(-1).promptVersion,version==='catalog-short-copy-v3-object'?version:undefined);
+  }
   await evidence.amazon('searchItems',async()=>[source]);
   assert.equal(evidence.intent('upsertProduct',[candidate,editorialSourceHash(candidate)]).rightsById,undefined);
 });

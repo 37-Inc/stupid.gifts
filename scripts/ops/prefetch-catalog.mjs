@@ -13,6 +13,7 @@ import { hydrateLocalAmazonCreatorsEnv } from './amazon-creators-env.mjs';
 import { invalidateCatalogCaches } from './catalog-cache-invalidation.mjs';
 import {
   EDITORIAL_PROMPT_VERSION,
+  GIFT_NAME_RULES,
   EDITORIAL_READY_STATUSES,
   editorialCandidateBlock,
   editorialSourceHash,
@@ -657,7 +658,7 @@ async function enrichCopyBatch(products, telemetry, operation = 'editorial_draft
           content: shortCopy ? `Write a factual short card description for each unusual gift.
 
 Rules:
-- shortTitle must be a complete concise factual object name, not a clipped merchant headline or a pun. Preserve essential identity/variant information. No ellipsis, invented facts or missing nouns.
+- shortTitle: ${GIFT_NAME_RULES}
 - shortDescription must be one plain-text paragraph, 6-35 words and no more than 220 characters.
 - Identify the actual object and a concrete listing-supported detail or function.
 - Do not invent materials, measurements, functions, contents, personalization, recipients, prices, availability, shipping, ratings, or reviews.
@@ -758,7 +759,8 @@ async function reviewEditorialBatch(products, telemetry, operation = 'editorial_
         {
           role: 'user',
           content: shortCopy ? `Review each shortTitle and shortDescription against only its listing title and sourceFacts.
-The shortTitle must identify the SAME actual object, preserve essential variant/compatibility/quantity information, and be complete without ellipsis. Reject invented or ambiguous identity. Return correctedTitle null if no correction is needed.
+${GIFT_NAME_RULES}
+Return correctedTitle when the draft is vague, sounds like a retailer listing, or loses the distinguishing detail, even if technically accurate. Return null if already good. Reject invented or ambiguous identity.
 Reject unsupported materials, measurements, contents, capabilities, personalization, recipients, prices, availability, ratings and generic/template marketing. A correction must remain 6-35 words and no more than 220 characters in one paragraph, identifying the actual object and a concrete supported detail or function. Never require or generate a long article. Set approved true only if the original or corrected description is factual and publishable. Return correctedDescription null if the original needs no correction.
 Return only {"products":[{"id":"ASIN","approved":true,"correctedTitle":null,"correctedDescription":null,"qualityScore":0.9,"reasons":[]}]}.
 

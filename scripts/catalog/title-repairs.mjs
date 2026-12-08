@@ -2,8 +2,8 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {productPresentation} from '../../lib/catalog/presentation.ts';
 import {persistentPublicProduct} from '../../lib/catalog/display.ts';
-import {validDisplayTitle} from '../../lib/catalog/merchandising.ts';
-import {shortProductName} from '../../static-site/lib/product-presentation.ts';
+import {merchandisingForProduct,validDisplayTitle} from '../../lib/catalog/merchandising.ts';
+import {SHORT_COPY_PROMPT_VERSION} from '../ops/catalog-editorial-core.mjs';
 import {SHOW_PICK_SLUGS} from '../../static-site/lib/show-rehearsal.ts';
 
 const hash=p=>createHash('sha256').update(JSON.stringify([p.title,p.description])).digest('hex');
@@ -29,18 +29,66 @@ export async function savedTitleRepairs(runtime){
   const bytes=await optional(()=>runtime.state.readPointer('title-repairs',file(runtime)));
   return{bytes,state:bytes?readTitleRepairs(JSON.parse(Buffer.from(bytes).toString('utf8'))):empty()};
 }
-/** One finite editorial batch, not a supplier allowance or publication gate. */
-export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=50}={}){
+const batchSize=50;
+const clipped=p=>/(?:\.{3}|…)\s*$/.test(p.title);
+// The accepted public row can already contain the applied display title.
+const reviewed=(p,state)=>merchandisingForProduct(p,state.reviews);
+
+// A public row may already show yesterday's repaired name. Keep compatible
+// campaign signals, but never attach a stale repair to a different source.
+export function applyTitleReviews(signals,reviews){
+  for(const [id,review] of Object.entries(reviews)){
+    if(review.displayTitle===review.sourceTitle)continue;
+    const old=signals[id];
+    const matches=old?.sourceDescription===review.sourceDescription
+      &&(old.sourceTitle===review.sourceTitle||old.sourceTitle===review.displayTitle);
+    if(old&&!matches&&!old.displayTitle)continue;
+    signals[id]={...(matches?old:{}),...review};
+  }
+}
+/** One pass per exact source. A stock/photo refresh raises priority, never invalidates a review. */
+export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=batchSize}={}){
   const visible=new Set(exposedIds),shown=p=>visible.has(p.id)||SHOW_PICK_SLUGS.includes(p.slug);
   const ranked=new Map((Array.isArray(priorityIds)?priorityIds:[]).map((id,i)=>[id,i]));
-  return products.filter(p=>/(?:\.{3}|…)\s*$/.test(shortProductName(p.title))
-    &&state.attempts[p.id]!==hash(p)
-    &&!(state.reviews[p.id]?.sourceTitle===p.title&&state.reviews[p.id]?.sourceDescription===p.description))
+  return products.filter(p=>state.attempts[p.id]!==hash(p)&&!reviewed(p,state))
     .sort((a,b)=>Number(shown(b))-Number(shown(a))
-      ||(ranked.get(a.id)??Infinity)-(ranked.get(b.id)??Infinity)||a.id.localeCompare(b.id))
+      ||(ranked.get(a.id)??Infinity)-(ranked.get(b.id)??Infinity)
+      ||Number(clipped(b))-Number(clipped(a))
+      ||(b.checkedAt??'').localeCompare(a.checkedAt??'')||b.title.length-a.title.length||a.id.localeCompare(b.id))
     .slice(0,limit);
 }
-export async function repairTitleQueue({runtime,db,revision,day,editor,exposedIds=[],priorityIds=[]}){
+// Read only the name provenance from the original admission. Never send supplier
+// records, embeddings, staff edits or the rest of the catalog to the editor.
+export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[]}){
+  const products=[];let after='';
+  for(;;){
+    const rows=(await db.prepare(`SELECT c.public_id,c.public_display_json,date(p.last_verified_at) checked_day,
+      CASE WHEN json_extract(p.source_record_json,'$.product.editorialPromptVersion')=?
+        THEN json_extract(p.source_record_json,'$.product.punnyTitle','$.product.wittyDescription') END AS intake_copy
+      FROM catalog_public_products c JOIN products p ON p.id=c.product_id
+      WHERE c.catalog_revision=? AND c.public_id>? AND p.editorial_status IS NOT 'manual_locked'
+        AND coalesce(json_extract(p.rights_json,'$.persistent.title.reference'),'') NOT LIKE 'staff-admission/%'
+      ORDER BY c.public_id LIMIT 128`).bind(SHORT_COPY_PROMPT_VERSION,revision,after).all()).results;
+    for(const row of rows){
+      after=row.public_id;
+      const edit=edits['/products/'+row.public_id]?.payload;
+      if(edit?.title||edit?.description||edit?.visibility==='unlisted')continue;
+      const base=persistentPublicProduct(JSON.parse(row.public_display_json));
+      if(!base)continue;
+      const p=productPresentation(base);
+      const intake=row.intake_copy&&JSON.parse(row.intake_copy);
+      if(intake&&p.title===intake[0]&&p.description===intake[1])continue;
+      if(p.title!==base.title&&!clipped(p))continue;
+      products.push({id:p.id,slug:p.slug,title:p.title,description:p.description,checkedAt:row.checked_day});
+    }
+    if(rows.length<128)break;
+  }
+  const eligible=selectTitleRepairs(products,state,{exposedIds,priorityIds,limit:products.length});
+  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state)).length;
+  return {remaining:Math.max(0,eligible.length-batchSize),deferred,
+    products:eligible.slice(0,batchSize).map(({id,title,description})=>({id,title,description}))};
+}
+export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exposedIds=[],priorityIds=[]}){
   const directory=path.join(runtime.care,'title-repairs',day);
   const saved=await optional(()=>runtime.state.bytes(directory+'/result.json'));
   if(saved){
@@ -51,20 +99,9 @@ export async function repairTitleQueue({runtime,db,revision,day,editor,exposedId
   let plan=await optional(()=>runtime.state.bytes(directory+'/plan.json'));
   if(plan)plan=JSON.parse(Buffer.from(plan).toString('utf8'));
   else{
-    const previous=await savedTitleRepairs(runtime),products=[];let after='';
-    for(;;){
-      const rows=(await db.prepare('SELECT public_id,public_display_json FROM catalog_public_products WHERE catalog_revision=? AND public_id>? ORDER BY public_id LIMIT 128')
-        .bind(revision,after).all()).results;
-      for(const row of rows){const p=persistentPublicProduct(JSON.parse(row.public_display_json));if(p)products.push(productPresentation(p));after=row.public_id;}
-      if(rows.length<128)break;
-    }
-    const eligible=selectTitleRepairs(products,previous.state,{exposedIds,priorityIds,limit:products.length});
-    const deferred=products.filter(p=>/(?:\.{3}|…)\s*$/.test(shortProductName(p.title))
-      &&previous.state.attempts[p.id]===hash(p)&&!(previous.state.reviews[p.id]?.sourceTitle===p.title
-        &&previous.state.reviews[p.id]?.sourceDescription===p.description)).length;
+    const previous=await savedTitleRepairs(runtime);
     plan={previous:previous.bytes?Buffer.from(previous.bytes).toString('utf8'):null,state:previous.state,
-      remaining:Math.max(0,eligible.length-50),deferred,
-      products:eligible.slice(0,50).map(p=>({id:p.id,title:p.title,description:p.description}))};
+      ...await titleRepairPlan({db,revision,state:previous.state,edits,exposedIds,priorityIds})};
     await runtime.state.put(directory+'/plan.json',plan);
   }
   const state=structuredClone(readTitleRepairs(plan.state));
