@@ -101,8 +101,11 @@ saves the last good ID-only edition next to the normal catalog receipt.
 
 ## Fallback and scope
 
-The morning editor reviews up to 50 older public names per day, including
-complete but generic retailer titles. Intake, repair and independent review
+The morning editor reviews up to 100 older public names per day, including
+complete but generic retailer titles. It selects once, then runs up to two
+independent batches of 50 through the same saved draft and review steps.
+They run in sequence because they share a journal. A failed batch does not
+discard its sibling. Intake, repair and independent review
 share one rule: name the object and its distinguishing joke, without seller
 keywords or invented details. Complete names display intact, including punctuation.
 Only visibly clipped legacy subtitles get a temporary display fallback.
@@ -120,8 +123,9 @@ No merchant fetch, article regeneration or re-embedding is needed for this queue
 
 Private `title-repairs/YYYY-MM-DD/plan.json` and `result.json` plus the existing
 state-store CAS pointer retain decisions and selected/approved/remaining/deferred
-counts. The hosted log reports these counts, not product text. Remaining means
-unattempted, not guaranteed fixes; deferred needs separate attention.
+counts. The private result breaks these down by batch. The hosted log reports
+totals and the number reopened, not product text. Remaining means still queued,
+not guaranteed fixes; deferred needs separate attention.
 Retries reuse saved responses; uncertain or ambiguous items keep their
 original title and are explicitly deferred, not paid-retried every day. Changed
 source facts make an item eligible again; unchanged deferred cases need a later

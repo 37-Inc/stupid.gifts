@@ -58,7 +58,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
     try{
       const titles=await repairTitleQueue({runtime,db,revision:seal.projectionReceipt.catalog_revision,day,editor,edits,
         exposedIds:[...result.edition.anchors,...result.edition.rotation],priorityIds:INITIAL_TITLE_PRIORITY});
-      return{...result,titleReviews:titles.state.reviews,titleRepair:{selected:titles.selected,approved:titles.approved,
+      return{...result,titleReviews:titles.state.reviews,titleRepair:{selected:titles.selected,approved:titles.approved,reopened:titles.reopened??0,
         remaining:titles.remaining,deferred:titles.deferred,attention:titles.attention}};
     }catch{return{...result,titleRepair:{attention:'title_repair_unavailable'}};}
   }catch{return{state:'last_good',edition:prior,attention:'homepage_editor_unavailable'};}

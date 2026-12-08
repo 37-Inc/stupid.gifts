@@ -29,7 +29,7 @@ export async function savedTitleRepairs(runtime){
   const bytes=await optional(()=>runtime.state.readPointer('title-repairs',file(runtime)));
   return{bytes,state:bytes?readTitleRepairs(JSON.parse(Buffer.from(bytes).toString('utf8'))):empty()};
 }
-const batchSize=50;
+const batchSize=50,dailyLimit=2*batchSize;
 const clipped=p=>/(?:\.{3}|…)\s*$/.test(p.title);
 // The accepted public row can already contain the applied display title.
 const reviewed=(p,state)=>merchandisingForProduct(p,state.reviews);
@@ -47,7 +47,7 @@ export function applyTitleReviews(signals,reviews){
   }
 }
 /** One pass per exact source. A stock/photo refresh raises priority, never invalidates a review. */
-export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=batchSize}={}){
+export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=dailyLimit}={}){
   const visible=new Set(exposedIds),shown=p=>visible.has(p.id)||SHOW_PICK_SLUGS.includes(p.slug);
   const ranked=new Map((Array.isArray(priorityIds)?priorityIds:[]).map((id,i)=>[id,i]));
   return products.filter(p=>state.attempts[p.id]!==hash(p)&&!reviewed(p,state))
@@ -59,7 +59,7 @@ export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],
 }
 // Read only the name provenance from the original admission. Never send supplier
 // records, embeddings, staff edits or the rest of the catalog to the editor.
-export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[]}){
+export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[],reconsider}){
   const products=[];let after='';
   for(;;){
     const rows=(await db.prepare(`SELECT c.public_id,c.public_display_json,date(p.last_verified_at) checked_day,
@@ -83,10 +83,22 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
     }
     if(rows.length<128)break;
   }
-  const eligible=selectTitleRepairs(products,state,{exposedIds,priorityIds,limit:products.length});
-  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state)).length;
-  return {remaining:Math.max(0,eligible.length-batchSize),deferred,
-    products:eligible.slice(0,batchSize).map(({id,title,description})=>({id,title,description}))};
+  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state));
+  // Only reopen the exact reviewed set. Keep the predecessor and every dated
+  // decision intact; subsequent attempts use the usual no-repeat rule.
+  const next={...state,attempts:{...state.attempts}};
+  let reopened=0;
+  if(reconsider){
+    const pairs=deferred.map(p=>p.id).sort().map(id=>[id,state.attempts[id]]);
+    if(createHash('sha256').update(JSON.stringify(pairs)).digest('hex')===reconsider){
+      for(const [id] of pairs)delete next.attempts[id];
+      reopened=pairs.length;
+    }
+  }
+  const eligible=selectTitleRepairs(products,next,{exposedIds,priorityIds,limit:products.length});
+  return {state:next,reopened,...(reconsider&&!reopened?{attention:'title_reconsider_scope_changed'}:{}),
+    remaining:Math.max(0,eligible.length-dailyLimit),deferred:deferred.length-reopened,
+    products:eligible.slice(0,dailyLimit).map(({id,title,description})=>({id,title,description}))};
 }
 export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exposedIds=[],priorityIds=[]}){
   const directory=path.join(runtime.care,'title-repairs',day);
@@ -100,25 +112,38 @@ export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exp
   if(plan)plan=JSON.parse(Buffer.from(plan).toString('utf8'));
   else{
     const previous=await savedTitleRepairs(runtime);
-    plan={previous:previous.bytes?Buffer.from(previous.bytes).toString('utf8'):null,state:previous.state,
-      ...await titleRepairPlan({db,revision,state:previous.state,edits,exposedIds,priorityIds})};
+    // One owner-approved migration in the Dec 8 plan only. Remove after readback.
+    const reconsider=day==='2026-12-08'?'d20c75c28d27ebe301ad29b8332d6621184355e29b78545d6e0adcd2e1b4abee':undefined;
+    plan={previous:previous.bytes?Buffer.from(previous.bytes).toString('utf8'):null,
+      ...await titleRepairPlan({db,revision,state:previous.state,edits,exposedIds,priorityIds,reconsider})};
     await runtime.state.put(directory+'/plan.json',plan);
   }
   const state=structuredClone(readTitleRepairs(plan.state));
-  let approved=[],attention;
-  if(plan.products.length){
-    try{approved=await editor.repairTitles(plan.products);
-      if(!Array.isArray(approved)||new Set(approved.map(p=>p.id)).size!==approved.length
-        ||approved.some(p=>!validDisplayTitle(p.displayTitle)
-          ||!plan.products.some(v=>v.id===p.id&&v.title===p.sourceTitle&&v.description===p.sourceDescription)))
+  if(!Array.isArray(plan.products)||plan.products.length>dailyLimit)throw Error('title_plan_invalid');
+  // Editorial stages already checkpoint each exact batch by input hash. Keep
+  // their shared journal serial, but never discard a sibling batch's decisions.
+  const batches=[];
+  let approved=0,attention=plan.attention;
+  for(let offset=0;offset<plan.products.length;offset+=batchSize){
+    const products=plan.products.slice(offset,offset+batchSize);
+    for(const p of products)state.attempts[p.id]=hash(p);
+    try{
+      const reviews=await editor.repairTitles(products);
+      if(!Array.isArray(reviews)||new Set(reviews.map(p=>p.id)).size!==reviews.length
+        ||reviews.some(p=>!validDisplayTitle(p.displayTitle)
+          ||!products.some(v=>v.id===p.id&&v.title===p.sourceTitle&&v.description===p.sourceDescription)))
         throw Error('title_review_scope');
+      for(const p of reviews)state.reviews[p.id]={sourceTitle:p.sourceTitle,sourceDescription:p.sourceDescription,displayTitle:p.displayTitle};
+      approved+=reviews.length;
+      batches.push({selected:products.length,approved:reviews.length});
+    }catch(error){
+      const reason=error?.message==='editorial_dispatch_uncertain'?'title_review_dispatch_unknown':'title_review_unavailable';
+      attention??=reason;
+      batches.push({selected:products.length,approved:0,attention:reason});
     }
-    catch(error){approved=[];attention=error.message==='editorial_dispatch_uncertain'?'title_review_dispatch_unknown':'title_review_unavailable';}
-    for(const p of plan.products)state.attempts[p.id]=hash(p);
-    for(const p of approved)state.reviews[p.id]={sourceTitle:p.sourceTitle,sourceDescription:p.sourceDescription,displayTitle:p.displayTitle};
   }
-  const result={state,previous:plan.previous,selected:plan.products.length,approved:approved.length,
-    remaining:plan.remaining,deferred:plan.deferred+plan.products.length-approved.length,...(attention?{attention}:{})};
+  const result={state,previous:plan.previous,selected:plan.products.length,approved,batches,reopened:plan.reopened??0,
+    remaining:plan.remaining,deferred:plan.deferred+plan.products.length-approved,...(attention?{attention}:{})};
   await runtime.state.put(directory+'/result.json',result);
   await runtime.state.pointer('title-repairs',file(runtime),state,plan.previous===null?null:Buffer.from(plan.previous));
   return result;
