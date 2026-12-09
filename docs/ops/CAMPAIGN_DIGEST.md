@@ -156,7 +156,8 @@ Retain each review and its supporting evidence. Only carry proof to a
 defensible deadline for this seller, SKU and terms. If unknown, omit the row.
 New matching Active evidence must confirm rate, dates and remaining budget.
 The internal ranking tie-break expires at the earliest of that review deadline,
-campaign end or seven days from the original Active export. This does not
+campaign end or ten days from the original Active export. The extra three
+days allow the weekly check and normal publication to finish. This does not
 extend any product data or photo lifetime. Never redate a copied file.
 The tool cannot establish seller identity or payment from CSV.
 The preview flags missing or conflicting Active matches for review even
@@ -177,7 +178,7 @@ the basis privately. No fuzzy matches. Leave ambiguous sellers neutral. An accep
 and positive advertised bonus are still required. Confirm the website channel
 or retain the matching submitted website URL when channel eligibility is
 unknown. Explicit exclusions and outstanding obligations always block.
-Limit estimates to a week from **both** observations (campaign and seller),
+Limit estimates to ten days from **both** observations (campaign and seller),
 or any earlier deadline. This applies to direct reviews too. A future offer
 can be staged but needs a catalog compilation during its active window.
 

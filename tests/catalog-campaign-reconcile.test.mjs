@@ -4,7 +4,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {matches,reconcile} from '../scripts/catalog/reconcile-campaigns.mjs';
-import {compileMerchandising,WEBSITE_CAMPAIGN_SCOPE as scope} from '../lib/catalog/campaigns.ts';
+import {compileMerchandising,readCampaignFeed,WEBSITE_CAMPAIGN_SCOPE as scope} from '../lib/catalog/campaigns.ts';
 import {rankHybridResults} from '../lib/catalog/hybrid-ranking.ts';
 
 const asin='B000000001',campaignId='amzn1.campaign.ABC',url='https://stupid.gifts/gifts/potato';
@@ -42,15 +42,15 @@ test('bounded Active evidence preserves the receipt and changes tied search only
   const first=now=>rankHybridResults('potato',peers,peers.slice().reverse(),signals,now)[0].id;
   assert.equal(first(input.now),asin);assert.equal(first(Date.parse(next.expiresAt)),peers[0].id);
 });
-test('Active alone supports a week from export, never from import or past the campaign end',()=>{
+test('weekly review allows ten days from export, never from import or past campaign end',()=>{
   const weekly={...review,products:[{...proof,validUntil:'2027-02-01T00:00:00.000Z'}]};
-  const args={...input,available:undefined,review:weekly,now:Date.parse('2026-12-15T22:00:00Z')};
+  const args={...input,available:undefined,review:weekly,now:Date.parse('2026-12-18T22:00:00Z')};
   const {rows,delta}=reconcile(args);
   assert.equal(rows[0].availableExport,null);
   assert.equal(rows[0].action,'proposed_refresh');
   assert.deepEqual(rows[0].blockers,[]);
   assert.equal(feed.campaigns[0].expiresAt,saved.expiresAt);
-  assert.equal(delta.campaigns[0].expiresAt,'2026-12-16T16:00:00.000Z');
+  assert.equal(delta.campaigns[0].expiresAt,'2026-12-19T16:00:00.000Z');
   assert.throws(()=>reconcile({...args,now:Date.parse(delta.campaigns[0].expiresAt)}));
   const ending=reconcile({...args,now:Date.parse('2026-12-30T17:00:00Z'),
     review:{...weekly,activeAt:'2026-12-30T16:00:00.000Z'}});
@@ -66,7 +66,7 @@ test('a conflicting Active snapshot flags even a still-current preference for re
     assert.deepEqual(delta.campaigns,[]);
   }
 });
-test('downloading the same Active file again cannot restart its week',()=>{
+test('downloading the same Active file again cannot restart its review window',()=>{
   const first=reconcile({...input,review}).delta;
   assert.deepEqual(reconcile({...input,feed:first,review}).delta,first);
   const later='2026-12-09T17:00:00.000Z';
@@ -98,7 +98,14 @@ test('reviewed storefront uses advertised bonus only for ranking, bounded by bot
   const apply=(patch={},terms={})=>reconcile({...input,feed:{...feed,campaigns:[{...saved,...patch}]},
     review:{...review,products:[{...match,...terms}]}}).delta.campaigns[0];
   const next=apply();
-  assert.equal(next.expiresAt,'2026-12-15T12:00:00.000Z');
+  assert.equal(next.expiresAt,'2026-12-18T12:00:00.000Z');
+  const expiry=Date.parse(next.expiresAt);
+  assert.ok(compileMerchandising(catalog,{},[next],expiry-1)[asin].commissionPriority);
+  assert.deepEqual(compileMerchandising(catalog,{},[next],expiry),{});
+  // The hosted reader accepts exactly ten days from observation, not a millisecond more.
+  const direct={...next,observedAt:match.reviewedAt};
+  readCampaignFeed({...feed,campaigns:[direct]});
+  assert.throws(()=>readCampaignFeed({...feed,campaigns:[{...direct,expiresAt:new Date(expiry+1).toISOString()}]}));
   assert.equal(next.sellerQualified,null);
   assert.equal(next.verifiedBonusRate,null);
   assert.deepEqual(next.content,saved.content);
