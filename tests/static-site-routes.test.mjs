@@ -140,7 +140,7 @@ test("guide schema lists exactly the rendered products and only explicit visible
   const list = schema["@graph"].find((s) => s["@type"] === "ItemList");
   assert.equal(list.numberOfItems, selected.length);
   assert.equal(list.itemListElement.length, selected.length);
-  assert.equal(list.itemListElement[0].name, "Funny Cat Bookmark, Set of 3");
+  assert.equal(list.itemListElement[0].name, "Funny Cat Bookmark");
   assert.equal(
     list.itemListElement[0].url,
     `${siteIdentity.origin}/gifts/gift-cat`,
