@@ -117,7 +117,16 @@ the form of retailer ASIN and slug). For a fully offline check add
 Requires Python 3 for standard ZIP/CSV reading. Use the latest full private
 feed, including saved but not yet imported observations. Bare and prefixed
 Amazon campaign IDs match, never across ASINs. Absence from an export does
-not mean withdrawal. Check dates, sellers, eligibility and budget manually.
+not mean withdrawal. An export can predate a join, even when downloaded
+again. Keep later dated campaign-page evidence. Never ask for another join
+or submission just because an export is missing a row.
+
+Read `savedEnrollment` and `savedContent` separately from ranking blockers.
+`not_in_active_export` and `check_offer` concern this snapshot only.
+With a review, `proposed_refresh` means the proposed row passes ranking
+checks, not that it has been imported or served. A newer direct campaign
+observation can use the regular reviewed website feed without waiting for
+another export. Verify seller, terms and funding before awarding a preference.
 
 No extension needed. **Disconnect computer use before manual
 edits**. Stop on account mismatch, uncertainty or challenges. Save explicit

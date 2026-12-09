@@ -2,7 +2,8 @@
 
 ## 2026-12-09 — Weekly Affiliate+ review (roadmap-mt1gp)
 
-[owner+codex] Active alone is enough for the private weekly check. Cap new
+[owner+codex] #492 separates saved participation from proposed ranking
+changes. Active alone is enough for the private weekly check. Cap new
 reviewed tie-breaks at seven days from export or any earlier deadline. No
 earnings import, new publisher or change to existing observations.
 

@@ -25,8 +25,12 @@ const review={scope,activeAt,activeSha256,products:[proof]};
 test('bare and prefixed IDs match; seeing another offer does not erase a receipt or trigger a rejoin',()=>{
   const result=reconcile({...input,active:[],available:[offer]});
   assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].savedEnrollment,'accepted');
   assert.equal(result.rows[0].savedContent,'submitted');
   assert.equal(result.rows[0].action,'review_saved');
+  assert.ok(result.rows[0].blockers.includes('not_in_active_export'));
+  assert.equal(result.rows[0].fundedAtExport,null);
+  assert.equal(result.rows[0].advertisedBonus,null);
   assert.deepEqual(result.delta.campaigns,[]);
 });
 test('bounded Active evidence preserves the receipt and changes tied search only until expiry',()=>{
@@ -43,6 +47,9 @@ test('Active alone supports a week from export, never from import or past the ca
   const args={...input,available:undefined,review:weekly,now:Date.parse('2026-12-15T22:00:00Z')};
   const {rows,delta}=reconcile(args);
   assert.equal(rows[0].availableExport,null);
+  assert.equal(rows[0].action,'proposed_refresh');
+  assert.deepEqual(rows[0].blockers,[]);
+  assert.equal(feed.campaigns[0].expiresAt,saved.expiresAt);
   assert.equal(delta.campaigns[0].expiresAt,'2026-12-16T16:00:00.000Z');
   assert.throws(()=>reconcile({...args,now:Date.parse(delta.campaigns[0].expiresAt)}));
   const ending=reconcile({...args,now:Date.parse('2026-12-30T17:00:00Z'),
@@ -55,8 +62,15 @@ test('a conflicting Active snapshot flags even a still-current preference for re
   for(const active of [[],[{...offer,funded:false}],[{...offer,bonus:.1}]]){
     const {rows,delta}=reconcile({...current,active,available:[offer]});
     assert.equal(rows[0].action,'review_saved');
+    assert.deepEqual(rows[0].blockers,[active.length?'check_offer':'not_in_active_export']);
     assert.deepEqual(delta.campaigns,[]);
   }
+});
+test('downloading the same Active file again cannot restart its week',()=>{
+  const first=reconcile({...input,review}).delta;
+  assert.deepEqual(reconcile({...input,feed:first,review}).delta,first);
+  const later='2026-12-09T17:00:00.000Z';
+  assert.throws(()=>reconcile({...input,feed:first,now:Date.parse(later),review:{...review,activeAt:later}}));
 });
 test('reviewed ordinary Affiliate+ brief needs no submitted URL; explicit obligations and receipts survive',()=>{
   const apply=(content,linkRequired=false)=>reconcile({...input,feed:{...feed,campaigns:[{...saved,content}]},
@@ -71,6 +85,9 @@ test('reviewed ordinary Affiliate+ brief needs no submitted URL; explicit obliga
 });
 test('no refresh on stale/future exports, missing or changed terms, wrong account, variant or unreviewed obligations',()=>{
   for(const patch of [{active:[]},{activeSha256:'b'.repeat(64)},{now:Date.parse(activeAt)-1},{now:Date.parse(activeAt)+86400000},
+    {review:{...review,products:[proof,proof]}},
+    ...[{enrollment:'offered'},{enrollmentEvidence:null},{observedAt:'2026-12-09T16:00:01.000Z',expiresAt:proof.validUntil}]
+      .map(p=>({feed:{...feed,campaigns:[{...saved,...p}]}})),
     ...[{funded:false},{asin:'B000000002'},{bonus:.25},{end:'2027-01-31'}].map(p=>({active:[{...offer,...p}]})),
     {review:{...review,scope:{...scope,storeId:'wrong'}}},{review:{...review,products:[{...proof,sellerQualified:null}]}},
     {feed:{...feed,campaigns:[{...saved,content:undefined}]}}])assert.throws(()=>reconcile({...input,review,...patch}));

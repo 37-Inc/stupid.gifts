@@ -27,19 +27,19 @@ function confirmsOffer(row,offer,bonus){
 
 // Only explicitly reviewed website terms can be carried across a new Active
 // export. A saved file's timestamp is never replaced by the time we read it.
-function refreshRow(row,offer,review,activeAt,activeSha256,now){
-  check(row&&offer&&key(row)===key(offer)&&key(row)===key(review));
-  check(iso(activeAt)&&iso(review.reviewedAt)&&iso(review.validUntil)&&review.evidence?.trim());
+function refreshRow(row,offer,review,activeAt,activeSha256){
+  check(row&&iso(review.reviewedAt)&&iso(review.validUntil)&&review.evidence?.trim());
   const observedAt=activeAt>review.reviewedAt?activeAt:review.reviewedAt;
-  check(Date.parse(observedAt)<=now&&activeAt>=row.observedAt);
+  check(activeAt>=row.observedAt);
+  // Amazon can serve the identical report under a new download time.
+  const digest=' sha256:'+activeSha256,stamp='; active '+activeAt+digest;
+  if(row.sourceEvidence.endsWith(digest))check(row.sourceEvidence.endsWith(stamp));
   // Never resurrect a qualification superseded by a later adverse observation.
   if(review.reviewedAt<row.observedAt)check(row.websiteEligible===true&&row.sellerQualified===true
     &&row.requirementsReviewed&&row.verifiedBonusRate===review.verifiedBonusRate);
-  check(row.enrollment==='accepted'&&row.enrollmentEvidence&&review.websiteEligible===true
-    &&review.sellerQualified===true&&review.requirementsReviewed===true);
+  check(review.websiteEligible===true&&review.sellerQualified===true&&review.requirementsReviewed===true);
   check(confirmsOffer(row,offer,review.verifiedBonusRate));
   const expiresAt=new Date(Math.min(Date.parse(review.validUntil),Date.parse(row.endsAt),Date.parse(activeAt)+WEEK_MS)).toISOString();
-  check(Date.parse(expiresAt)>now);
   // Affiliate+ normally makes sharing a content URL optional. Record that
   // once when checking the brief; never erase a receipt or an explicit duty.
   const next={...row};
@@ -50,7 +50,7 @@ function refreshRow(row,offer,review,activeAt,activeSha256,now){
   }
   return {...next,observedAt,expiresAt,advertisedBonusRate:offer.bonus,verifiedBonusRate:offer.bonus,
     verifiedTotalRate:null,websiteEligible:true,sellerQualified:true,requirementsReviewed:true,funded:true,
-    sourceEvidence:review.evidence+'; active '+activeAt+' sha256:'+activeSha256};
+    sourceEvidence:review.evidence+stamp};
 }
 
 export function reconcile({catalog,feed,active,available,review,activeSha256,now=Date.now()}){
@@ -59,38 +59,45 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
   check(products.size===catalog.length&&products.size>0);
   const saved=new Map(feed.campaigns.filter(c=>products.has(c.asin)).map(c=>[key(c),c]));
   const joined=new Map(active.map(c=>[key(c),c])),offers=new Map((available??[]).map(c=>[key(c),c]));
-  const changes=[];
+  const changes=new Map();
   if(review){
     scope(review.scope);
-    check(/^[a-f0-9]{64}$/.test(activeSha256)&&review.activeSha256===activeSha256);
+    check(iso(review.activeAt)&&/^[a-f0-9]{64}$/.test(activeSha256)&&review.activeSha256===activeSha256);
     for(const proof of review.products){
-      const id=key(proof),next=refreshRow(saved.get(id),joined.get(id),proof,review.activeAt,activeSha256,now);
+      const id=key(proof);
+      check(!changes.has(id));
+      const next=refreshRow(saved.get(id),joined.get(id),proof,review.activeAt,activeSha256);
+      // Use the same acceptance, content, timing and eligibility gates as live ranking.
       check(!campaignBlockers(next,now,products.get(next.asin)).length);
-      check(!changes.some(c=>key(c)===id));
-      changes.push(next);
+      changes.set(id,next);
     }
   }
   const rows=[...new Set([...saved.keys(),...joined.keys(),...offers.keys()])].sort().map(id=>{
-    const prior=saved.get(id),offer=joined.get(id)??offers.get(id),{asin}=prior??offer;
-    const campaignId=canonicalId((prior??offer).campaignId);
+    const prior=saved.get(id),row=changes.get(id)??prior,activeOffer=joined.get(id);
+    const accepted=row?.enrollment==='accepted';
+    const offer=activeOffer??(accepted?undefined:offers.get(id));
+    const {asin,campaignId}=row??offer;
     const productUrl=products.get(asin);
-    const blockers=prior?campaignBlockers(prior,now,productUrl):['no_saved_website_proof'];
-    let action='check_history';
-    if(offers.has(id))action='review_offer';
-    if(joined.has(id))action='verify_acceptance';
-    if(prior?.enrollment==='declined')action='declined';
-    if(prior?.enrollment==='accepted'){
-      // A missing or changed Active match needs review, not a new join or silent renewal.
-      action=!blockers.length&&confirmsOffer(prior,joined.get(id),prior.advertisedBonusRate)?'eligible_in_feed':'review_saved';
-      if(blockers.includes('check_content')||blockers.includes('submit_link'))action='review_brief';
+    const blockers=row?campaignBlockers(row,now,productUrl):['no_saved_website_proof'];
+    let action=activeOffer?'verify_acceptance':offer?'review_offer':'check_history';
+    if(row?.enrollment==='declined')action='declined';
+    if(accepted){
+      // Absence from a snapshot is not a withdrawal. Never substitute an
+      // Available offer for an accepted campaign's current terms.
+      if(!activeOffer)blockers.push('not_in_active_export');
+      else if(!confirmsOffer(row,activeOffer,row.advertisedBonusRate))blockers.push('check_offer');
       if(blockers.includes('ended'))action='ended';
+      else if(blockers.includes('check_content')||blockers.includes('submit_link'))action='review_brief';
+      else if(blockers.length)action='review_saved';
+      else action=changes.has(id)?'proposed_refresh':'eligible_in_feed';
     }
-    return {asin,campaignId,productUrl,campaignUrl:prior?.campaignUrl??null,action,blockers,
+    return {asin,campaignId:canonicalId(campaignId),productUrl,campaignUrl:prior?.campaignUrl??null,action,blockers,
+      savedEnrollment:prior?.enrollment??'unknown',
       advertisedBonus:offer?.bonus??null,ends:offer?.end??null,
       activeExport:joined.has(id),availableExport:available?offers.has(id):null,fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
       savedContent:prior?.content?.state??'unknown'};
   });
-  return {listed:products.size,rows,delta:readCampaignFeed({...feed,campaigns:changes})};
+  return {listed:products.size,rows,delta:readCampaignFeed({...feed,campaigns:[...changes.values()]})};
 }
 
 async function liveCatalog(){
