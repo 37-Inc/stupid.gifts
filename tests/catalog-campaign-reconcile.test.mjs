@@ -92,6 +92,38 @@ test('no refresh on stale/future exports, missing or changed terms, wrong accoun
     {review:{...review,scope:{...scope,storeId:'wrong'}}},{review:{...review,products:[{...proof,sellerQualified:null}]}},
     {feed:{...feed,campaigns:[{...saved,content:undefined}]}}])assert.throws(()=>reconcile({...input,review,...patch}));
 });
+test('reviewed storefront uses advertised bonus only for ranking, bounded by both observations',()=>{
+  const match={asin,campaignId,matchedSeller:'Potato Shop',requirementsReviewed:true,
+    reviewedAt:proof.reviewedAt,validUntil:saved.endsAt,evidence:'storefront check'};
+  const apply=(patch={},terms={})=>reconcile({...input,feed:{...feed,campaigns:[{...saved,...patch}]},
+    review:{...review,products:[{...match,...terms}]}}).delta.campaigns[0];
+  const next=apply();
+  assert.equal(next.expiresAt,'2026-12-15T12:00:00.000Z');
+  assert.equal(next.sellerQualified,null);
+  assert.equal(next.verifiedBonusRate,null);
+  assert.deepEqual(next.content,saved.content);
+  assert.equal(compileMerchandising(catalog,{},[next],input.now)[asin].commissionPriority,1);
+  for(const patch of [{websiteEligible:false},{sellerQualified:false},{funded:false},{requirementsReviewed:false},
+    {advertisedBonusRate:0},{enrollment:'offered'},{content:{...saved.content,url:url+'-other'}}]){
+    assert.deepEqual(compileMerchandising(catalog,{},[{...next,...patch}],input.now),{});
+  }
+  for(const patch of [{sellerQualified:false},{websiteEligible:false},{verifiedBonusRate:0},{verifiedTotalRate:0},
+    {advertisedBonusRate:.3},{content:{...saved.content,state:'required',url:null}}])assert.throws(()=>apply(patch));
+  assert.throws(()=>apply({},{matchedSeller:' '}));
+  assert.throws(()=>apply({},{verifiedBonusRate:.2}));
+  assert.equal(apply({content:undefined},{websiteEligible:true,linkRequired:false}).content.state,'not_required');
+});
+test('stage a future match without ranking it before launch or past expiry; overlapping campaigns never stack',()=>{
+  const startsAt='2026-12-10T08:00:00.000Z';
+  const result=reconcile({...input,feed:{...feed,campaigns:[{...saved,startsAt}]},active:[{...offer,start:'2026-12-10'}],
+    review:{...review,products:[{...proof,sellerQualified:null,websiteEligible:null,matchedSeller:'Potato Shop',verifiedBonusRate:null}]}});
+  assert.equal(result.rows[0].action,'upcoming');
+  const [c]=result.delta.campaigns;
+  const rank=at=>compileMerchandising(catalog,{},[c,{...c,campaignId:'other'}],Date.parse(at))[asin]?.commissionPriority;
+  assert.equal(rank(activeAt),undefined);
+  assert.equal(rank(startsAt),1);
+  assert.equal(rank(c.expiresAt),undefined);
+});
 test('real CSV shape: exact ASIN only, quoted fields, BOM, wrong report type rejected',async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'gift-match-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const file=path.join(dir,'report.csv');

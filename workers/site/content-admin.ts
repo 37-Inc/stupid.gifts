@@ -115,7 +115,8 @@ export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;mani
             const current=resolvePublicProduct(product,at);
             if(!current)return [];
             const signal=merchandisingForProduct(productPresentation(current),metadata);
-            return usableCommissionPriority(signal,at)>0?[{publicId:product.publicId,asin:product.id,until:signal?.commissionUntil}]:[];
+            const priority=usableCommissionPriority(signal,at);
+            return priority>0?[{publicId:product.publicId,asin:product.id,priority,until:signal?.commissionUntil}]:[];
           })});
         }
         if(path==='/requests')return response({requests:await Promise.all((await store.recent()).map(withApplication)),applicationEnabled:Boolean(options.applyCollection)});

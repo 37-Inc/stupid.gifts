@@ -1,4 +1,4 @@
-import {readCampaignFeed,pendingCampaignActions,currentCampaign,campaignBlockers} from '../../lib/catalog/campaigns.ts';
+import {readCampaignFeed,pendingCampaignActions,currentCampaign,campaignBlockers,rankingRate} from '../../lib/catalog/campaigns.ts';
 import type {ProductReview} from '../../lib/catalog/campaigns.ts';
 import type {PublicCatalogProduct} from '../../lib/catalog/types.ts';
 import {runtimeDigest} from '../../lib/catalog/runtime-catalog.ts';
@@ -56,6 +56,7 @@ export async function adminCampaigns(bucket:RuntimeCatalogBucket|undefined,produ
         return {asin:c.asin,campaignId:c.campaignId,name:c.campaignName,url:c.campaignUrl,productUrl,
           observedAt:c.observedAt,expiresAt:c.expiresAt,endsAt:c.endsAt,enrollment:c.enrollment,content:c.content?.state??'unknown',
           fresh:currentCampaign(c,now),blockers,eligible:blockers.length===0,
+          rankingRate:blockers.length?null:rankingRate(c),matchedSeller:c.matchedSeller??null,
           verifiedRate:blockers.length?null:c.verifiedTotalRate,verifiedBonusRate:blockers.length?null:c.verifiedBonusRate??null};
       })};
   }catch{return{privateFeed:'unavailable',manualActions:null};}
