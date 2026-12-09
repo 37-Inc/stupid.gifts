@@ -11,11 +11,11 @@ import { guides } from "../static-site/lib/guides.ts";
 import { siteIdentity } from "../static-site/lib/site-identity.ts";
 import homepage from "../content/homepage.json" with { type: "json" };
 
-test("complete names survive punctuation; only visibly clipped legacy subtitles get a fallback", () => {
-  for (const title of ["Eat Sleep Game Repeat – ceramic mug", "Emergency supplies (actually chocolate)",
-    "Emotional support nuggets, set of six", "The Moon Ring® | Prank ring box"]) {
-    assert.equal(shortProductName(title), title);
-  }
+test("merchant names get a concise, factual presentation without changing the source", () => {
+  const title = "OTOTO Jar Scraper Spatula - Silicone Scraper, Cute Kitchen Accessories, Gifts for Foodies";
+  assert.equal(shortProductName(title), "OTOTO Jar Scraper Spatula");
+  assert.equal(title.includes("Gifts for Foodies"), true);
+  assert.equal(shortProductName("The Moon Ring®© | Prank ring box"), "The Moon Ring");
   assert.equal(shortProductName("Small mug, red ceramic coffee mug"), "Small mug, red ceramic coffee mug");
   const long = "A useful ceramic coffee mug with a very long retailer title and a whole assortment of search terms attached";
   assert.equal(shortProductName(long), long);
@@ -26,6 +26,8 @@ test("complete names survive punctuation; only visibly clipped legacy subtitles 
   }
   assert.equal(shortProductName("Star Trek: The Next Generation"), "Star Trek: The Next Generation");
   assert.equal(shortProductName("Original fictional gift"), "Original fictional gift");
+  assert.equal(shortProductName("21st Birthday Gifts for Her Him - Happy Prank Toilet Paper - Party Supplies"), "Happy Prank Toilet Paper");
+  assert.equal(shortProductName("Gag Gifts - White Elephant Gag Gifts Calendar 2027, Nature Butts"), "White Elephant Gag Gifts Calendar 2027");
 });
 
 test("related gifts prefer meaningful object and interest matches over generic gift keywords", () => {

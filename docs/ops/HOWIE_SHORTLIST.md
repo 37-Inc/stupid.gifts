@@ -19,6 +19,11 @@ shopping link; the same item links again automatically when listed.
 
 ## Saved filming lineups
 
+For two tapings, save collections named `1` and `2` through the same admin
+API. Share `/h1` and `/h2`: each opens its own `/h/1` or `/h/2` lineup,
+independent of the active `/h`. No guest-specific code or deploy is needed
+to change the gifts. Both slots retain their normal collection history.
+
 `/h` opens the active filming lineup. `/h/matan` is the saved Matan URL.
 Billy Ray's exact original order is preserved at `/h/billy-ray`; a postponed
 filming can use that link immediately, without changing production again.

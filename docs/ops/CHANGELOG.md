@@ -1,5 +1,11 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-08 — Two filming links
+
+[owner+codex] Shortcuts /h1 and /h2 open numbered runtime collections without
+changing /h. Keep the live title renderer from 6624dadf; the alternative in
+41ae26fa stays on hold for roadmap-lbbz1.47. Intake and daily repairs continue.
+
 ## 2026-12-07 — Two independent title batches (roadmap-lbbz1.47)
 
 [owner+codex] Review up to 100 names per normal morning in two groups of 50.

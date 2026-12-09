@@ -270,6 +270,10 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(!cached||cached.view.data!==view.data||cached.collections!==collections||cached.until<=now())cached={view,collections,prepared:prepare(view,options,now),
         until:Math.min(...view.data.snapshot.products.map(p=>catalogDeadline(p.eligibleUntil)).filter(until=>until>now()))};
       const p=await cached.prepared;
+      // Short filming links share the saved collection, including search and Clear.
+      const slot=path.match(/^\/h([12])\/?$/)?.[1];
+      if(slot&&p.names.has(slot)&&['GET','HEAD'].includes(request.method))
+        return finish(new Response(null,{status:302,headers:{Location:'/h/'+slot+url.search,'Cache-Control':'no-store','X-Robots-Tag':'noindex'}}));
       if(env.ENVIRONMENT==='production'&&url.origin!==ORIGIN){
         const known=p.manifest.routes[path]||p.virtual.has(path)||view.data.assets[path]||path.startsWith('/api/')||path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'||path==='/sitemap.xml'||path==='/robots.txt'||/^\/h\//.test(path)&&p.names.has(path.slice(3));
         if(!known)return finish(json({error:'Not found'},404));

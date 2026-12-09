@@ -269,6 +269,25 @@ test('a curated guide resolves only available picks in editorial order and agree
   assert.equal(await inDirectory(),false);assert.equal(await inSitemap(),false);
 });
 
+test('short filming links keep each saved lineup separate and preserve query parameters',async t=>{
+  const f=await runtimeFixture(t);
+  assert.equal((await f.request('/h1')).status,404);
+  for(const slot of [1,2]){
+    const gift=f.products[slot];
+    f.collections.push({name:'/collections/'+slot,revision:1,payload_json:JSON.stringify({ids:[gift.publicId]})});
+    f.head.version++;f.time.now+=6000;
+    const query='?q=dog%20bed&utm_medium=qa',path='/h/'+slot;
+    const link=await f.request('/h'+slot+query);
+    assert.equal(link.status,302);
+    assert.equal(link.headers.get('Location'),path+query);
+    const page=await f.request(path);
+    assert.match(page.headers.get('X-Robots-Tag'),/noindex/);
+    const props=JSON.parse((await page.text()).match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+    assert.equal(props.action,path);
+    assert.deepEqual(props.products.map(p=>p.id),[gift.id]);
+  }
+});
+
 test('new exact products and show order publish through data alone, preserving an archived lineup',async t=>{
   const f=await runtimeFixture(t),props=async path=>JSON.parse((await(await f.request(path)).text()).match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
   f.collections.push({name:'/collections/billy-ray',revision:1,payload_json:JSON.stringify({ids:[f.products[1].publicId,f.products[0].publicId]})});
