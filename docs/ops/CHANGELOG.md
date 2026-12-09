@@ -1,5 +1,11 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-09 — Reviewed storefront tie-break (roadmap-mt1gp)
+
+[owner+codex] Let accepted, funded Affiliate+ products with a reviewed
+storefront match compete on advertised bonus. Keep estimates separate from
+verified rates. Staff can compare the saved rate with the live ordinal.
+
 ## 2026-12-09 — Weekly Affiliate+ review (roadmap-mt1gp)
 
 [owner+codex] #492 separates saved participation from proposed ranking

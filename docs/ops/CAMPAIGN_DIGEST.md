@@ -19,12 +19,12 @@ photo-only. No command in this integration joins a campaign.
   remain retained; correct keyword content does not wait for re-embedding.
 - Search retrieves lexical and ANN candidates before truncation, fuses ranks,
   protects exact matches, then orders comparable relevance by reviewed appeal
-  and descending verified commission priority. Verified design groups spread
+  and descending reviewed commission priority. Verified design groups spread
   repeats without deleting variants. No category quotas, legacy quality-score
   boosts, per-query generation or new public-search budgets.
 - Missing appeal is neutral. Commission preference expires even on cache hits.
   Rates/account details stay private. The homepage editor has an additional
-  verified-campaign candidate lane, not reserved promotional slots.
+  reviewed-campaign candidate lane, not reserved promotional slots.
 
 ## Existing morning task
 
@@ -84,7 +84,7 @@ join/content submission; never commit raw provider exports or rates to Git.
 Only current offered/joinable/website-eligible campaigns for actual admitted,
 reviewed gag gifts notify. Outside-catalog products are discovery leads, not an
 extra-batch authorization. Cameron joins manually. Verify accepted participation
-afterward, including effective eligible rate, seller, funding, dates and
+afterward, including rate, seller, funding, dates and
 content-link obligations. Accepted campaigns full to newcomers can still qualify.
 Notification or a Slack acknowledgement is not enrollment evidence.
 
@@ -170,12 +170,22 @@ been imported**, since a new secret replaces the pending input. Never pipe
 an empty or failed result to the secret setter. Preserve the full local ledger.
 Verify adoption on the next new intent; no forced supplier or catalog run.
 
-Staff GET `/campaigns` shows blockers and eligibility from hosted inputs,
-separately from `verifiedPreferences` on the serving catalog. Neither proves
-placement or payout. Compare the verified total when known, otherwise the
-verified bonus alone as a conservative estimate. Never add the two. Advertised
-rates alone never promote; overlapping offers never stack. Recheck expired
-signals rather than extending them on read.
+For a **ranking estimate**, use `"matchedSeller":"actual storefront name"`
+in the review instead of `sellerQualified` and `verifiedBonusRate`. Check the current featured
+seller against the campaign brand or an individually reviewed alias; save
+the basis privately. No fuzzy matches. Leave ambiguous sellers neutral. An accepted exact product, current funding, reviewed terms,
+and positive advertised bonus are still required. Confirm the website channel
+or retain the matching submitted website URL when channel eligibility is
+unknown. Explicit exclusions and outstanding obligations always block.
+Limit estimates to a week from **both** observations (campaign and seller),
+or any earlier deadline. This applies to direct reviews too. A future offer
+can be staged but needs a catalog compilation during its active window.
+
+Staff GET `/campaigns` shows saved blockers, `rankingRate` and matched seller
+separately from live `verifiedPreferences` (legacy name: active ordinal and
+expiry, not a payout guarantee). Use the verified total or verified bonus
+when known; otherwise only a reviewed match can use the advertised bonus.
+Never stack. Neither a preference nor a placement proves earnings.
 
 ### Content requirement facts
 

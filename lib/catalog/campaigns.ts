@@ -3,6 +3,7 @@ import type { GagAppeal, Merchandising, MerchandisingSignal } from './merchandis
 import { productPresentation } from './presentation.ts';
 
 export const WEBSITE_CAMPAIGN_SCOPE=Object.freeze({storeId:'rileyehrlic0b-20',trackingId:'goose-gifts-37-20',marketplace:'www.amazon.com'});
+export const CAMPAIGN_REVIEW_MS=7*86400000;
 export interface ProductReview {title:string;description:string;appeal:GagAppeal;variantGroup?:string;reason:string;reviewedAt:string}
 /** Optional on historical feeds: absence means fulfillment is not recorded. */
 export interface CampaignContent {
@@ -18,6 +19,8 @@ export interface WebsiteCampaign {
   verifiedTotalRate:number|null;
   /** Independently checked website bonus. Never populate from an offer alone. */
   verifiedBonusRate?:number|null;
+  /** Reviewed featured storefront (brand or checked alias), not proof of payout. */
+  matchedSeller?:string;
   enrollment:'offered'|'accepted'|'declined'|'unknown';joinable:boolean;
   websiteEligible:boolean|null;sellerQualified:boolean|null;funded:boolean|null;
   requirementsReviewed:boolean;enrollmentEvidence:string|null;sourceEvidence:string;
@@ -80,7 +83,7 @@ export function readCampaignFeed(value:unknown):CampaignFeed {
   const seen=new Set<string>();
   for(const c of feed.campaigns){
     const fields='advertisedBonusRate,asin,campaignId,campaignName,campaignUrl,endsAt,enrollment,enrollmentEvidence,expiresAt,funded,joinable,observedAt,requirementsReviewed,sellerQualified,sourceEvidence,startsAt,verifiedTotalRate,websiteEligible';
-    const required=Object.keys(c).filter(k=>k!=='content'&&k!=='verifiedBonusRate');
+    const required=Object.keys(c).filter(k=>k!=='content'&&k!=='verifiedBonusRate'&&k!=='matchedSeller');
     let link:URL;try{link=new URL(c.campaignUrl);}catch{throw Error('campaign_link_invalid');}
     if(required.sort().join(',')!==fields||!text(c.campaignId)||!text(c.campaignName)
       ||!/^[A-Z0-9]{10}$/.test(c.asin)||link.origin!=='https://affiliate-program.amazon.com'
@@ -95,6 +98,8 @@ export function readCampaignFeed(value:unknown):CampaignFeed {
       ||(c.verifiedBonusRate!=null&&(!rate(c.verifiedBonusRate)
         ||c.verifiedTotalRate!==null&&c.verifiedBonusRate>c.verifiedTotalRate))
       ||!['offered','accepted','declined','unknown'].includes(c.enrollment)||typeof c.joinable!=='boolean'
+      ||(c.matchedSeller!==undefined&&(!text(c.matchedSeller)||c.verifiedBonusRate!=null||c.verifiedTotalRate!=null
+        ||Date.parse(c.expiresAt)-Date.parse(c.observedAt)>CAMPAIGN_REVIEW_MS))
       ||!nullableBool(c.websiteEligible)||!nullableBool(c.sellerQualified)||!nullableBool(c.funded)
       ||typeof c.requirementsReviewed!=='boolean'||!(c.enrollmentEvidence===null||text(c.enrollmentEvidence))
       ||!text(c.sourceEvidence)||!validContent(c)||seen.has(campaignKey(c)))throw Error('campaign_facts_invalid');
@@ -111,8 +116,10 @@ export function campaignContentSatisfied(c:WebsiteCampaign,now:number,expectedUr
   return Boolean(content&&validContent(c)&&Date.parse(content.observedAt)<=now
     &&(content.state==='not_required'||content.state==='submitted'&&(!expectedUrl||content.url===expectedUrl)));
 }
-// Compare only the part we can substantiate. A total already includes the bonus.
-const verifiedRate=(c:WebsiteCampaign)=>c.verifiedBonusRate===0?0:c.verifiedTotalRate??c.verifiedBonusRate??0;
+// A reviewed storefront can use the advertised bonus as a tie-break only.
+// Never add a bonus to a total, override an explicit zero or infer a payout.
+export const rankingRate=(c:WebsiteCampaign)=>c.verifiedBonusRate===0?0:
+  c.verifiedTotalRate??c.verifiedBonusRate??(c.matchedSeller?c.advertisedBonusRate:0);
 /** One decision for staff explanations and both ranking surfaces. */
 export function campaignBlockers(c:WebsiteCampaign,now:number,expectedUrl?:string):string[] {
   const reasons:string[]=[];
@@ -120,12 +127,14 @@ export function campaignBlockers(c:WebsiteCampaign,now:number,expectedUrl?:strin
   if(now>=Date.parse(c.endsAt))reasons.push('ended');
   if(now<Date.parse(c.observedAt)||now>=Date.parse(c.expiresAt))reasons.push('refresh_needed');
   if(c.enrollment!=='accepted'||!c.enrollmentEvidence)reasons.push('acceptance_unverified');
-  if(c.websiteEligible!==true)reasons.push(c.websiteEligible===false?'website_ineligible':'check_website');
-  if(c.sellerQualified!==true)reasons.push(c.sellerQualified===false?'wrong_seller':'check_seller');
+  if(c.websiteEligible===false)reasons.push('website_ineligible');
+  else if(!c.websiteEligible&&!(c.matchedSeller&&c.content?.state==='submitted'))reasons.push('check_website');
+  if(c.sellerQualified===false)reasons.push('wrong_seller');
+  else if(!c.sellerQualified&&!c.matchedSeller)reasons.push('check_seller');
   if(c.funded!==true)reasons.push(c.funded===false?'unfunded':'check_budget');
   if(!c.requirementsReviewed)reasons.push('review_terms');
   if(!campaignContentSatisfied(c,now,expectedUrl))reasons.push(c.content?.state==='required'?'submit_link':'check_content');
-  if(verifiedRate(c)<=0)reasons.push('no_verified_positive_rate');
+  if(rankingRate(c)<=0)reasons.push('no_positive_ranking_rate');
   return reasons;
 }
 /** Consume canonical current product text, without putting rates in public JSON. */
@@ -141,10 +150,10 @@ export function compileMerchandising(products:readonly PublicCatalogProduct[],re
   }
   const eligible=campaigns.filter(c=>publicProducts.has(c.asin)
     &&!campaignBlockers(c,now,'https://stupid.gifts/gifts/'+publicProducts.get(c.asin)!.slug).length);
-  eligible.sort((a,b)=>verifiedRate(a)-verifiedRate(b));
+  eligible.sort((a,b)=>rankingRate(a)-rankingRate(b));
   let previous=0,priority=0;
   for(const c of eligible){
-    const rate=verifiedRate(c);
+    const rate=rankingRate(c);
     if(rate!==previous)priority++;
     previous=rate;
     const old=output[c.asin]??{};

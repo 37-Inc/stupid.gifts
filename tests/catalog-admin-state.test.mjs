@@ -12,7 +12,9 @@ test('private campaign actions read only exact hash-bound website inputs; stale 
       advertisedBonusRate:.15,verifiedTotalRate:null,enrollment:'offered',joinable:true,websiteEligible:true,sellerQualified:null,funded:true,
       requirementsReviewed:false,enrollmentEvidence:null,sourceEvidence:'synthetic-fixture'};
   const objects=new Map(),files=[];
-  for(const [name,value]of Object.entries({'website-feed':{schemaVersion:1,scope:WEBSITE_CAMPAIGN_SCOPE,campaigns:[c]},
+  const estimated={...c,campaignId:'other',enrollment:'accepted',enrollmentEvidence:'joined',requirementsReviewed:true,
+    matchedSeller:'Goose Shop',content:{state:'not_required',url:null,observedAt:c.observedAt,evidence:'reviewed'}};
+  for(const [name,value]of Object.entries({'website-feed':{schemaVersion:1,scope:WEBSITE_CAMPAIGN_SCOPE,campaigns:[c,estimated]},
     'product-reviews':{[p.id]:{title:p.title,description:p.description,appeal:'standout',reason:'Clear visual joke.'}}})){
     const body=bytes(value),sha256=await runtimeDigest(body),key='inputs/files/'+sha256+'.json';objects.set('catalog-v1/'+key,body);
     files.push({relative:'daily-catalog-care/campaigns/'+name+'.json',key,sha256});
@@ -21,6 +23,10 @@ test('private campaign actions read only exact hash-bound website inputs; stale 
   objects.set('catalog-v1/'+key,body);objects.set('catalog-v1/pointers/operator-inputs.json',bytes({schemaVersion:1,key,sha256}));
   const live=await adminCampaigns(bucket(objects),[p],now);assert.equal(live.privateFeed,'saved_observations');assert.equal(live.manualActions[0].action,'join');
   assert.equal(live.campaigns[0].verifiedRate,null);
+  assert.equal(live.campaigns[0].rankingRate,null);
+  assert.equal(live.campaigns[1].rankingRate,.15);
+  assert.equal(live.campaigns[1].verifiedBonusRate,null);
+  assert.equal(live.campaigns[1].verifiedRate,null);
   assert.equal(live.campaigns[0].eligible,false);
   assert.ok(live.campaigns[0].blockers.includes('check_seller'));
   assert.equal(live.campaigns[0].productUrl,'https://stupid.gifts/gifts/desk-goose');

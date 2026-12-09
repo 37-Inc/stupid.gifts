@@ -66,7 +66,7 @@ reuse the last good edition rather than claiming to have inspected photos.
 Use the canonical short description shared with search/details, never another
 homepage-only copy override. Save specific appeal/design judgments through
 `catalog:campaigns review`. Among comparably worthwhile gifts, prefer higher
-verified commission; unrelated or ordinary gifts cannot buy prominence.
+reviewed commission potential (see CAMPAIGN_DIGEST.md); unrelated or ordinary gifts cannot buy prominence.
 
 Choose six strong highlights for the Pacific week and eighteen daily discoveries.
 Keep the six highlights during that week unless one has a concrete presentation

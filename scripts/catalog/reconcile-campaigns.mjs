@@ -2,11 +2,10 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {campaignBlockers,campaignDay,campaignId as canonicalId,campaignKey as key,readCampaignFeed,WEBSITE_CAMPAIGN_SCOPE} from '../../lib/catalog/campaigns.ts';
+import {campaignBlockers,campaignDay,campaignId as canonicalId,campaignKey as key,readCampaignFeed,CAMPAIGN_REVIEW_MS,WEBSITE_CAMPAIGN_SCOPE} from '../../lib/catalog/campaigns.ts';
 import {contentAdminFetch} from '../ops/content-admin-client.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
-const WEEK_MS=7*24*60*60*1000;
 const url=slug=>'https://stupid.gifts/gifts/'+slug;
 const iso=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 function check(ok){if(!ok)throw Error('campaign_review_invalid');}
@@ -24,6 +23,7 @@ function confirmsOffer(row,offer,bonus){
   return offer?.funded===true&&offer.bonus>0&&offer.bonus===bonus
     &&campaignDay(row.startsAt)===offer.start&&campaignDay(row.endsAt,true)===offer.end;
 }
+const upcoming=(row,blockers)=>blockers.length===1&&blockers[0]==='not_started'&&row.startsAt<row.expiresAt;
 
 // Only explicitly reviewed website terms can be carried across a new Active
 // export. A saved file's timestamp is never replaced by the time we read it.
@@ -34,22 +34,39 @@ function refreshRow(row,offer,review,activeAt,activeSha256){
   // Amazon can serve the identical report under a new download time.
   const digest=' sha256:'+activeSha256,stamp='; active '+activeAt+digest;
   if(row.sourceEvidence.endsWith(digest))check(row.sourceEvidence.endsWith(stamp));
-  // Never resurrect a qualification superseded by a later adverse observation.
-  if(review.reviewedAt<row.observedAt)check(row.websiteEligible===true&&row.sellerQualified===true
-    &&row.requirementsReviewed&&row.verifiedBonusRate===review.verifiedBonusRate);
-  check(review.websiteEligible===true&&review.sellerQualified===true&&review.requirementsReviewed===true);
-  check(confirmsOffer(row,offer,review.verifiedBonusRate));
-  const expiresAt=new Date(Math.min(Date.parse(review.validUntil),Date.parse(row.endsAt),Date.parse(activeAt)+WEEK_MS)).toISOString();
+  check(review.requirementsReviewed===true);
+  const next={...row};
+  delete next.matchedSeller;
+  let deadline=Date.parse(review.validUntil);
+  if(review.matchedSeller!==undefined){
+    // An estimate cannot overturn negative terms or manufacture a verified rate.
+    check(review.verifiedBonusRate==null&&review.websiteEligible!==false&&review.sellerQualified!==false);
+    check(row.websiteEligible!==false&&row.sellerQualified!==false&&row.verifiedBonusRate!==0&&row.verifiedTotalRate!==0);
+    check(confirmsOffer(row,offer,row.advertisedBonusRate));
+    if(review.reviewedAt<row.observedAt)check(row.requirementsReviewed&&row.matchedSeller===review.matchedSeller);
+    next.matchedSeller=review.matchedSeller;
+    next.websiteEligible=review.websiteEligible??row.websiteEligible;
+    next.sellerQualified=null;
+    next.verifiedBonusRate=null;
+    deadline=Math.min(deadline,Date.parse(review.reviewedAt)+CAMPAIGN_REVIEW_MS);
+  }else{
+    check(review.websiteEligible===true&&review.sellerQualified===true&&confirmsOffer(row,offer,review.verifiedBonusRate));
+    if(review.reviewedAt<row.observedAt)check(row.websiteEligible===true&&row.sellerQualified===true
+      &&row.requirementsReviewed&&row.verifiedBonusRate===review.verifiedBonusRate);
+    next.websiteEligible=true;
+    next.sellerQualified=true;
+    next.verifiedBonusRate=offer.bonus;
+  }
+  const expiresAt=new Date(Math.min(deadline,Date.parse(row.endsAt),Date.parse(activeAt)+CAMPAIGN_REVIEW_MS)).toISOString();
   // Affiliate+ normally makes sharing a content URL optional. Record that
   // once when checking the brief; never erase a receipt or an explicit duty.
-  const next={...row};
   if(review.linkRequired===true)check(row.content?.state==='submitted');
   if(review.linkRequired===false&&(!row.content||row.content.state==='unknown')){
     check(!row.content||review.reviewedAt>=row.content.observedAt);
     next.content={state:'not_required',url:null,observedAt:review.reviewedAt,evidence:review.evidence};
   }
-  return {...next,observedAt,expiresAt,advertisedBonusRate:offer.bonus,verifiedBonusRate:offer.bonus,
-    verifiedTotalRate:null,websiteEligible:true,sellerQualified:true,requirementsReviewed:true,funded:true,
+  return {...next,observedAt,expiresAt,advertisedBonusRate:offer.bonus,
+    verifiedTotalRate:null,requirementsReviewed:true,funded:true,
     sourceEvidence:review.evidence+stamp};
 }
 
@@ -68,7 +85,8 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
       check(!changes.has(id));
       const next=refreshRow(saved.get(id),joined.get(id),proof,review.activeAt,activeSha256);
       // Use the same acceptance, content, timing and eligibility gates as live ranking.
-      check(!campaignBlockers(next,now,products.get(next.asin)).length);
+      const blockers=campaignBlockers(next,now,products.get(next.asin));
+      check(!blockers.length||upcoming(next,blockers));
       changes.set(id,next);
     }
   }
@@ -87,6 +105,7 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
       if(!activeOffer)blockers.push('not_in_active_export');
       else if(!confirmsOffer(row,activeOffer,row.advertisedBonusRate))blockers.push('check_offer');
       if(blockers.includes('ended'))action='ended';
+      else if(upcoming(row,blockers))action='upcoming';
       else if(blockers.includes('check_content')||blockers.includes('submit_link'))action='review_brief';
       else if(blockers.length)action='review_saved';
       else action=changes.has(id)?'proposed_refresh':'eligible_in_feed';
