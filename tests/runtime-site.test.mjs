@@ -222,6 +222,31 @@ test('public podcast archive follows exact listings without changing the private
   assert.match(await(await f.request(path)).text(),/href="\/gifts\/offline-desk-toy-1"/);
 });
 
+test('Matan shows a labeled alternative only while the actual pick is unlisted',async t=>{
+  const f=await runtimeFixture(t);
+  const [original,alternative]=f.products;
+  for(const [p,id,title] of [[original,'B0DK82DBDG','Trixie'],[alternative,'B0CV82C5LS','Dorothy']]){
+    Object.assign(p,{id,title,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  }
+  const hide=p=>({name:'/products/'+p.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
+  const episode=async()=>{
+    f.head.version++;f.time.now+=6000;await f.publish();
+    const html=await(await f.request('/howies-picks')).text();
+    return html.split('<section id="matan-even"')[1].split('</section>')[0];
+  };
+  f.collections.push(hide(original));
+  const fallback=await episode();
+  assert.match(fallback,/href="\/gifts\/offline-desk-toy-2">Alternative: Dorothy<\/a>/);
+  assert.doesNotMatch(fallback,/offline-desk-toy-1"/);
+  assert.doesNotMatch(await(await f.request('/gifts/'+alternative.slug)).text(),/howies-picks#matan-even/);
+  f.collections.push(hide(alternative));
+  assert.match(await episode(),/Inflatable girlfriend.*Not currently listed/s);
+  f.collections.length=0;
+  const restored=await episode();
+  assert.match(restored,/href="\/gifts\/offline-desk-toy-1">Inflatable girlfriend<\/a>/);
+  assert.doesNotMatch(restored,/Alternative:|offline-desk-toy-2"/);
+});
+
 test('a curated guide resolves only available picks in editorial order and agrees with directory and sitemap',async t=>{
   const f=await runtimeFixture(t),path='/gift-guides/dirty-santa-gifts';
   const getGuide=async()=>{

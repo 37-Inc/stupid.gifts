@@ -1,6 +1,6 @@
 import {renderToReadableStream} from 'react-dom/server.browser';
 import {RuntimeApp} from '../../static-site/runtime/App.tsx';
-import {episodes} from '../../static-site/lib/howies-picks.ts';
+import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView} from './runtime-data.ts';
@@ -198,6 +198,7 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
     props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
     description='Find the gifts from Howie Mandel Does Stuff, from Trisha Paytas’s raw chicken vase to the choices for Jeff Dunham’s Walter. Watch each exchange by timestamp.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
+    for(const alternative of alternatives.values())ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
   }
   else if(path==='/gift-guides'){props.kind='guides';title='Funny gift guides';description='Find the right kind of stupid gift.';}
