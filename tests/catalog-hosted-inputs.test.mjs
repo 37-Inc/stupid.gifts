@@ -45,6 +45,22 @@ test('campaign fact and content clocks are independent and an older input cannot
   const [after]=await savedCampaigns(store);assert.deepEqual(after.content,later);
   assert.equal(after.observedAt,'2026-11-09T10:00:00.000Z');assert.equal(after.expiresAt,'2026-11-10T10:00:00.000Z');
 });
+test('bare and prefixed Amazon IDs share one receipt without losing a submitted link',async()=>{
+  const store=memory(),old=campaign('B000000001',{campaignId:'ABC',content:{state:'submitted',
+    url:'https://stupid.gifts/gifts/test',observedAt:'2026-11-09T10:00:00.000Z',evidence:'receipt'}});
+  await publishHostedInputs(store,[campaignFile([old])],null);
+  const next={...old,campaignId:'amzn1.campaign.ABC',verifiedBonusRate:.1,verifiedTotalRate:null,
+    observedAt:'2026-11-09T11:00:00.000Z'};
+  delete next.content;
+  await syncHostedCampaignFeed(store,JSON.stringify(feed([next])));
+  assert.deepEqual(await savedCampaigns(store),[{...next,content:old.content}]);
+  await assert.rejects(syncHostedCampaignFeed(store,JSON.stringify(feed([old,next]))),/campaign_facts_invalid/);
+  const generic={...next,observedAt:'2026-11-09T12:00:00.000Z',enrollment:'offered',joinable:true,enrollmentEvidence:null};
+  await syncHostedCampaignFeed(store,JSON.stringify(feed([generic])));
+  const [uncertain]=await savedCampaigns(store);
+  assert.equal(uncertain.enrollment,'unknown');assert.equal(uncertain.joinable,false);
+  assert.equal(uncertain.enrollmentEvidence,old.enrollmentEvidence);assert.deepEqual(uncertain.content,old.content);
+});
 test('malformed or wrong-account campaign inputs cannot mutate the private input pointer',async()=>{
   const store=memory();await publishHostedInputs(store,[file({schemaVersion:1})],null);const before=Buffer.from(store.data.get('pointers/operator-inputs.json').bytes);
   for(const raw of ['not json',JSON.stringify({...feed([]),scope:{...WEBSITE_CAMPAIGN_SCOPE,storeId:'different-20'}}),' '.repeat(49153)])

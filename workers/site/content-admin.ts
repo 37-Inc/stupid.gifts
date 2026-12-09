@@ -28,7 +28,7 @@ async function body(request:Request):Promise<Record<string,unknown>>{
 export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;manifest:SiteAssetManifest;releaseIdentity?:SiteReleaseIdentity;
   showCollections:Record<string,string[]>;activeShow:string;now:()=>number;
   applyCollection?:(request:ContentRequest)=>Promise<unknown>;readApplication?:(id:string)=>Promise<unknown>;
-  campaigns?:()=>Promise<unknown>;hostedStatus?:()=>Promise<unknown>;productMedia?:ProductMediaBucket}){
+  campaigns?:()=>Promise<object>;hostedStatus?:()=>Promise<unknown>;productMedia?:ProductMediaBucket}){
   const {snapshot,manifest,now}=options;
   const metadata=readMerchandising(manifest.merchandising)??{};
   const identities=new Map([...snapshot.products,...snapshot.heldProducts].map(p=>[p.publicId,p]));
@@ -104,11 +104,19 @@ export function createContentAdminHandler(options:{snapshot:CatalogSnapshot;mani
             applicationEnabled:Boolean(options.applyCollection),applications:{collections:options.applyCollection?'runtime_data':'draft_only',products:options.applyCollection?'runtime_data':'draft_only',
               admissions:env.CONTENT_ADMIN_DISPATCH_ENABLED==='true'?'on_demand_existing_coordinator':'existing_coordinator_queue'}});
         }
+        if(path==='/campaigns/catalog'){
+          const at=now();
+          return response(snapshot.products.filter(p=>resolvePublicProduct(p,at)).map(({id,slug})=>({id,slug})));
+        }
         if(path==='/campaigns'){
-          if(options.campaigns)return response(await options.campaigns());
-          return response({scope:'compiled_ranking_only',manualActions:null,privateFeed:'not_connected',
-            verifiedPreferences:snapshot.products.filter(p=>usableCommissionPriority(merchandisingForProduct(p,metadata),now())>0)
-              .map(p=>({publicId:p.publicId,asin:p.id,until:metadata[p.id].commissionUntil}))});
+          const at=now();
+          const saved=options.campaigns?await options.campaigns():{scope:'compiled_ranking_only',manualActions:null,privateFeed:'not_connected'};
+          return response({...saved,verifiedPreferences:snapshot.products.flatMap(product=>{
+            const current=resolvePublicProduct(product,at);
+            if(!current)return [];
+            const signal=merchandisingForProduct(productPresentation(current),metadata);
+            return usableCommissionPriority(signal,at)>0?[{publicId:product.publicId,asin:product.id,until:signal?.commissionUntil}]:[];
+          })});
         }
         if(path==='/requests')return response({requests:await Promise.all((await store.recent()).map(withApplication)),applicationEnabled:Boolean(options.applyCollection)});
         if(/^\/requests\/[a-zA-Z0-9_-]{16,100}$/.test(path)){

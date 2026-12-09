@@ -88,6 +88,79 @@ afterward, including effective eligible rate, seller, funding, dates and
 content-link obligations. Accepted campaigns full to newcomers can still qualify.
 Notification or a Slack acknowledgement is not enrollment evidence.
 
+### Website reconciliation (no Amazon automation)
+
+This feed is for **Affiliate+ sales bonuses**, not Sponsored Products for
+Creators (eligible clicks). The December 2026 click-program notice removes
+individual opt-in there, not Affiliate+ acceptance. Never convert a click
+offer to a percentage or infer enrollment across tabs.
+
+[Amazon US creator guide, pp. 11 and 16](https://m.media-amazon.com/images/G/01/Associates/Marketing/CreatorConnections/Amazon_Creator_Connections_Getting_Started_Guide._CB787389053_.pdf#page=16):
+the tagged **outbound** link matters; sending the brand our **page URL** is
+normally optional. Check the brief for special commitments and disclosures.
+Only record `required` for an actual obligation, not an empty URL field.
+
+Use the website parent and tracking ID above. Export **Active** and **Available**
+manually. The CSV files do not authenticate an account. Keep them and all CLI
+output private. Do not use the video research account as participation proof.
+
+```sh
+npm run --silent catalog:campaigns:check -- --feed website-feed.json --active active.zip --available available.zip
+```
+
+The default catalog is the protected GET `/campaigns/catalog` (public IDs in
+the form of retailer ASIN and slug). For a fully offline check add
+`--catalog listed.json` containing `[{ "id": "B000000001", "slug": "desk-potato" }]`.
+Requires Python 3 for standard ZIP/CSV reading. Use the latest full private
+feed, including saved but not yet imported observations. Bare and prefixed
+Amazon campaign IDs match, never across ASINs. Absence from an export does
+not mean withdrawal. Check dates, sellers, eligibility and budget manually.
+
+No extension needed. **Disconnect computer use before manual
+edits**. Stop on account mismatch, uncertainty or challenges. Save explicit
+join/submission proof with original timestamps in the private feed as below.
+
+To refresh already accepted rows without rechecking unchanged, still-valid
+terms every day, supply `--review review.json`. This is an explicit private
+attestation, not a scraper. Example (replace all placeholders):
+
+```json
+{
+  "scope": {"storeId":"rileyehrlic0b-20","trackingId":"goose-gifts-37-20","marketplace":"www.amazon.com"},
+  "activeSha256":"digest printed by the check", "activeAt":"2026-12-09T16:00:00.000Z",
+  "products":[{"campaignId":"amzn1.campaign.EXAMPLE","asin":"B000000001",
+    "reviewedAt":"2026-12-09T15:00:00.000Z","validUntil":"2026-12-10T10:00:00.000Z",
+    "websiteEligible":true,"sellerQualified":true,"requirementsReviewed":true,"linkRequired":false,
+    "verifiedBonusRate":0.20,"evidence":"private-review.json#exact-seller-and-terms"}]
+}
+```
+
+Use the original Active export time, never today's clock for an old file.
+After checking the brief, `linkRequired:false` records `not_required` for a
+missing or unknown link state. It never replaces an existing submission or
+explicit obligation. Correct a mistaken historical obligation separately,
+with dated evidence. If required, verify a real submission.
+Retain each review and its supporting evidence. Only carry proof to a
+defensible deadline for this seller, SKU and terms. If unknown, omit the row.
+New matching Active evidence must confirm rate, dates and remaining budget.
+Expiry is the earliest of that review deadline, campaign end or 24 hours
+from export. The tool cannot establish seller identity or payment from CSV.
+It proposes updates only, not withdrawals: on adverse evidence record a
+fresh disqualification through the regular reviewed feed instead.
+
+Review the result before using `--delta` to emit just the validated updates.
+Use only after compatible readers ship and **all previous staged rows have
+been imported**, since a new secret replaces the pending input. Never pipe
+an empty or failed result to the secret setter. Preserve the full local ledger.
+Verify adoption on the next new intent; no forced supplier or catalog run.
+
+Staff GET `/campaigns` shows blockers and eligibility from hosted inputs,
+separately from `verifiedPreferences` on the serving catalog. Neither proves
+placement or payout. Compare the verified total when known, otherwise the
+verified bonus alone as a conservative estimate. Never add the two. Advertised
+rates alone never promote; overlapping offers never stack. Recheck expired
+signals rather than extending them on read.
+
 ### Content requirement facts
 
 Schema1 feeds may record a per-product `content` object:
@@ -107,11 +180,7 @@ qualify independently, so content submission alone earns no boost.
 
 Historical feeds without this field remain readable. Missing/unknown fulfillment
 is neutral for commission and appears in `status` as `contentReviewRequired`.
-Before activating the stricter compiler, backfill the two November6 already-
-submitted gifts from their retained exact submission/requirements evidence,
-keeping the original campaign and submission dates/expiry. This is a bounded
-saved-evidence migration, not a new fetch or renewal. Do not infer fulfillment
-from `requirementsReviewed` alone when that old boolean did not record it.
+Do not infer fulfillment from a legacy `requirementsReviewed` flag alone.
 Join and content-link notices deduplicate separately; satisfying a requirement
 removes its action, while unchanged reruns do not resend.
 

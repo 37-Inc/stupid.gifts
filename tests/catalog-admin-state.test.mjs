@@ -21,6 +21,9 @@ test('private campaign actions read only exact hash-bound website inputs; stale 
   objects.set('catalog-v1/'+key,body);objects.set('catalog-v1/pointers/operator-inputs.json',bytes({schemaVersion:1,key,sha256}));
   const live=await adminCampaigns(bucket(objects),[p],now);assert.equal(live.privateFeed,'saved_observations');assert.equal(live.manualActions[0].action,'join');
   assert.equal(live.campaigns[0].verifiedRate,null);
+  assert.equal(live.campaigns[0].eligible,false);
+  assert.ok(live.campaigns[0].blockers.includes('check_seller'));
+  assert.equal(live.campaigns[0].productUrl,'https://stupid.gifts/gifts/desk-goose');
   const stale=await adminCampaigns(bucket(objects),[p],now+2*86400000);assert.equal(stale.campaigns[0].fresh,false);assert.deepEqual(stale.manualActions,[]);
   objects.set('catalog-v1/'+files[0].key,bytes({unexpected:'changed'}));
   assert.deepEqual(await adminCampaigns(bucket(objects),[p],now),{privateFeed:'unavailable',manualActions:null});

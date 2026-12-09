@@ -5,7 +5,7 @@ import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
-import {readCampaignFeed,compileMerchandising,pendingCampaignActions,researchCampaignLeads} from '../../lib/catalog/campaigns.ts';
+import {campaignDay,readCampaignFeed,compileMerchandising,pendingCampaignActions,researchCampaignLeads} from '../../lib/catalog/campaigns.ts';
 import {productPresentation} from '../../lib/catalog/presentation.ts';
 import baseline from '../../content/catalog-merchandising.json' with {type:'json'};
 import {readMerchandising} from '../../lib/catalog/merchandising.ts';
@@ -60,7 +60,7 @@ export function campaignDigest(groups){
     'Join notices are opportunities; content-link actions are already joined campaigns. Neither guarantees earnings.'];
   for(const group of groups){
     const action=group.action==='submit_content'?'Submit content link manually':'Join manually';
-    lines.push('',action+': '+escape(group.name)+' — ends '+group.endsAt.slice(0,10),linkText(group.url));
+    lines.push('',action+': '+escape(group.name)+' — ends '+campaignDay(group.endsAt,true)+' PT',linkText(group.url));
     for(const p of group.products)lines.push('• '+escape(p.title)+' ('+p.id+') · advertised bonus '+(p.bonusRate*100).toFixed(1)+'% — '+escape(p.reason),linkText(p.url));
   }
   return lines.join('\n');

@@ -229,6 +229,7 @@ All paths below are relative to `/api/content-admin`.
 | POST | `/collections/<name>/restore` | Append an earlier saved payload as a new revision; retain all versions |
 | GET / PUT | `/active-show` | Read/apply a named saved show choice |
 | GET | `/campaigns` | Hash-verified saved website campaign observations, freshness and manual join/content actions |
+| GET | `/campaigns/catalog` | Listed retailer IDs and slugs for private offline export matching |
 
 Every write uses this envelope (example: PUT `/products/<publicId>`):
 
