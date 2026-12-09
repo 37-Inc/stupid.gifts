@@ -15,7 +15,9 @@ independent of filming. Add one entry, newest first, in
 Verify the exact gifts and timestamp against the aired video. Say “offered”
 if there was no clear choice. Keep the anchor stable for show notes, e.g.
 `/howies-picks#trisha-paytas`. Unlisted items keep their name without a
-shopping link; the same item links again automatically when listed.
+shopping link unless you specify a similar gift in `alternatives`. It is
+labeled “Alternative” and never credited as the episode pick on its product
+page. The original automatically takes its place when listed again.
 
 ## Saved filming lineups
 

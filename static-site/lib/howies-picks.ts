@@ -1,5 +1,10 @@
-// Newest first. Keep anchors stable for show notes. Match the exact product,
-// never a similar replacement when a listing leaves the public catalog.
+// Only originals belong in episode credits. A hand-picked alternative can
+// appear on the archive while the original is unlisted.
+export const alternatives = new Map([
+  ['B0DK82DBDG','B0CV82C5LS'], // Trixie → Dorothy
+]);
+
+// Newest first. Keep anchors stable for show notes.
 export const episodes = [
   {
     anchor:'jeff-dunham', guest:'Jeff Dunham & Walter', date:'December 1, 2026',
@@ -10,7 +15,7 @@ export const episodes = [
   {
     anchor:'matan-even', guest:'Matan Even', date:'November 17, 2026',
     video:'0LBsveYxZtc', start:1596,
-    story:'Howie showed Matan a girlfriend you grow in water. A few minutes later, he asked the crew to order the inflatable one.',
+    story:'Howie showed Matan a girlfriend you grow in water. A few minutes later, he asked the crew to order Trixie, the inflatable one.',
     gifts:[['B0DK82DBDG','Inflatable girlfriend']],
   },
   {

@@ -6,7 +6,7 @@ import type {GiftGuideDefinition} from '../../lib/gift-guide-definitions.ts';
 import {privacyPolicySections,privacyPolicyIntro,privacyPolicyUpdated} from '../../lib/privacy-policy.ts';
 import {PUBLIC_CONTACT_EMAIL} from '../../lib/site.ts';
 import {ProductCard} from '../components/ProductCard.tsx';
-import {episodes} from '../lib/howies-picks.ts';
+import {alternatives,episodes} from '../lib/howies-picks.ts';
 import {CatalogPhotos,CatalogImage,CatalogDescription,CatalogDisclosure} from '../components/CatalogPhotos.tsx';
 import {Search} from '../components/Search.tsx';
 import {CatalogFeed} from '../components/CatalogFeed.tsx';
@@ -57,9 +57,11 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
       <Icon name="arrow"/>
     </a>
     <div className="catalog-grid">{e.gifts.map(([id,name])=>{
-      const product=products.find(p=>p.id===id);
-      return product?<ProductCard key={id} product={product} displayName={name} context={'howies-picks:'+e.anchor}/>
-        :<p key={id} className="quiet">{name} · Not currently listed</p>;
+      const original=products.find(p=>p.id===id);
+      const product=original??products.find(p=>p.id===alternatives.get(id));
+      if(!product)return <p key={id} className="quiet">{name} · Not currently listed</p>;
+      return <ProductCard key={id} product={product} context={'howies-picks:'+e.anchor}
+        displayName={original?name:'Alternative: '+shortProductName(product.title)}/>;
     })}</div>
   </section>)}</>;
 }
