@@ -22,6 +22,9 @@ import { createStaticFeedPlan } from "../workers/site/feed.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const owned = JSON.parse(fs.readFileSync(path.join(root, "static-site/fixtures/catalog.snapshot.json")));
+// Route tests need unexpired synthetic gifts, including in the Next subprocess.
+const fixtureDeadline = new Date(Date.now() + 86400000).toISOString();
+for (const gift of owned.products) gift.eligibleUntil = fixtureDeadline;
 // Controlled unit records only; never a source file or production publication.
 const catalog = { ...owned, dataKind: "catalog" };
 const missing = ["90000000-0000-4000-8000-000000000001", "90000000-0000-4000-8000-000000000002"];
