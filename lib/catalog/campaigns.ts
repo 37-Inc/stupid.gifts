@@ -3,7 +3,8 @@ import type { GagAppeal, Merchandising, MerchandisingSignal } from './merchandis
 import { productPresentation } from './presentation.ts';
 
 export const WEBSITE_CAMPAIGN_SCOPE=Object.freeze({storeId:'rileyehrlic0b-20',trackingId:'goose-gifts-37-20',marketplace:'www.amazon.com'});
-export const CAMPAIGN_REVIEW_MS=7*86400000;
+// Weekly review plus three days for the next ordinary catalog publication.
+export const CAMPAIGN_REVIEW_MS=10*86400000;
 export interface ProductReview {title:string;description:string;appeal:GagAppeal;variantGroup?:string;reason:string;reviewedAt:string}
 /** Optional on historical feeds: absence means fulfillment is not recorded. */
 export interface CampaignContent {

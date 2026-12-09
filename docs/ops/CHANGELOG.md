@@ -1,5 +1,10 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-09 — Weekly campaign review buffer (roadmap-mt1gp)
+
+[owner+codex] Allow ten days from original evidence for the ranking
+tie-break. Keep earlier deadlines, disqualifications and weekly cadence.
+
 ## 2026-12-09 — Reviewed storefront tie-break (roadmap-mt1gp)
 
 [owner+codex] Let accepted, funded Affiliate+ products with a reviewed
