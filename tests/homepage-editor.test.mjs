@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {compileMerchandising} from '../lib/catalog/campaigns.ts';
 import {automatedHomepage,currentHomepageEdition} from '../scripts/catalog/homepage-editor.mjs';
 import {createCatalogEditorial} from '../scripts/catalog/catalog-editorial.mjs';
 import fs from 'node:fs';
@@ -72,7 +73,14 @@ test('five mock mornings: comic merit, verified bonus, then published frequency;
   }});
   for(let i=0;i<5;i++){
     const day='2026-11-'+String(9+i).padStart(2,'0'),at=day+'T18:00:00.000Z';
-    const merchandising={p31:{...reviewedFacts('p31'),commissionPriority:1,commissionUntil:'2026-11-12T00:00:00Z'},p32:{...reviewedFacts('p32'),commissionPriority:8,commissionUntil:'2027-01-01T00:00:00Z'}};
+    const products=['p31','p32'].map(id=>({id,slug:id,title:reviewedFacts(id).sourceTitle,description:reviewedFacts(id).sourceDescription}));
+    const observedAt='2026-11-09T00:00:00.000Z',endsAt='2027-01-01T00:00:00.000Z';
+    const campaigns=products.map(({id})=>({asin:id,observedAt,startsAt:observedAt,endsAt,
+      expiresAt:id==='p31'?'2026-11-12T00:00:00.000Z':endsAt,verifiedBonusRate:id==='p31'?.1:.3,
+      enrollment:'accepted',enrollmentEvidence:'fixture',requirementsReviewed:true,websiteEligible:true,sellerQualified:true,funded:true,
+      content:{state:'not_required',url:null,observedAt,evidence:'ordinary brief'}}));
+    const merchandising=compileMerchandising(products,{},campaigns,Date.parse(at));
+    assert.equal(Boolean(merchandising.p31),i<3);assert.ok(merchandising.p32);
     const result=await automatedHomepage({db,revision:'accepted',prior,day,now:Date.parse(at),merchandising,editor,save:async ed=>publish(sql,ed,at,i+1)});
     assert.equal(result.state,'curated');prior=result.edition;editions.push(prior.rotation);repeats.push(result.mix.priorRotationRepeats);
     assert.equal(result.mix.historyDays,i);assert.deepEqual(prior.anchors,edition.anchors);

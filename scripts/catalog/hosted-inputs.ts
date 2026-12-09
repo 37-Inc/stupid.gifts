@@ -3,7 +3,7 @@ import {lstat,mkdir,open,readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import type {CatalogObjectStore} from './r2-object-store.ts';
-import {readCampaignFeed} from '../../lib/catalog/campaigns.ts';
+import {campaignKey,readCampaignFeed} from '../../lib/catalog/campaigns.ts';
 
 const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 const json=(value:unknown)=>Buffer.from(JSON.stringify(value)+'\n');
@@ -83,10 +83,16 @@ export async function syncHostedCampaignFeed(store:CatalogObjectStore,raw:string
   const ref=JSON.parse(Buffer.from(pointer.bytes).toString('utf8')) as HostedInputsReference;
   const files=await readHostedInputFiles(store,ref),name='daily-catalog-care/campaigns/website-feed.json';
   const old=files.find(f=>f.relative===name),previous=old?readCampaignFeed(JSON.parse(Buffer.from(old.bytes).toString('utf8'))):{...incoming,campaigns:[]};
-  const rows=new Map(previous.campaigns.map(c=>[c.campaignId+'\n'+c.asin,c]));
+  const rows=new Map(previous.campaigns.map(c=>[campaignKey(c),c]));
   for(const next of incoming.campaigns){
-    const key=next.campaignId+'\n'+next.asin,before=rows.get(key);
+    const key=campaignKey(next),before=rows.get(key);
     const merged=before&&Date.parse(before.observedAt)>Date.parse(next.observedAt)?{...before}:{...next};
+    // A generic offer is not evidence that a verified participant left.
+    // Keep the receipt, but neither boost nor ask them to join again on conflict.
+    if(before?.enrollmentEvidence&&['accepted','unknown'].includes(before.enrollment)
+      &&(merged.enrollment==='offered'||!merged.enrollmentEvidence&&merged.enrollment!=='declined')){
+      merged.enrollment='unknown';merged.joinable=false;merged.enrollmentEvidence=before.enrollmentEvidence;
+    }
     // Content has its own clock: a submission never renews campaign facts,
     // and an older input cannot erase later verified fulfillment.
     const content=[before?.content,next.content].filter(c=>c!==undefined).sort((a,b)=>Date.parse(b.observedAt)-Date.parse(a.observedAt))[0];

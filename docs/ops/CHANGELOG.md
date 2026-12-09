@@ -1,5 +1,12 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-09 — Website campaign reconciliation (review, not deployed)
+
+[owner+codex] Compare saved exports by campaign and exact product. Explain
+eligibility separately from active preferences. Allow independently verified
+bonuses without guessing a base rate. Keep enrollment and submissions manual.
+See CAMPAIGN_DIGEST.md, roadmap-mt1gp and roadmap-lbbz1.56.
+
 ## 2026-12-08 — Two filming links
 
 [owner+codex] Shortcuts /h1 and /h2 open numbered runtime collections without

@@ -1,4 +1,4 @@
-import {readCampaignFeed,pendingCampaignActions,currentCampaign,usableCampaign} from '../../lib/catalog/campaigns.ts';
+import {readCampaignFeed,pendingCampaignActions,currentCampaign,campaignBlockers} from '../../lib/catalog/campaigns.ts';
 import type {ProductReview} from '../../lib/catalog/campaigns.ts';
 import type {PublicCatalogProduct} from '../../lib/catalog/types.ts';
 import {runtimeDigest} from '../../lib/catalog/runtime-catalog.ts';
@@ -50,8 +50,13 @@ export async function adminCampaigns(bucket:RuntimeCatalogBucket|undefined,produ
     const ids=new Map(products.map(p=>[p.id,p]));
     return{privateFeed:'saved_observations',scope:feed.scope,inputsSha256:ref.sha256,
       manualActions:pendingCampaignActions(products,reviews,feed.campaigns,now),
-      campaigns:feed.campaigns.filter(c=>ids.has(c.asin)).map(c=>({asin:c.asin,campaignId:c.campaignId,name:c.campaignName,url:c.campaignUrl,
-        observedAt:c.observedAt,expiresAt:c.expiresAt,endsAt:c.endsAt,enrollment:c.enrollment,content:c.content?.state??'unknown',
-        fresh:currentCampaign(c,now),verifiedRate:usableCampaign(c,now,'https://stupid.gifts/gifts/'+ids.get(c.asin)!.slug)?c.verifiedTotalRate:null}))};
+      campaigns:feed.campaigns.filter(c=>ids.has(c.asin)).map(c=>{
+        const productUrl='https://stupid.gifts/gifts/'+ids.get(c.asin)!.slug;
+        const blockers=campaignBlockers(c,now,productUrl);
+        return {asin:c.asin,campaignId:c.campaignId,name:c.campaignName,url:c.campaignUrl,productUrl,
+          observedAt:c.observedAt,expiresAt:c.expiresAt,endsAt:c.endsAt,enrollment:c.enrollment,content:c.content?.state??'unknown',
+          fresh:currentCampaign(c,now),blockers,eligible:blockers.length===0,
+          verifiedRate:blockers.length?null:c.verifiedTotalRate,verifiedBonusRate:blockers.length?null:c.verifiedBonusRate??null};
+      })};
   }catch{return{privateFeed:'unavailable',manualActions:null};}
 }

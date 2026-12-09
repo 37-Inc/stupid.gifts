@@ -205,6 +205,9 @@ test('home and show collections save/order/activate/restore without changing liv
   assert.equal((await f.call('/collections/homepage',{method:'PUT',payload:f.edit({edition:f.edition})})).status,202);
   for(const list of [['public-1','public-1'],['held-99'],['missing']])assert.equal((await f.call('/collections/new',{method:'PUT',payload:f.edit({ids:list})})).status,list[0]==='public-1'?400:409);
   assert.equal((await f.call('/campaigns')).status,200);assert.equal((await(await f.call('/campaigns')).json()).manualActions,null);
+  const catalog=await (await f.call('/campaigns/catalog')).json();
+  assert.ok(catalog.some(p=>p.id==='B000000001'));
+  assert.ok(catalog.every(p=>Object.keys(p).join(',')==='id,slug'));
 });
 test('lost INSERT acknowledgement settles by exact readback; history is append-only',async t=>{
   const f=await fixture(t),input={requestId:'lost-ack-request-1',resource:'/products/public-1',expectedRevision:0,actor:'staff-fixture',reason:'Correction',

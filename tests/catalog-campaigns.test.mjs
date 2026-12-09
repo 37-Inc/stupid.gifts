@@ -48,6 +48,24 @@ test('joinable offers create manual actions but no ranking bonus; accepted/full 
     {enrollmentEvidence:null},{verifiedTotalRate:null},{expiresAt:'2026-11-05T11:00:00.000Z'}])
     assert.equal(compileMerchandising([product],reviews,[{...accepted,...change}],NOW)[product.id].commissionPriority,undefined);
 });
+test('confirmed bonus works without a base rate; ads, stale proof and mismatched content do not',()=>{
+  const accepted=facts({enrollment:'accepted',joinable:false,requirementsReviewed:true,sellerQualified:true,
+    enrollmentEvidence:'proof',content:content('submitted'),verifiedBonusRate:.15});
+  const priority=(patch={},now=NOW)=>compileMerchandising([product],{},
+    readCampaignFeed(feed([{...accepted,...patch}])).campaigns,now)[product.id]?.commissionPriority;
+  assert.equal(priority(),1);
+  assert.equal(priority({},Date.parse(accepted.expiresAt)),undefined);
+  for(const patch of [{verifiedBonusRate:null},{verifiedBonusRate:0},{sellerQualified:null},{funded:null},
+    {websiteEligible:false},{enrollment:'unknown'},{requirementsReviewed:false},{content:content('required')},
+    {content:content('submitted',{url:'https://stupid.gifts/gifts/different'})}])assert.equal(priority(patch),undefined);
+  for(const verifiedBonusRate of [-1,1.01,'15%',.3])assert.throws(()=>priority({verifiedBonusRate,verifiedTotalRate:.2}));
+  const later={...accepted,campaignId:'two',expiresAt:'2026-11-07T10:00:00.000Z'};
+  for(const rows of [[accepted,later],[later,accepted]]){
+    const signal=compileMerchandising([product],{},rows,NOW)[product.id];
+    assert.equal(signal.commissionPriority,1);assert.equal(signal.commissionUntil,later.expiresAt);
+    assert.ok(!JSON.stringify(signal).includes('0.15'));
+  }
+});
 test('historical feeds stay readable; unknown content obligations do not invent fulfilled participation',()=>{
   const accepted=facts({enrollment:'accepted',joinable:false,sellerQualified:true,requirementsReviewed:true,
     enrollmentEvidence:'synthetic-enrollment-proof',verifiedTotalRate:.18});
@@ -83,6 +101,8 @@ test('joined campaigns with known unmet obligations produce manual content actio
   assert.equal(actions.length,1);assert.equal(actions[0].action,'submit_content');
   assert.equal(actions[0].products[0].url,'https://stupid.gifts/gifts/'+product.slug);
   assert.match(campaignDigest(actions),/Submit content link manually/);
+  assert.match(campaignDigest([{...actions[0],endsAt:'2027-01-01T08:00:00.000Z'}]),/ends 2026-12-31 PT/);
+  assert.match(campaignDigest([{...actions[0],endsAt:'2027-07-01T07:00:00.000Z'}]),/ends 2027-06-30 PT/);
   assert.equal(pendingCampaignActions([product],{[product.id]:review},[facts()],NOW)[0].action,'join');
   for(const change of [{content:content('submitted')},{content:undefined},{enrollment:'unknown'},
     {requirementsReviewed:false},{enrollmentEvidence:null},{websiteEligible:null},{expiresAt:'2026-11-05T11:00:00.000Z'}])

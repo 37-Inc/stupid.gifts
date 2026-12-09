@@ -16,12 +16,21 @@ export interface WebsiteCampaign {
   advertisedBonusRate:number;
   /** Exact effective eligible rate, not a video/payback calculator forecast. */
   verifiedTotalRate:number|null;
+  /** Independently checked website bonus. Never populate from an offer alone. */
+  verifiedBonusRate?:number|null;
   enrollment:'offered'|'accepted'|'declined'|'unknown';joinable:boolean;
   websiteEligible:boolean|null;sellerQualified:boolean|null;funded:boolean|null;
   requirementsReviewed:boolean;enrollmentEvidence:string|null;sourceEvidence:string;
   content?:CampaignContent;
 }
 export interface CampaignFeed {schemaVersion:1;scope:typeof WEBSITE_CAMPAIGN_SCOPE;campaigns:WebsiteCampaign[]}
+// endsAt is exclusive. Report the last eligible Pacific date, not the UTC date.
+export function campaignDay(instant:string,exclusiveEnd=false):string {
+  return new Date(Date.parse(instant)-(exclusiveEnd?1:0)).toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'});
+}
+// Older receipts used bare Amazon IDs. Normalize comparisons, not stored evidence.
+export const campaignId=(id:string)=>/^[A-Z0-9]+$/.test(id)?'amzn1.campaign.'+id:id;
+export const campaignKey=(c:Pick<WebsiteCampaign,'campaignId'|'asin'>)=>campaignId(c.campaignId)+'\n'+c.asin;
 /** Thin handoff from Creator Research's complete CampaignInventoryEntry export.
  * These are leads, including full/unknown offers, NEVER website participation
  * proof. Do not consume its video-sales/payback score or qualified-only pool. */
@@ -70,9 +79,10 @@ export function readCampaignFeed(value:unknown):CampaignFeed {
     ||!Array.isArray(feed.campaigns)||feed.campaigns.length>10000)throw Error('campaign_website_scope_or_feed_invalid');
   const seen=new Set<string>();
   for(const c of feed.campaigns){
-    const fields=`advertisedBonusRate,asin,campaignId,campaignName,campaignUrl,${c.content===undefined?'':'content,'}endsAt,enrollment,enrollmentEvidence,expiresAt,funded,joinable,observedAt,requirementsReviewed,sellerQualified,sourceEvidence,startsAt,verifiedTotalRate,websiteEligible`;
+    const fields='advertisedBonusRate,asin,campaignId,campaignName,campaignUrl,endsAt,enrollment,enrollmentEvidence,expiresAt,funded,joinable,observedAt,requirementsReviewed,sellerQualified,sourceEvidence,startsAt,verifiedTotalRate,websiteEligible';
+    const required=Object.keys(c).filter(k=>k!=='content'&&k!=='verifiedBonusRate');
     let link:URL;try{link=new URL(c.campaignUrl);}catch{throw Error('campaign_link_invalid');}
-    if(Object.keys(c).sort().join(',')!==fields||!text(c.campaignId)||!text(c.campaignName)
+    if(required.sort().join(',')!==fields||!text(c.campaignId)||!text(c.campaignName)
       ||!/^[A-Z0-9]{10}$/.test(c.asin)||link.origin!=='https://affiliate-program.amazon.com'
       ||c.campaignUrl.length>2048||link.username||link.password||link.hash
       ||/[\u0000-\u0020<>]/.test(c.campaignUrl)
@@ -82,11 +92,13 @@ export function readCampaignFeed(value:unknown):CampaignFeed {
       ||!time(c.observedAt)||!time(c.expiresAt)||!time(c.startsAt)||!time(c.endsAt)
       ||Date.parse(c.expiresAt)<=Date.parse(c.observedAt)||Date.parse(c.endsAt)<=Date.parse(c.startsAt)
       ||!rate(c.advertisedBonusRate)||!(c.verifiedTotalRate===null||rate(c.verifiedTotalRate))
+      ||(c.verifiedBonusRate!=null&&(!rate(c.verifiedBonusRate)
+        ||c.verifiedTotalRate!==null&&c.verifiedBonusRate>c.verifiedTotalRate))
       ||!['offered','accepted','declined','unknown'].includes(c.enrollment)||typeof c.joinable!=='boolean'
       ||!nullableBool(c.websiteEligible)||!nullableBool(c.sellerQualified)||!nullableBool(c.funded)
       ||typeof c.requirementsReviewed!=='boolean'||!(c.enrollmentEvidence===null||text(c.enrollmentEvidence))
-      ||!text(c.sourceEvidence)||!validContent(c)||seen.has(c.campaignId+'\n'+c.asin))throw Error('campaign_facts_invalid');
-    seen.add(c.campaignId+'\n'+c.asin);
+      ||!text(c.sourceEvidence)||!validContent(c)||seen.has(campaignKey(c)))throw Error('campaign_facts_invalid');
+    seen.add(campaignKey(c));
   }
   return structuredClone(feed);
 }
@@ -99,10 +111,20 @@ export function campaignContentSatisfied(c:WebsiteCampaign,now:number,expectedUr
   return Boolean(content&&validContent(c)&&Date.parse(content.observedAt)<=now
     &&(content.state==='not_required'||content.state==='submitted'&&(!expectedUrl||content.url===expectedUrl)));
 }
-export function usableCampaign(c:WebsiteCampaign,now:number,expectedUrl?:string):boolean {
-  return currentCampaign(c,now)&&c.enrollment==='accepted'&&Boolean(c.enrollmentEvidence)
-    &&c.websiteEligible===true&&c.sellerQualified===true&&c.funded===true
-    &&c.requirementsReviewed&&c.verifiedTotalRate!==null&&campaignContentSatisfied(c,now,expectedUrl);
+/** One decision for staff explanations and both ranking surfaces. */
+export function campaignBlockers(c:WebsiteCampaign,now:number,expectedUrl?:string):string[] {
+  const reasons:string[]=[];
+  if(now<Date.parse(c.startsAt))reasons.push('not_started');
+  if(now>=Date.parse(c.endsAt))reasons.push('ended');
+  if(now<Date.parse(c.observedAt)||now>=Date.parse(c.expiresAt))reasons.push('refresh_needed');
+  if(c.enrollment!=='accepted'||!c.enrollmentEvidence)reasons.push('acceptance_unverified');
+  if(c.websiteEligible!==true)reasons.push(c.websiteEligible===false?'website_ineligible':'check_website');
+  if(c.sellerQualified!==true)reasons.push(c.sellerQualified===false?'wrong_seller':'check_seller');
+  if(c.funded!==true)reasons.push(c.funded===false?'unfunded':'check_budget');
+  if(!c.requirementsReviewed)reasons.push('review_terms');
+  if(!campaignContentSatisfied(c,now,expectedUrl))reasons.push(c.content?.state==='required'?'submit_link':'check_content');
+  if(!((c.verifiedBonusRate??c.verifiedTotalRate??0)>0))reasons.push('no_verified_positive_rate');
+  return reasons;
 }
 /** Consume canonical current product text, without putting rates in public JSON. */
 export function compileMerchandising(products:readonly PublicCatalogProduct[],reviews:Readonly<Record<string,ProductReview>>,
@@ -116,14 +138,23 @@ export function compileMerchandising(products:readonly PublicCatalogProduct[],re
     output[id]={sourceTitle:p.title,sourceDescription:p.description,appeal:review.appeal,...(review.variantGroup?{variantGroup:review.variantGroup}:{})};
   }
   const eligible=campaigns.filter(c=>publicProducts.has(c.asin)
-    &&usableCampaign(c,now,'https://stupid.gifts/gifts/'+publicProducts.get(c.asin)!.slug)&&c.verifiedTotalRate!>0);
-  const rates=[...new Set(eligible.map(c=>c.verifiedTotalRate!))].sort((a,b)=>a-b);
+    &&!campaignBlockers(c,now,'https://stupid.gifts/gifts/'+publicProducts.get(c.asin)!.slug).length);
+  // Total-only legacy proof still qualifies, but is not comparable to a bonus.
+  // Keep its relative ordering below explicitly verified bonuses. Never add offers.
+  const compare=(a:WebsiteCampaign,b:WebsiteCampaign)=>
+    Number(a.verifiedBonusRate!=null)-Number(b.verifiedBonusRate!=null)
+    ||(a.verifiedBonusRate??a.verifiedTotalRate!)-(b.verifiedBonusRate??b.verifiedTotalRate!);
+  eligible.sort(compare);
+  let previous:WebsiteCampaign|undefined,priority=0;
   for(const c of eligible){
-    const old=output[c.asin]??{},priority=rates.indexOf(c.verifiedTotalRate!)+1;
-    if(priority<(old.commissionPriority??0))continue;
+    if(!previous||compare(previous,c)!==0)priority++;
+    previous=c;
+    const old=output[c.asin]??{};
+    const commissionUntil=c.endsAt<c.expiresAt?c.endsAt:c.expiresAt;
+    if(priority===old.commissionPriority&&commissionUntil<=old.commissionUntil!)continue;
     const product=publicProducts.get(c.asin)!;
     output[c.asin]={...old,sourceTitle:product.title,sourceDescription:product.description,
-      commissionPriority:priority,commissionUntil:new Date(Math.min(Date.parse(c.endsAt),Date.parse(c.expiresAt))).toISOString()};
+      commissionPriority:priority,commissionUntil};
   }
   return output;
 }

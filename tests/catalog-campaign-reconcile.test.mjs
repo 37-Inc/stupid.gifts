@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {matches,reconcile} from '../scripts/catalog/reconcile-campaigns.mjs';
+import {compileMerchandising,WEBSITE_CAMPAIGN_SCOPE as scope} from '../lib/catalog/campaigns.ts';
+import {rankHybridResults} from '../lib/catalog/hybrid-ranking.ts';
+
+const asin='B000000001',campaignId='amzn1.campaign.ABC',url='https://stupid.gifts/gifts/potato';
+const catalog=[{id:asin,slug:'potato',title:'Potato joke',description:'A potato.'}];
+const observedAt='2026-12-01T16:00:00.000Z',activeAt='2026-12-09T16:00:00.000Z';
+const saved={asin,campaignId:'ABC',campaignName:'Potato',campaignUrl:'https://affiliate-program.amazon.com/p/connect/request?campaignId='+campaignId,
+  observedAt,expiresAt:'2026-12-02T16:00:00.000Z',startsAt:'2026-12-01T08:00:00.000Z',endsAt:'2027-01-01T08:00:00.000Z',
+  enrollment:'accepted',enrollmentEvidence:'original',joinable:false,advertisedBonusRate:.2,verifiedTotalRate:null,
+  funded:true,requirementsReviewed:true,websiteEligible:null,sellerQualified:null,sourceEvidence:'old',
+  content:{state:'submitted',url,observedAt,evidence:'original-link'}};
+const feed={schemaVersion:1,scope,campaigns:[saved]};
+const offer={asin,campaignId,start:'2026-12-01',end:'2026-12-31',bonus:.2,funded:true};
+const proof={asin,campaignId,websiteEligible:true,sellerQualified:true,requirementsReviewed:true,verifiedBonusRate:.2,
+  reviewedAt:'2026-12-08T12:00:00.000Z',validUntil:'2026-12-10T10:00:00.000Z',evidence:'seller-and-terms'};
+const activeSha256='a'.repeat(64);
+const input={catalog,feed,active:[offer],available:[],activeSha256,now:Date.parse(activeAt)+1000};
+const review={scope,activeAt,activeSha256,products:[proof]};
+test('bare and prefixed IDs match; visible links are clues, not enrollment, deletion or renewed qualification',()=>{
+  const page={kind:'visible-campaign-links-v1',storeId:scope.storeId,campaignId,observedAt:activeAt,urls:[url+'-other']};
+  const result=reconcile({...input,captures:[page]});
+  assert.equal(result.rows.length,1);assert.equal(result.rows[0].visibleLink,false);
+  assert.equal(result.rows[0].savedContent,'submitted');assert.equal(result.unmatchedLinks.length,1);
+  assert.deepEqual(reconcile({...input,review,captures:[page]}).delta.campaigns[0].content,saved.content);
+  assert.deepEqual(result.delta.campaigns,[]);
+  assert.throws(()=>reconcile({...input,captures:[{...page,storeId:'other-20'}]}));
+  assert.throws(()=>reconcile({...input,captures:[page,page]}));
+  assert.equal(reconcile({...input,active:[],available:[offer]}).rows[0].action,'review_saved');
+});
+test('bounded Active evidence preserves the receipt and changes tied search only until expiry',()=>{
+  const [next]=reconcile({...input,review}).delta.campaigns;
+  assert.deepEqual(next.content,saved.content);assert.equal(next.enrollmentEvidence,'original');
+  assert.equal(next.expiresAt,proof.validUntil);assert.equal(next.verifiedTotalRate,null);
+  const later={...proof,validUntil:'2027-01-01T08:00:00.000Z'};
+  assert.equal(reconcile({...input,review:{...review,products:[later]}}).delta.campaigns[0].expiresAt,'2026-12-10T16:00:00.000Z');
+  const peers=[{...catalog[0],id:'B000000002',slug:'other'},catalog[0]];
+  const signals=compileMerchandising(catalog,{},[next],input.now);
+  const first=now=>rankHybridResults('potato',peers,peers.slice().reverse(),signals,now)[0].id;
+  assert.equal(first(input.now),asin);assert.equal(first(Date.parse(next.expiresAt)),peers[0].id);
+});
+test('reviewed ordinary Affiliate+ brief needs no submitted URL; explicit obligations and receipts survive',()=>{
+  const apply=(content,linkRequired=false)=>reconcile({...input,feed:{...feed,campaigns:[{...saved,content}]},
+    review:{...review,products:[{...proof,linkRequired}]}}).delta.campaigns[0];
+  const next=apply(undefined);
+  assert.deepEqual(next.content,{state:'not_required',url:null,observedAt:proof.reviewedAt,evidence:proof.evidence});
+  assert.ok(compileMerchandising(catalog,{},[next],input.now)[asin].commissionPriority);
+  assert.deepEqual(apply(saved.content).content,saved.content);
+  assert.throws(()=>apply({...saved.content,state:'required',url:null}));
+  assert.throws(()=>apply(undefined,true));
+  assert.throws(()=>apply(next.content,true));
+});
+test('no refresh on stale/future exports, missing or changed terms, wrong account, variant or unreviewed obligations',()=>{
+  for(const patch of [{active:[]},{activeSha256:'b'.repeat(64)},{now:Date.parse(activeAt)-1},{now:Date.parse(activeAt)+86400000},
+    ...[{funded:false},{asin:'B000000002'},{bonus:.25},{end:'2027-01-31'}].map(p=>({active:[{...offer,...p}]})),
+    {review:{...review,scope:{...scope,storeId:'wrong'}}},{review:{...review,products:[{...proof,sellerQualified:null}]}},
+    {feed:{...feed,campaigns:[{...saved,content:undefined}]}}])assert.throws(()=>reconcile({...input,review,...patch}));
+});
+test('real CSV shape: exact ASIN only, quoted fields, BOM, wrong report type rejected',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'gift-match-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'report.csv');
+  await writeFile(file,'\ufeffASIN List,Campaign Id,Campaign Name,Campaign Start Date,Campaign End Date,Commission Rate,Budget Remaining\n"['+asin+', B000000002]",'+campaignId+',"Hello, potato",2026-12-01,2026-12-31,20%,100\n');
+  assert.equal(matches(file,[asin],'active').matches[0].bonus,.2);
+  assert.equal(matches(file,['B000000003'],'active').matches.length,0);
+  assert.throws(()=>matches(file,[asin],'available'));
+});
