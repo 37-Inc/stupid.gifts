@@ -111,6 +111,8 @@ export function campaignContentSatisfied(c:WebsiteCampaign,now:number,expectedUr
   return Boolean(content&&validContent(c)&&Date.parse(content.observedAt)<=now
     &&(content.state==='not_required'||content.state==='submitted'&&(!expectedUrl||content.url===expectedUrl)));
 }
+// Compare only the part we can substantiate. A total already includes the bonus.
+const verifiedRate=(c:WebsiteCampaign)=>c.verifiedBonusRate===0?0:c.verifiedTotalRate??c.verifiedBonusRate??0;
 /** One decision for staff explanations and both ranking surfaces. */
 export function campaignBlockers(c:WebsiteCampaign,now:number,expectedUrl?:string):string[] {
   const reasons:string[]=[];
@@ -123,7 +125,7 @@ export function campaignBlockers(c:WebsiteCampaign,now:number,expectedUrl?:strin
   if(c.funded!==true)reasons.push(c.funded===false?'unfunded':'check_budget');
   if(!c.requirementsReviewed)reasons.push('review_terms');
   if(!campaignContentSatisfied(c,now,expectedUrl))reasons.push(c.content?.state==='required'?'submit_link':'check_content');
-  if(!((c.verifiedBonusRate??c.verifiedTotalRate??0)>0))reasons.push('no_verified_positive_rate');
+  if(verifiedRate(c)<=0)reasons.push('no_verified_positive_rate');
   return reasons;
 }
 /** Consume canonical current product text, without putting rates in public JSON. */
@@ -139,16 +141,12 @@ export function compileMerchandising(products:readonly PublicCatalogProduct[],re
   }
   const eligible=campaigns.filter(c=>publicProducts.has(c.asin)
     &&!campaignBlockers(c,now,'https://stupid.gifts/gifts/'+publicProducts.get(c.asin)!.slug).length);
-  // Total-only legacy proof still qualifies, but is not comparable to a bonus.
-  // Keep its relative ordering below explicitly verified bonuses. Never add offers.
-  const compare=(a:WebsiteCampaign,b:WebsiteCampaign)=>
-    Number(a.verifiedBonusRate!=null)-Number(b.verifiedBonusRate!=null)
-    ||(a.verifiedBonusRate??a.verifiedTotalRate!)-(b.verifiedBonusRate??b.verifiedTotalRate!);
-  eligible.sort(compare);
-  let previous:WebsiteCampaign|undefined,priority=0;
+  eligible.sort((a,b)=>verifiedRate(a)-verifiedRate(b));
+  let previous=0,priority=0;
   for(const c of eligible){
-    if(!previous||compare(previous,c)!==0)priority++;
-    previous=c;
+    const rate=verifiedRate(c);
+    if(rate!==previous)priority++;
+    previous=rate;
     const old=output[c.asin]??{};
     const commissionUntil=c.endsAt<c.expiresAt?c.endsAt:c.expiresAt;
     if(priority===old.commissionPriority&&commissionUntil<=old.commissionUntil!)continue;

@@ -66,6 +66,15 @@ test('confirmed bonus works without a base rate; ads, stale proof and mismatched
     assert.ok(!JSON.stringify(signal).includes('0.15'));
   }
 });
+test('a small bonus does not outrank a larger verified total; bonus and total never stack',()=>{
+  const accepted=facts({enrollment:'accepted',joinable:false,requirementsReviewed:true,sellerQualified:true,
+    enrollmentEvidence:'proof',content:content()});
+  const peers=[product,{...product,id:'B000000098'},{...product,id:'B000000099'}];
+  const campaigns=[{verifiedBonusRate:.05},{verifiedTotalRate:.18},{verifiedBonusRate:.12,verifiedTotalRate:.16}]
+    .map((rates,i)=>({...accepted,verifiedTotalRate:null,...rates,asin:peers[i].id}));
+  const signals=compileMerchandising(peers,{},campaigns,NOW);
+  assert.deepEqual(peers.map(p=>signals[p.id].commissionPriority),[1,3,2]);
+});
 test('historical feeds stay readable; unknown content obligations do not invent fulfilled participation',()=>{
   const accepted=facts({enrollment:'accepted',joinable:false,sellerQualified:true,requirementsReviewed:true,
     enrollmentEvidence:'synthetic-enrollment-proof',verifiedTotalRate:.18});

@@ -116,10 +116,7 @@ feed, including saved but not yet imported observations. Bare and prefixed
 Amazon campaign IDs match, never across ASINs. Absence from an export does
 not mean withdrawal. Check dates, sellers, eligibility and budget manually.
 
-Optional `--capture file.json` (repeatable) compares the extension's single-page
-visible links. A visible link is not proof of acceptance, submission or earnings.
-An unseen or unmatched link is a **review**, never a deletion instruction.
-Keep capture off and **independently disconnect computer use before manual
+No extension needed. **Disconnect computer use before manual
 edits**. Stop on account mismatch, uncertainty or challenges. Save explicit
 join/submission proof with original timestamps in the private feed as below.
 
@@ -142,8 +139,7 @@ Use the original Active export time, never today's clock for an old file.
 After checking the brief, `linkRequired:false` records `not_required` for a
 missing or unknown link state. It never replaces an existing submission or
 explicit obligation. Correct a mistaken historical obligation separately,
-with dated evidence. If required, verify a real submission. Page captures
-are optional diagnostics, never an eligibility gate.
+with dated evidence. If required, verify a real submission.
 Retain each review and its supporting evidence. Only carry proof to a
 defensible deadline for this seller, SKU and terms. If unknown, omit the row.
 New matching Active evidence must confirm rate, dates and remaining budget.
@@ -160,8 +156,8 @@ Verify adoption on the next new intent; no forced supplier or catalog run.
 
 Staff GET `/campaigns` shows blockers and eligibility from hosted inputs,
 separately from `verifiedPreferences` on the serving catalog. Neither proves
-placement or payout. Verified bonus rates order comparable products. Legacy
-total-only proofs retain relative order below verified bonuses. Advertised
+placement or payout. Compare the verified total when known, otherwise the
+verified bonus alone as a conservative estimate. Never add the two. Advertised
 rates alone never promote; overlapping offers never stack. Recheck expired
 signals rather than extending them on read.
 

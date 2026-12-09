@@ -48,20 +48,12 @@ function refreshRow(row,offer,review,activeAt,activeSha256,now){
     sourceEvidence:review.evidence+'; active '+activeAt+' sha256:'+activeSha256};
 }
 
-export function reconcile({catalog,feed,active,available,captures=[],review,activeSha256,now=Date.now()}){
+export function reconcile({catalog,feed,active,available,review,activeSha256,now=Date.now()}){
   readCampaignFeed(feed);
   const products=new Map(catalog.map(({id,slug})=>[id,url(slug)]));
   check(products.size===catalog.length&&products.size>0);
   const saved=new Map(feed.campaigns.filter(c=>products.has(c.asin)).map(c=>[key(c),c]));
   const joined=new Map(active.map(c=>[key(c),c])),offers=new Map(available.map(c=>[key(c),c]));
-  const pages=new Map();
-  for(const page of captures){
-    check(page.storeId===WEBSITE_CAMPAIGN_SCOPE.storeId);
-    check(page.kind==='visible-campaign-links-v1'&&iso(page.observedAt)&&Date.parse(page.observedAt)<=now
-      &&/^amzn1\.campaign\.[A-Z0-9]+$/.test(page.campaignId)&&!pages.has(page.campaignId)
-      &&Array.isArray(page.urls)&&page.urls.every(u=>/^https:\/\/stupid\.gifts\/gifts\/[a-z0-9-]+$/.test(u)));
-    pages.set(page.campaignId,page);
-  }
   const changes=[];
   if(review){
     scope(review.scope);
@@ -76,7 +68,7 @@ export function reconcile({catalog,feed,active,available,captures=[],review,acti
   const rows=[...new Set([...saved.keys(),...joined.keys(),...offers.keys()])].sort().map(id=>{
     const prior=saved.get(id),offer=joined.get(id)??offers.get(id),{asin}=prior??offer;
     const campaignId=canonicalId((prior??offer).campaignId);
-    const productUrl=products.get(asin),page=pages.get(campaignId);
+    const productUrl=products.get(asin);
     const blockers=prior?campaignBlockers(prior,now,productUrl):['no_saved_website_proof'];
     let action='check_history';
     if(offers.has(id))action='review_offer';
@@ -90,15 +82,9 @@ export function reconcile({catalog,feed,active,available,captures=[],review,acti
     return {asin,campaignId,productUrl,campaignUrl:prior?.campaignUrl??null,action,blockers,
       advertisedBonus:offer?.bonus??null,ends:offer?.end??null,
       activeExport:joined.has(id),availableExport:offers.has(id),fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
-      savedContent:prior?.content?.state??'unknown',visibleLink:page?page.urls.includes(productUrl):null,
-      capturedAt:page?.observedAt??null};
+      savedContent:prior?.content?.state??'unknown'};
   });
-  const unmatchedLinks=[];
-  for(const page of pages.values()){
-    const expected=new Set(rows.filter(r=>r.campaignId===page.campaignId).map(r=>r.productUrl));
-    for(const link of page.urls)if(!expected.has(link))unmatchedLinks.push({campaignId:page.campaignId,link});
-  }
-  return {listed:products.size,rows,unmatchedLinks,delta:readCampaignFeed({...feed,campaigns:changes})};
+  return {listed:products.size,rows,delta:readCampaignFeed({...feed,campaigns:changes})};
 }
 
 async function liveCatalog(){
@@ -108,14 +94,14 @@ async function liveCatalog(){
 }
 async function main(){
   const {values:v}=parseArgs({options:{catalog:{type:'string'},feed:{type:'string'},active:{type:'string'},
-    available:{type:'string'},capture:{type:'string',multiple:true},review:{type:'string'},delta:{type:'boolean'}}});
+    available:{type:'string'},review:{type:'string'},delta:{type:'boolean'}}});
   check(v.feed&&v.active&&v.available&&(!v.delta||v.review));
   const catalog=v.catalog?read(v.catalog):await liveCatalog();
   const ids=catalog.map(p=>p.id);
   const active=matches(v.active,ids,'active'),available=matches(v.available,ids,'available');
   const activeSha256=active.sha256;
   const result=reconcile({catalog,feed:read(v.feed),active:active.matches,available:available.matches,activeSha256,
-    captures:v.capture?.map(read),review:v.review?read(v.review):null});
+    review:v.review?read(v.review):null});
   const output=JSON.stringify(v.delta?result.delta:{activeRows:active.count,availableRows:available.count,activeSha256,...result});
   if(v.delta)check(result.delta.campaigns.length&&Buffer.byteLength(output)<48*1024);
   console.log(output);

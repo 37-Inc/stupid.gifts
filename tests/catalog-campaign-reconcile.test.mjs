@@ -22,16 +22,12 @@ const proof={asin,campaignId,websiteEligible:true,sellerQualified:true,requireme
 const activeSha256='a'.repeat(64);
 const input={catalog,feed,active:[offer],available:[],activeSha256,now:Date.parse(activeAt)+1000};
 const review={scope,activeAt,activeSha256,products:[proof]};
-test('bare and prefixed IDs match; visible links are clues, not enrollment, deletion or renewed qualification',()=>{
-  const page={kind:'visible-campaign-links-v1',storeId:scope.storeId,campaignId,observedAt:activeAt,urls:[url+'-other']};
-  const result=reconcile({...input,captures:[page]});
-  assert.equal(result.rows.length,1);assert.equal(result.rows[0].visibleLink,false);
-  assert.equal(result.rows[0].savedContent,'submitted');assert.equal(result.unmatchedLinks.length,1);
-  assert.deepEqual(reconcile({...input,review,captures:[page]}).delta.campaigns[0].content,saved.content);
+test('bare and prefixed IDs match; seeing another offer does not erase a receipt or trigger a rejoin',()=>{
+  const result=reconcile({...input,active:[],available:[offer]});
+  assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].savedContent,'submitted');
+  assert.equal(result.rows[0].action,'review_saved');
   assert.deepEqual(result.delta.campaigns,[]);
-  assert.throws(()=>reconcile({...input,captures:[{...page,storeId:'other-20'}]}));
-  assert.throws(()=>reconcile({...input,captures:[page,page]}));
-  assert.equal(reconcile({...input,active:[],available:[offer]}).rows[0].action,'review_saved');
 });
 test('bounded Active evidence preserves the receipt and changes tied search only until expiry',()=>{
   const [next]=reconcile({...input,review}).delta.campaigns;
