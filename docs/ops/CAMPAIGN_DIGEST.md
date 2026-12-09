@@ -100,12 +100,15 @@ the tagged **outbound** link matters; sending the brand our **page URL** is
 normally optional. Check the brief for special commitments and disclosures.
 Only record `required` for an actual obligation, not an empty URL field.
 
-Use the website parent and tracking ID above. Export **Active** and **Available**
-manually. The CSV files do not authenticate an account. Keep them and all CLI
-output private. Do not use the video research account as participation proof.
+Once a week, use the latest **Active** Affiliate+ download for the website
+parent above. Reuse a Research download only when its account and original
+export time are confirmed. Otherwise ask for a fresh Active file. Keep exports
+and CLI output private. Add `--available available.zip` only for discovery;
+omitted means unchecked. Neither a different account nor a sales report
+proves eligibility. Actual earnings are reporting only, never a ranking input.
 
 ```sh
-npm run --silent catalog:campaigns:check -- --feed website-feed.json --active active.zip --available available.zip
+npm run --silent catalog:campaigns:check -- --feed website-feed.json --active active.zip
 ```
 
 The default catalog is the protected GET `/campaigns/catalog` (public IDs in
@@ -114,14 +117,23 @@ the form of retailer ASIN and slug). For a fully offline check add
 Requires Python 3 for standard ZIP/CSV reading. Use the latest full private
 feed, including saved but not yet imported observations. Bare and prefixed
 Amazon campaign IDs match, never across ASINs. Absence from an export does
-not mean withdrawal. Check dates, sellers, eligibility and budget manually.
+not mean withdrawal. An export can predate a join, even when downloaded
+again. Keep later dated campaign-page evidence. Never ask for another join
+or submission just because an export is missing a row.
+
+Read `savedEnrollment` and `savedContent` separately from ranking blockers.
+`not_in_active_export` and `check_offer` concern this snapshot only.
+With a review, `proposed_refresh` means the proposed row passes ranking
+checks, not that it has been imported or served. A newer direct campaign
+observation can use the regular reviewed website feed without waiting for
+another export. Verify seller, terms and funding before awarding a preference.
 
 No extension needed. **Disconnect computer use before manual
 edits**. Stop on account mismatch, uncertainty or challenges. Save explicit
 join/submission proof with original timestamps in the private feed as below.
 
 To refresh already accepted rows without rechecking unchanged, still-valid
-terms every day, supply `--review review.json`. This is an explicit private
+terms each week, supply `--review review.json`. This is an explicit private
 attestation, not a scraper. Example (replace all placeholders):
 
 ```json
@@ -143,10 +155,14 @@ with dated evidence. If required, verify a real submission.
 Retain each review and its supporting evidence. Only carry proof to a
 defensible deadline for this seller, SKU and terms. If unknown, omit the row.
 New matching Active evidence must confirm rate, dates and remaining budget.
-Expiry is the earliest of that review deadline, campaign end or 24 hours
-from export. The tool cannot establish seller identity or payment from CSV.
-It proposes updates only, not withdrawals: on adverse evidence record a
-fresh disqualification through the regular reviewed feed instead.
+The internal ranking tie-break expires at the earliest of that review deadline,
+campaign end or seven days from the original Active export. This does not
+extend any product data or photo lifetime. Never redate a copied file.
+The tool cannot establish seller identity or payment from CSV.
+The preview flags missing or conflicting Active matches for review even
+while a saved preference is current. It proposes updates only, not withdrawals:
+on adverse evidence record a fresh disqualification through the regular
+reviewed feed instead.
 
 Review the result before using `--delta` to emit just the validated updates.
 Use only after compatible readers ship and **all previous staged rows have
