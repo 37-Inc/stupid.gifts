@@ -1,6 +1,12 @@
 # goose.gifts — Running Changelog & Plan
 
-## 2026-12-09 — Website campaign reconciliation (review, not deployed)
+## 2026-12-09 — Weekly Affiliate+ review (roadmap-mt1gp)
+
+[owner+codex] Active alone is enough for the private weekly check. Cap new
+reviewed tie-breaks at seven days from export or any earlier deadline. No
+earnings import, new publisher or change to existing observations.
+
+## 2026-12-09 — Website campaign reconciliation (#491, deployed)
 
 [owner+codex] Compare saved exports by campaign and exact product. Explain
 eligibility separately from active preferences. Allow independently verified

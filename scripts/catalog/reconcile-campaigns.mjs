@@ -6,6 +6,7 @@ import {campaignBlockers,campaignDay,campaignId as canonicalId,campaignKey as ke
 import {contentAdminFetch} from '../ops/content-admin-client.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
+const WEEK_MS=7*24*60*60*1000;
 const url=slug=>'https://stupid.gifts/gifts/'+slug;
 const iso=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 function check(ok){if(!ok)throw Error('campaign_review_invalid');}
@@ -17,6 +18,11 @@ export function matches(file,ids,kind){
     return JSON.parse(execFileSync('python3',['-B',fileURLToPath(new URL('./match-website-export.py',import.meta.url)),file,kind],
       {input:JSON.stringify(ids),maxBuffer:16*1024*1024,stdio:'pipe'}));
   }catch{throw Error('campaign_'+kind+'_export_unreadable_or_ambiguous');}
+}
+
+function confirmsOffer(row,offer,bonus){
+  return offer?.funded===true&&offer.bonus>0&&offer.bonus===bonus
+    &&campaignDay(row.startsAt)===offer.start&&campaignDay(row.endsAt,true)===offer.end;
 }
 
 // Only explicitly reviewed website terms can be carried across a new Active
@@ -31,9 +37,8 @@ function refreshRow(row,offer,review,activeAt,activeSha256,now){
     &&row.requirementsReviewed&&row.verifiedBonusRate===review.verifiedBonusRate);
   check(row.enrollment==='accepted'&&row.enrollmentEvidence&&review.websiteEligible===true
     &&review.sellerQualified===true&&review.requirementsReviewed===true);
-  check(offer.bonus>0&&offer.bonus===review.verifiedBonusRate&&offer.funded===true
-    &&campaignDay(row.startsAt)===offer.start&&campaignDay(row.endsAt,true)===offer.end);
-  const expiresAt=new Date(Math.min(Date.parse(review.validUntil),Date.parse(row.endsAt),Date.parse(activeAt)+86400000)).toISOString();
+  check(confirmsOffer(row,offer,review.verifiedBonusRate));
+  const expiresAt=new Date(Math.min(Date.parse(review.validUntil),Date.parse(row.endsAt),Date.parse(activeAt)+WEEK_MS)).toISOString();
   check(Date.parse(expiresAt)>now);
   // Affiliate+ normally makes sharing a content URL optional. Record that
   // once when checking the brief; never erase a receipt or an explicit duty.
@@ -53,7 +58,7 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
   const products=new Map(catalog.map(({id,slug})=>[id,url(slug)]));
   check(products.size===catalog.length&&products.size>0);
   const saved=new Map(feed.campaigns.filter(c=>products.has(c.asin)).map(c=>[key(c),c]));
-  const joined=new Map(active.map(c=>[key(c),c])),offers=new Map(available.map(c=>[key(c),c]));
+  const joined=new Map(active.map(c=>[key(c),c])),offers=new Map((available??[]).map(c=>[key(c),c]));
   const changes=[];
   if(review){
     scope(review.scope);
@@ -75,13 +80,14 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
     if(joined.has(id))action='verify_acceptance';
     if(prior?.enrollment==='declined')action='declined';
     if(prior?.enrollment==='accepted'){
-      action=blockers.length?'review_saved':'eligible_in_feed';
+      // A missing or changed Active match needs review, not a new join or silent renewal.
+      action=!blockers.length&&confirmsOffer(prior,joined.get(id),prior.advertisedBonusRate)?'eligible_in_feed':'review_saved';
       if(blockers.includes('check_content')||blockers.includes('submit_link'))action='review_brief';
       if(blockers.includes('ended'))action='ended';
     }
     return {asin,campaignId,productUrl,campaignUrl:prior?.campaignUrl??null,action,blockers,
       advertisedBonus:offer?.bonus??null,ends:offer?.end??null,
-      activeExport:joined.has(id),availableExport:offers.has(id),fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
+      activeExport:joined.has(id),availableExport:available?offers.has(id):null,fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
       savedContent:prior?.content?.state??'unknown'};
   });
   return {listed:products.size,rows,delta:readCampaignFeed({...feed,campaigns:changes})};
@@ -95,14 +101,14 @@ async function liveCatalog(){
 async function main(){
   const {values:v}=parseArgs({options:{catalog:{type:'string'},feed:{type:'string'},active:{type:'string'},
     available:{type:'string'},review:{type:'string'},delta:{type:'boolean'}}});
-  check(v.feed&&v.active&&v.available&&(!v.delta||v.review));
+  check(v.feed&&v.active&&(!v.delta||v.review));
   const catalog=v.catalog?read(v.catalog):await liveCatalog();
   const ids=catalog.map(p=>p.id);
-  const active=matches(v.active,ids,'active'),available=matches(v.available,ids,'available');
+  const active=matches(v.active,ids,'active'),available=v.available?matches(v.available,ids,'available'):null;
   const activeSha256=active.sha256;
-  const result=reconcile({catalog,feed:read(v.feed),active:active.matches,available:available.matches,activeSha256,
+  const result=reconcile({catalog,feed:read(v.feed),active:active.matches,available:available?.matches,activeSha256,
     review:v.review?read(v.review):null});
-  const output=JSON.stringify(v.delta?result.delta:{activeRows:active.count,availableRows:available.count,activeSha256,...result});
+  const output=JSON.stringify(v.delta?result.delta:{activeRows:active.count,availableRows:available?.count??null,activeSha256,...result});
   if(v.delta)check(result.delta.campaigns.length&&Buffer.byteLength(output)<48*1024);
   console.log(output);
 }
