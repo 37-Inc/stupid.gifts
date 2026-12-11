@@ -3,7 +3,7 @@ import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
-import type {RuntimeCatalogEnv,RuntimeCatalogView} from './runtime-data.ts';
+import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
 import {createSiteWorker} from './index.ts';
 import {d1SearchAdapters} from './d1-search.ts';
@@ -31,7 +31,7 @@ import type {ProductMediaBucket} from './product-media.ts';
 export type RuntimeSiteEnv=SiteEnv&RuntimeCatalogEnv&{DB:CatalogD1;PRODUCT_MEDIA?:ProductMediaBucket};
 export interface RuntimeSiteOptions {
   codeSha:string;releaseId:string;manifestSha256:string;clientPath:string;cssPath:string;brandOgPath?:string;analytics?:boolean;
-  now?:()=>number;readView?:(env:RuntimeSiteEnv)=>Promise<RuntimeCatalogView>;
+  now?:()=>number;readView?:(env:RuntimeSiteEnv,ctx?:RuntimeContext)=>Promise<RuntimeCatalogView>;
   handleRequest?:(request:Request,env:RuntimeSiteEnv,view:RuntimeCatalogView)=>Promise<Response|undefined>;
 }
 const ORIGIN='https://stupid.gifts';
@@ -229,7 +229,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
   const now=options.now??Date.now,read=options.readView??createRuntimeCatalogReader(now);
   const appAssets=new Set([options.clientPath,options.cssPath,...(options.brandOgPath?[options.brandOgPath]:[]),'/fonts/inter-latin.woff2','/fonts/OFL.txt','/favicon.ico','/images/gift-placeholder.svg']);
   let cached:{view:RuntimeCatalogView;collections:string;prepared:Promise<Prepared>;until:number}|undefined;
-  return{async fetch(request:Request,env:RuntimeSiteEnv):Promise<Response>{
+  return{async fetch(request:Request,env:RuntimeSiteEnv,ctx?:RuntimeContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname;
     let catalogRevision:string|undefined;
     // Versioned public photo shards only. Keep HTML, admin, search and index reads current.
@@ -258,7 +258,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         const hit=await photoCache.match(photoKey),until=Number(hit?.headers.get('X-Photo-Cache-Until'));
         if(hit?.status===200&&Number.isFinite(until)&&until>now())return finish(photoResponse(hit,until,now(),'HIT'));
       }catch{/* A cache outage must not interrupt the normal validated read. */}
-      const view=await read(env);catalogRevision=view.head.catalogRevision;
+      const view=await read(env,ctx);catalogRevision=view.head.catalogRevision;
       if(path.startsWith(PRODUCT_PHOTO_ROOT))return finish(await serveProductMedia(request,url,view,env.PRODUCT_MEDIA,now));
       if(options.handleRequest){const result=await options.handleRequest(request,env,view);if(result)return finish(result);}
       if(path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'){
@@ -268,9 +268,17 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
           {release_id:options.releaseId,code_sha:options.codeSha,manifest_sha256:options.manifestSha256,catalog_revision:view.head.catalogRevision,catalog_snapshot_sha256:view.head.snapshotSha256}));
       }
       const collections=canonicalJson(view.collections);
-      if(!cached||cached.view.data!==view.data||cached.collections!==collections||cached.until<=now())cached={view,collections,prepared:prepare(view,options,now),
-        until:Math.min(...view.data.snapshot.products.map(p=>catalogDeadline(p.eligibleUntil)).filter(until=>until>now()))};
-      const p=await cached.prepared;
+      if(!cached||cached.view.data!==view.data||cached.collections!==collections||cached.until<=now()){
+        cached={view,collections,prepared:prepare(view,options,now),
+          until:Math.min(...view.data.snapshot.products.map(p=>catalogDeadline(p.eligibleUntil)).filter(until=>until>now()))};
+        ctx?.waitUntil(cached.prepared.catch(()=>{}));
+      }
+      const entry=cached;
+      let p:Prepared;
+      try{p=await entry.prepared;}catch(error){
+        if(cached===entry)cached=undefined;
+        throw error;
+      }
       // Short filming links share the saved collection, including search and Clear.
       const slot=path.match(/^\/h([12])\/?$/)?.[1];
       if(slot&&p.names.has(slot)&&['GET','HEAD'].includes(request.method))

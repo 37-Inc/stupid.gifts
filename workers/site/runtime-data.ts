@@ -10,6 +10,7 @@ export interface RuntimeCatalogBucket {
   get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>;body?:ReadableStream}|null>;
 }
 export interface RuntimeCatalogEnv {DB?:CatalogD1;CATALOG_DATA?:RuntimeCatalogBucket;RUNTIME_CATALOG_ENABLED?:string}
+export interface RuntimeContext {waitUntil(task:Promise<unknown>):void}
 export interface RuntimeCatalogView {head:RuntimeCatalogHead;data:RuntimeCatalogData;collections:Record<string,{revision:number;payload:unknown}>}
 export function createRuntimeCatalogReader(now=Date.now){
   let cached:RuntimeCatalogView|undefined,base:RuntimeCatalogData|undefined,nextCheck=0,inflight:Promise<RuntimeCatalogView>|undefined;
@@ -64,15 +65,21 @@ export function createRuntimeCatalogReader(now=Date.now){
     cached={data:{...data,snapshot:presentation.snapshot,repairedSemanticIds:[...new Set([...(data.repairedSemanticIds??[]),...presentation.repaired])]},head:{releaseId:row.release_id,catalogRevision:row.catalog_revision,dataSha256:row.data_sha256,snapshotSha256:row.source_snapshot_sha256,version:row.version},collections};
     nextCheck=Math.min(now()+5000,overlayDeadline);return cached;
   }
-  return async(env:RuntimeCatalogEnv)=>{
+  return async(env:RuntimeCatalogEnv,ctx?:RuntimeContext)=>{
     if(binding&&(binding.DB!==env.DB||binding.CATALOG_DATA!==env.CATALOG_DATA))throw Error('runtime_catalog_scope_changed');
     binding=env;
     if(cached&&now()<nextCheck)return cached;
-    if(!inflight)inflight=read(env).catch(error=>{
-      // Availability fallback is only the last genuinely accepted data. Every
-      // request still resolves original per-product/asset deadlines afterwards.
-      if(cached){nextCheck=now()+1000;return currentView(cached);}throw error;
-    }).finally(()=>{inflight=undefined;});
-    return inflight;
+    if(!inflight){
+      inflight=read(env).catch(error=>{
+        // Fall back only to accepted data with the original expiry deadlines.
+        if(cached){nextCheck=now()+1000;return currentView(cached);}throw error;
+      });
+      // A cancelled typeahead request must not orphan the shared D1/R2 read.
+      // Only keep the read alive; callers still observe its original rejection.
+      ctx?.waitUntil(inflight.catch(()=>{}));
+    }
+    const pending=inflight;
+    // Clear from a live waiter even if the original request context was lost.
+    try{return await pending;}finally{if(inflight===pending)inflight=undefined;}
   };
 }
