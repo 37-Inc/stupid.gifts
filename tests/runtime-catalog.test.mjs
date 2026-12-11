@@ -36,6 +36,20 @@ async function fixture(t){
   const env={RUNTIME_CATALOG_ENABLED:'true',DB:db,CATALOG_DATA:{async get(key){const bytes=objects.get(key.replace(/^catalog-v1\//,''));return bytes?{async arrayBuffer(){return new Uint8Array(bytes).buffer;}}:null;}}};
   return{sql,db,store,objects,events,time,snapshot,publish,env,loseAck(){lost=true;}};
 }
+test('concurrent readers share one protected load, propagate failure and recover on the next request',async t=>{
+  const f=await fixture(t);await f.publish(f.snapshot);
+  const read=createRuntimeCatalogReader(()=>f.time.now),tasks=[],ctx={waitUntil(task){tasks.push(task);}};
+  const get=f.env.CATALOG_DATA.get;
+  let reads=0;
+  f.env.CATALOG_DATA.get=async key=>{if(++reads===1)throw Error('offline outage');return get(key);};
+  await Promise.all([assert.rejects(read(f.env,ctx),/offline outage/),assert.rejects(read(f.env,ctx),/offline outage/)]);
+  assert.equal(reads,1);assert.equal(tasks.length,1);
+  const view=await read(f.env,ctx);
+  assert.equal(view.head.releaseId,'accepted-test');
+  assert.equal(await read(f.env,ctx),view);
+  assert.equal(reads,2);assert.equal(tasks.length,2);
+  await Promise.all(tasks);
+});
 test('a licensed base photo is served only at the exact published ASIN path',async t=>{
   const f=await fixture(t),p=f.snapshot.products[0],path='/images/product-media/'+p.id+'/'+'a'.repeat(64)+'.png';
   p.imageUrl=path;

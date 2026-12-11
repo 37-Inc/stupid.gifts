@@ -481,11 +481,18 @@ test('runtime repaired-copy exclusion also rejects legacy provider-metadata fall
   assert.equal((await createDerivedSemanticSearch(display,catalog,[],originalFields).resolve([match(await entry(display.products[0],'canonical-short-description-v2'))])).length,1);
 });
 
-test('actual workerd starts the browser-SSR bundle and renders live D1/R2 data plus virtual feed shards',async t=>{
-  const f=await runtimeFixture(t),mf=new Miniflare(convertV4MiniflareOptions({modules:true,
-    // Inline the exact bundle bytes: V4 scriptPath conversion cannot resolve a
-    // generated module outside its default modulesRoot in this installed SDK.
-    script:await fs.readFile(f.output.entryPath,'utf8'),compatibilityDate:'2026-10-19',
+test('actual workerd survives a cold search ending early, then serves search, SSR and feed shards',async t=>{
+  const f=await runtimeFixture(t),mf=new Miniflare(convertV4MiniflareOptions({
+    // End the first request context while its catalog read is outstanding.
+    // A Node mock cannot reproduce workerd abandoning a request-owned promise.
+    modules:[{type:'ESModule',path:'caller.mjs',contents:`
+      import site from './site.mjs';
+      export default {fetch(request,env,ctx){
+        const result=site.fetch(request,env,ctx);
+        if(request.headers.has('X-End-Early'))return new Response(null,{status:204});
+        return result;
+      }};`},{type:'ESModule',path:'site.mjs',contents:await fs.readFile(f.output.entryPath,'utf8')}],
+    compatibilityDate:'2026-10-19',
     bindings:{ENVIRONMENT:'production',RUNTIME_CATALOG_ENABLED:'true'},d1Databases:{DB:'runtime-offline-db'},r2Buckets:['CATALOG_DATA']}));
   t.after(()=>mf.dispose());
   const db=await mf.getD1Database('DB'),bucket=await mf.getR2Bucket('CATALOG_DATA');
@@ -496,6 +503,11 @@ test('actual workerd starts the browser-SSR bundle and renders live D1/R2 data p
     db.prepare('INSERT INTO catalog_runtime_head VALUES(1,?,1,1)').bind(f.head.release_id),
     ...f.collections.map(c=>db.prepare('INSERT INTO catalog_runtime_collections VALUES(?,?,?)').bind(c.name,c.revision,c.payload_json))]);
   for(const [key,bytes]of f.objects)await bucket.put(key,bytes);
+  const search='https://stupid.gifts/api/search-products?q=desk';
+  assert.equal((await mf.dispatchFetch(search,{headers:{'X-End-Early':'1'}})).status,204);
+  const retry=await mf.dispatchFetch(search),result=await retry.json();
+  assert.equal(retry.status,200,JSON.stringify(result.error));
+  assert.ok(result.results.length>0);
   const response=await mf.dispatchFetch('https://stupid.gifts/'),html=await response.text();assert.equal(response.status,200,html);
   assert.equal((html.match(/data-analytics-card=""/g)??[]).length,24);
   const props=JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
