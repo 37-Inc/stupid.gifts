@@ -129,6 +129,8 @@ test('homepage selects only accepted candidate IDs and preserves weekly anchors 
   const f=editor(async request=>{
     assert.equal(request.messages[1].content.filter(c=>c.type==='image_url').length,30);
     assert.deepEqual(new Set(request.response_format.json_schema.schema.$defs.candidate.enum),new Set(brief.candidates.map(p=>p.id)));
+    const {anchors}=request.response_format.json_schema.schema.properties;
+    assert.equal(anchors.minItems,6);assert.equal(anchors.maxItems,6);
     return completion(choice);
   });
   const chosen=await f.editor.selectHomepage(brief);assert.deepEqual(chosen.anchors,brief.previous.anchors);
@@ -139,11 +141,20 @@ test('homepage selects only accepted candidate IDs and preserves weekly anchors 
   assert.equal(validateHomepageDecision({...replacement,anchorReplacements:[{id:'p0',reason:'The photograph shows a confusing promotional overlay.'}]},brief).anchors[0],'p6');
   const moved={...choice,anchors:['p12',...choice.anchors.slice(1)],rotationTiers:[[choice.anchors[0],...choice.rotationTiers[0].slice(1)]]};
   assert.deepEqual(validateHomepageDecision(moved,brief).rotation,[...choice.rotationTiers[0].slice(1),'p12']);
-  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[['foreign',...choice.rotationTiers[0].slice(1)]]},brief),/homepage_invalid/);
-  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[[...choice.anchors,...choice.rotationTiers[0].slice(6)]]},brief),/homepage_invalid/);
+  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[['foreign',...choice.rotationTiers[0].slice(1)]]},brief),/homepage_too_few_picks/);
+  assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[[...choice.anchors,...choice.rotationTiers[0].slice(6)]]},brief),/homepage_too_few_picks/);
   const padded={...choice,rotationTiers:[['unknown',choice.anchors[0]],choice.rotationTiers[0],[choice.rotationTiers[0][0]]]};
   assert.deepEqual(validateHomepageDecision(padded,brief),chosen);
-  assert.throws(()=>validateHomepageDecision({...padded,anchors:['unknown',...choice.anchors.slice(1)]},brief),/homepage_invalid/);
+  assert.throws(()=>validateHomepageDecision({...padded,anchors:['unknown',...choice.anchors.slice(1)]},brief),/homepage_anchors_invalid/);
+  assert.throws(()=>validateHomepageDecision({...choice,anchorReplacements:[{id:'p0',reason:'Bad photo.'}]},brief),/homepage_replacements_invalid/);
+});
+test('an empty tier or a surplus nomination cannot discard a complete judged edition',()=>{
+  const brief=homepage(),ids=brief.previous.rotation;
+  const pick=rotationTiers=>validateHomepageDecision({anchors:brief.previous.anchors,rotationTiers,anchorReplacements:[]},brief);
+  assert.deepEqual(pick([[],ids]).rotation,ids);
+  assert.deepEqual(pick([ids,ids.slice(0,13)]).rotation,ids);
+  assert.throws(()=>pick([[],ids.slice(0,17)]),/homepage_too_few_picks/);
+  assert.throws(()=>pick([ids,null]),/homepage_invalid/);
 });
 test('optional automated homepage failure preserves the prior edition without writing it',async()=>{
   const brief=homepage();let saves=0;

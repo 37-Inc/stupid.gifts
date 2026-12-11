@@ -5,6 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {APIConnectionError,APIConnectionTimeoutError,APIError} from 'openai/core/error';
+import {hostedPublicationProgress} from '../scripts/catalog/hosted-coordinator.mjs';
 import {curateAutomationHomepage} from '../scripts/catalog/automated-homepage.mjs';
 import {createOperatorStateStore} from '../scripts/catalog/operator-state-store.ts';
 const repository=fileURLToPath(new URL('..',import.meta.url)),source=execFileSync('git',['rev-parse','HEAD'],{cwd:repository,encoding:'utf8'}).trim();
@@ -36,6 +38,26 @@ test('uncertain API dispatch keeps the prior edition without a repeated model ca
   const changedPrior={...f.prior,anchors:[...f.prior.anchors].reverse()};
   const again=await curateAutomationHomepage({...f,prior:changedPrior,complete});assert.equal(again.state,'last_good');
   assert.equal(again.attention,'editorial_dispatch_uncertain');assert.equal(calls,1);
+});
+test('hosted homepage reports only safe failure categories without replaying the dispatch',async t=>{
+  const secret='private text that must never reach workflow logs';
+  for(const [failure,attention] of [
+    [new APIConnectionTimeoutError({message:secret}),'editorial_homepage_timeout'],
+    [new APIConnectionError({message:secret}),'editorial_homepage_connection_error'],
+    [new APIError(400,{code:'invalid_image_url'},secret,undefined),'editorial_homepage_image_error'],
+    [new APIError(429,{},secret,undefined),'editorial_homepage_rate_limited'],
+    [new APIError(503,{},secret,undefined),'editorial_homepage_provider_error'],
+    [new Error(secret),'editorial_dispatch_uncertain'],
+  ]){
+    const f=await fixture(t);let calls=0;
+    const complete=async()=>{calls++;throw failure;};
+    const {state,edition,attention:code}=await curateAutomationHomepage({...f,complete});
+    assert.deepEqual(edition,f.prior);assert.equal(state,'last_good');
+    const log=hostedPublicationProgress(JSON.stringify({notice:'homepage_editor',outcome:state,attention:code}));
+    assert.deepEqual(log,{step:'homepage',outcome:'last_good',attention});
+    const again=await curateAutomationHomepage({...f,complete});
+    assert.equal(again.attention,'editorial_dispatch_uncertain');assert.equal(calls,1);
+  }
 });
 test('fresh runner finishes a saved successful response after edition-save failure without another model call',async t=>{
   const f=await fixture(t),objects=new Map();let sequence=0,calls=0;
