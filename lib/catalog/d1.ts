@@ -218,7 +218,8 @@ function receiptMatches(actual: ProjectionReceipt, expected: ProjectionReceipt):
   return Object.keys(expected).every((key) => actual[key] === expected[key]);
 }
 async function assertStoredProjection(db: CatalogD1, packet: ProjectionPacket): Promise<void> {
-  const result = await db.prepare('SELECT * FROM catalog_public_products WHERE catalog_revision=?')
+  const result = await db.prepare(`SELECT catalog_revision,public_id,product_id,slug,title,description,tags,
+    source_facts_hash,eligible_until,public_display_json,display_sha256 FROM catalog_public_products WHERE catalog_revision=?`)
     .bind(packet.receipt.catalog_revision).all<Row>();
   const stored = new Map(result.results.map((row) => [row.public_id, row]));
   if (result.results.length !== packet.rows.length || packet.rows.some((expected) => {

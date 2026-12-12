@@ -35,6 +35,9 @@ export default {fetch(request,env){return env.METER.get(env.METER.idFromName('of
       const tables=sql.prepare("SELECT name,sql FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()
         .filter(row=>!/^CREATE VIRTUAL TABLE/i.test(row.sql)&&!/^products_fts_|^catalog_public_products_fts_/.test(row.name));
       await execute(triggers.map(row=>({sql:`DROP TRIGGER ${row.name}`,params:[]})));
+      // Migration 0020 seeds this singleton. Replace it with the fixture's actual version.
+      if(tables.some(table=>table.name==='catalog_source_version'))
+        await execute([{sql:'DELETE FROM catalog_source_version'}]);
       const pending=new Map(tables.map(table=>[table.name,table])),done=new Set();
       while(pending.size){
         const ready=[...pending.values()].filter(table=>sql.prepare(`PRAGMA foreign_key_list(${table.name})`).all().every(f=>f.table===table.name||done.has(f.table)));

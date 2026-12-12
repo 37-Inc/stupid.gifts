@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {createWorkerdD1Meter} from './helpers/workerd-d1-meter.mjs';
 import {readFile,readdir,mkdtemp,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -71,7 +72,8 @@ test('changed identity, duplicate changes, reused slugs and finite-only new list
   assert.throws(()=>assembleRuntimeCatalogDelta(previous,[],{...identity,catalogRevision:previous.catalogRevision}),/runtime_delta_invalid/);
 });
 
-async function fixture(t,count=3000,transform=s=>s){
+const compactSQL=async name=>readFile(new URL('../scripts/catalog/compact-projection/'+name+'.sql',import.meta.url),'utf8');
+async function fixture(t,count=3000,transform=s=>s,compact=false,meter){
   const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
   sql.exec('PRAGMA foreign_keys=ON');
   for(const name of (await readdir(new URL('../migrations/d1/',import.meta.url))).filter(n=>/^00\d\d_.*\.sql$/.test(n)).sort())
@@ -86,6 +88,12 @@ async function fixture(t,count=3000,transform=s=>s){
   sql.exec('BEGIN');for(const item of [...previous.products,p])insert.run(item.id,item.publicId,item.slug,item.title,JSON.stringify({privateFixture:true}));
   for(const q of projectionQueries(old,9))sql.prepare(q.sql).run(...q.params);sql.exec('COMMIT');
   sql.exec("INSERT INTO catalog_mutation_scopes(environment,index_name) VALUES('staging','fixture');");
+  if(meter)await meter.initialise(sql);
+  if(compact){
+    sql.exec('BEGIN;'+await compactSQL('prepare'));
+    sql.prepare(await compactSQL('backfill')).run(previous.catalogRevision);
+    sql.exec(await compactSQL('activate')+'COMMIT;');
+  }
   let queries=0,batches=0,copies=0,inserts=0,lose=false,loseCommit=false,failCommit=false,commits=0,corrupt=false,sourceReads=false;const reads=[];
   const db={prepare(query){let params=[];return{sql:query,get params(){return params;},bind(...p){params=p;return this;},async all(){queries++;
     reads.push(query);
@@ -94,7 +102,7 @@ async function fixture(t,count=3000,transform=s=>s){
     batches++;sql.exec('BEGIN');let copied=false;
     try{for(const s of statements){let query=s.sql;
       if(query.startsWith('INSERT INTO publication_receipts'))commits++;
-      if(query.includes('FROM catalog_public_products WHERE catalog_revision=? AND public_id IN')){copies++;copied=true;
+      if(/FROM catalog_public_(products|members) WHERE catalog_revision=\? AND public_id IN/.test(query)){copies++;copied=true;
         if(corrupt)query=query.replace('SELECT ?,public_id,product_id,slug,title,description,',"SELECT ?,public_id,product_id,slug,title,'tampered',");}
       else if(query.startsWith('INSERT INTO catalog_public_products'))inserts++;
       sql.prepare(query).run(...s.params);
@@ -119,8 +127,66 @@ test('3000 accepted public rows copy in SQL; only one added row transfers, with 
   t.diagnostic(JSON.stringify({fixturePublicProducts:3001,...f.stats(),privateOrIndexReads:0}));
 });
 
-async function sourceFixture(t,count=20,transform,embedding=false){
-  const f=await fixture(t,count,transform);f.allowSourceReads();const n=count+79;
+test('compact edition: after lost ACK reuse only exact members, never re-index inherited gifts',async t=>{
+  const f=await fixture(t,2502,undefined,true);
+  const stage=()=>stageOwnedPublicProjection({db:f.db,owner:f.owner,packet:f.packet,previousRevision:f.old.receipt.catalog_revision,previousRows:f.old.rows});
+  f.lose();await assert.rejects(stage,/lost_copy_ack/);
+  assert.deepEqual(await stage(),{copied:0,inserted:1});
+  assert.deepEqual(await stage(),{copied:0,inserted:0});
+  assert.equal(f.stats().copies,1);
+  const {sql}=f;
+  assert.equal(sql.prepare('SELECT count(*) n FROM catalog_public_bodies').get().n,2503);
+  assert.equal(sql.prepare('SELECT count(*) n FROM catalog_public_members').get().n,5005);
+  assert.equal(sql.prepare("SELECT count(*) n FROM catalog_public_products_fts WHERE catalog_public_products_fts MATCH 'fixture'").get().n,2503);
+  for(const revision of [f.old,f.packet]){
+    const rows=sql.prepare(`SELECT ${Object.keys(revision.rows[0])} FROM catalog_public_products WHERE catalog_revision=? ORDER BY public_id`).all(revision.receipt.catalog_revision);
+    assert.equal(canonicalJson(rows),canonicalJson(revision.rows));
+  }
+  assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.throws(()=>sql.exec("UPDATE catalog_public_bodies SET title='bad'"),/immutable/);
+  assert.throws(()=>sql.exec("INSERT OR REPLACE INTO catalog_public_members SELECT * FROM catalog_public_members LIMIT 1"),/sealed|already exists/);
+  assert.throws(()=>sql.exec("DELETE FROM catalog_public_members"),/retained/);
+  assert.throws(()=>sql.exec("INSERT INTO catalog_public_members VALUES('accepted-previous','other',1)"),/sealed/);
+  assert.throws(()=>sql.exec("INSERT INTO catalog_public_products SELECT 'new',public_id,product_id,slug,title,description,tags,source_facts_hash,'2030',public_display_json,display_sha256,rowid FROM catalog_public_products LIMIT 1"),/NOT NULL/);
+});
+
+test('workerd meters inherited, new and resumed public rows on both schemas',async t=>{
+  const meter=createWorkerdD1Meter(t);
+  const f=await fixture(t,2502,undefined,false,meter);
+  const q=async(sql,...params)=>(await meter.batch([{sql,params}],next))[0];
+  const ids=JSON.stringify(f.old.rows.map(p=>p.public_id)),prior=f.old.receipt.catalog_revision;
+  const columns=Object.keys(f.old.rows[0]).slice(1).join(',');
+  const added=projectionQueries({...f.packet,rows:[f.packet.rows.at(-1)]})[0];
+  const [legacyAdd]=await meter.batch([added],next);
+  const base=await q(`INSERT INTO catalog_public_products SELECT ?,${columns} FROM catalog_public_products
+    WHERE catalog_revision=? AND public_id IN (SELECT value FROM json_each(?))`,'old-copy',prior,ids);
+  await meter.batch([projectionQueries({...f.old,receipt:{...f.old.receipt,catalog_revision:'old-copy'}}).at(-1)],next);
+  await q("DELETE FROM catalog_public_products WHERE catalog_revision=?",f.packet.receipt.catalog_revision);
+  await q(await compactSQL('prepare'));
+  const fill=await compactSQL('backfill');
+  await q(fill,prior);
+  assert.equal((await q(fill,prior)).rowsWritten,0);
+  const activate=await compactSQL('activate');
+  await assert.rejects(q(activate),/malformed JSON/,'missing edition must block the switch');
+  await q(fill,'old-copy');
+  await q(activate);
+  const slim=await q(`INSERT INTO catalog_public_members SELECT ?,public_id,body_id FROM catalog_public_members
+    WHERE catalog_revision=? AND public_id IN (SELECT value FROM json_each(?))`,'new-copy',prior,ids);
+  assert.equal(slim.rowsWritten,f.old.rows.length);
+  assert.ok(base.rowsWritten>slim.rowsWritten*4);
+  const [compactAdd]=await meter.batch([added],next);
+  const matches=await q(`SELECT v.product_id FROM catalog_public_products_fts
+    CROSS JOIN catalog_public_products v ON v.rowid=catalog_public_products_fts.rowid
+    WHERE catalog_public_products_fts MATCH '2503' AND v.catalog_revision=?
+    ORDER BY bm25(catalog_public_products_fts,4,1,2),v.public_id`,f.packet.receipt.catalog_revision);
+  assert.deepEqual(matches.results,[{product_id:product(2503).id}]);
+  assert.ok(matches.rowsRead<100,'single FTS hit should not scan a whole edition');
+  assert.ok(compactAdd.rowsWritten<=legacyAdd.rowsWritten);
+  t.diagnostic(JSON.stringify({products:f.old.rows.length,legacy:base,compact:slim,legacyAdd,compactAdd}));
+});
+
+async function sourceFixture(t,count=20,transform,embedding=false,compact=false){
+  const f=await fixture(t,count,transform,compact);f.allowSourceReads();const n=count+79;
   const id=product(n).id,p={id,title:'Instant emergency underpants',source:'amazon',price:0,currency:'USD',
     wittyDescription:'A small compressed cloth package that expands into emergency underpants.',
     imageUrl:'/images/gift-placeholder.svg',affiliateUrl:product(n).affiliateUrl,sourceFacts:{material:'cloth'},
@@ -153,8 +219,8 @@ test('short publication checks the exact normal maintenance receipt/rights/copy,
   assert.equal(f.sql.prepare('SELECT count(*) n FROM publication_receipts').get().n,0);
 });
 
-async function publicationFixture(t,count=20,transform,embedding=false){
-  const f=await sourceFixture(t,count,transform,embedding),objects=new Map();
+async function publicationFixture(t,count=20,transform,embedding=false,compact=false){
+  const f=await sourceFixture(t,count,transform,embedding,compact),objects=new Map();
   const store={async get(key){return objects.has(key)?{bytes:objects.get(key),etag:'"fixture"'}:null;},async putImmutable(key,value){
     const old=objects.get(key);if(old)assert.deepEqual(old,value);else objects.set(key,new Uint8Array(value));return{bytes:value,etag:'"fixture"'};}};
   const exported=await exportRuntimeCatalog({snapshot:f.args.previous,releaseId:'previous-live',sourceCodeSha:'a'.repeat(40),store,
@@ -176,8 +242,8 @@ async function publicationFixture(t,count=20,transform,embedding=false){
     releaseId:'delta-live',codeSha:'b'.repeat(40),runReference:'point-source',nativeHistorySha256};
   return{...f,store,objects,input};
 }
-test('COMPOSED 3000 accepted gifts plus one real maintenance addition: short commit, working public reader, lost ACK and body-free replay',async t=>{
-  const f=await publicationFixture(t,3000),before=f.reads.length;
+for(const compact of [false,true])test(`COMPOSED ${compact?'compact':'legacy'}: 3000 accepted gifts plus one real maintenance addition, public reader, lost ACK and body-free replay`,async t=>{
+  const f=await publicationFixture(t,3000,undefined,false,compact),before=f.reads.length;
   const staged=await prepareRuntimeDeltaPublication(f.input);
   assert.equal(staged.products,3001);assert.equal(staged.changes,1);
   assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,'previous-live','Staging never publishes');
@@ -216,10 +282,10 @@ test('short commit fences source or predecessor drift and commits neither a rece
     assert.ok(await readMutationOwner(f.db,f.input.owner));
   }
 });
-test('short publication preserves accepted finite photos and holds at their ORIGINAL deadline; unreadable accepted bytes cannot silently remove photos',async t=>{
+for(const compact of [false,true])test(`short publication (${compact?'compact':'legacy'}) preserves accepted finite photos and holds at their ORIGINAL deadline; unreadable accepted bytes cannot silently remove photos`,async t=>{
   const expiry='2026-11-15T14:00:00.000Z',f=await publicationFixture(t,20,s=>({...s,
     products:s.products.map((p,i)=>i? p:{...p,imageUrl:'https://m.media-amazon.com/images/I/accepted-photo.jpg',eligibleUntil:expiry,persistent:p}),
-    heldProducts:[held(product(50),'editorial_hold')]}));
+    heldProducts:[held(product(50),'editorial_hold')]}),false,compact);
   const key=[...f.objects.keys()].find(k=>k.startsWith('public-overlays/')),saved=f.objects.get(key);f.objects.delete(key);
   await assert.rejects(prepareRuntimeDeltaPublication(f.input),/runtime_delta_object_changed/);
   assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,'previous-live');
@@ -233,8 +299,8 @@ test('short publication preserves accepted finite photos and holds at their ORIG
   assert.equal(view.data.snapshot.products[0].imageUrl,'https://m.media-amazon.com/images/I/accepted-photo.jpg');
   clock=Date.parse(expiry)+1;view=await reader(env);assert.equal(view.data.snapshot.products[0].imageUrl,product(1).imageUrl);
 });
-test('interrupted atomic commit rolls back completely and retries the SAME saved handoff, without repeating staging or source work',async t=>{
-  const f=await publicationFixture(t),staged=await prepareRuntimeDeltaPublication(f.input),copies=f.stats().copies;
+for(const compact of [false,true])test(`interrupted atomic commit (${compact?'compact':'legacy'}) rolls back and retries the SAME saved handoff without repeating staging or source work`,async t=>{
+  const f=await publicationFixture(t,20,undefined,false,compact),staged=await prepareRuntimeDeltaPublication(f.input),copies=f.stats().copies;
   f.failCommit();await assert.rejects(commitPreparedRuntimeDelta({...f.input,handoffSha256:staged.handoffSha256}),/interrupted_commit/);
   assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,'previous-live');
   assert.equal(f.sql.prepare('SELECT count(*) n FROM publication_receipts').get().n,1);

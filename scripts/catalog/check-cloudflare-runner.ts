@@ -124,13 +124,21 @@ export async function checkCloudflareRunner(input:unknown, options:{
   if (schema.results.length>=201) throw new Error('runner_check_schema_bound');
   const objects=new Map(schema.results.map(row => [String(row.name),String(row.type)]));
   const expected=new Map(Object.keys(RUNNER_COLUMNS).map(name => [name,'table']));
+  if(objects.get('catalog_public_products')==='view'){
+    expected.set('catalog_public_products','view');
+    expected.set('catalog_public_resolved','view');
+    for(const name of ['catalog_public_bodies','catalog_public_members','catalog_public_products_fts'])expected.set(name,'table');
+    for(const name of ['catalog_body_resolve','catalog_body_immutable','catalog_body_product','catalog_body_retained',
+      'catalog_member_immutable','catalog_member_retained','catalog_member_unique','catalog_member_sealed','catalog_projection_complete',
+      'catalog_public_add','catalog_public_ai'])expected.set(name,'trigger');
+  }
   // Check current ownership/evidence objects without installing any schema.
   for (const file of ['0009_catalog_mutation_fence.sql','0010_catalog_maintenance.sql','0011_owned_vector_delivery.sql','0012_catalog_run_telemetry.sql']) {
     const source=await readFile(new URL(`../../migrations/d1/${file}`,import.meta.url),'utf8');
     for (const match of source.matchAll(/^CREATE (?:UNIQUE )?(TABLE|TRIGGER|INDEX) ([a-z_]+)/gm)) expected.set(match[2],match[1].toLowerCase());
   }
   for (const [name,type] of expected) if (objects.get(name)!==type) issues.push(`missing_${type}:${name}`);
-  const tables=Object.keys(RUNNER_COLUMNS).filter(name => objects.get(name)==='table');
+  const tables=Object.keys(RUNNER_COLUMNS).filter(name => objects.get(name)===expected.get(name));
   const columns=tables.length ? await client.read(tables.map(name => `columns:${name}`)) : [];
   for (const [i,table] of tables.entries()) {
     const names=new Set(columns[i].results.map(row => String(row.name)));
