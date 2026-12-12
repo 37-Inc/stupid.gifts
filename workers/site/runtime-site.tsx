@@ -253,6 +253,13 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         if(await runtimeDigest(request.headers.get('Authorization')??'')!==await runtimeDigest('Basic '+btoa('staging:'+env.STAGING_AUTH_SECRET)))
           return finish(new Response(null,{status:401,headers:{'WWW-Authenticate':'Basic realm="Stupid Gifts staging"'}}));
       }
+      // Crawler policy is fixed app content. Never wait for D1, R2 or catalog preparation.
+      if(path==='/robots.txt'){
+        if(env.ENVIRONMENT==='production'&&url.origin!==ORIGIN)
+          return finish(new Response(null,{status:308,headers:{Location:ORIGIN+path+url.search,'Cache-Control':'no-store'}}));
+        if(!['GET','HEAD'].includes(request.method))return finish(new Response(null,{status:405,headers:{Allow:'GET, HEAD'}}));
+        return finish(new Response('User-agent: *\nAllow: /\nAllow: /howies-picks\nDisallow: /h\nDisallow: /api/\nSitemap: '+ORIGIN+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}}));
+      }
       if(path.startsWith('/app/')||path.startsWith('/fonts/')||path==='/favicon.ico'||path==='/images/gift-placeholder.svg'){
         if(!['GET','HEAD'].includes(request.method))return finish(json({error:'Method not allowed'},405));
         if(!appAssets.has(path))return finish(json({error:'Not found'},404));
@@ -289,7 +296,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(slot&&p.names.has(slot)&&['GET','HEAD'].includes(request.method))
         return finish(new Response(null,{status:302,headers:{Location:'/h/'+slot+url.search,'Cache-Control':'no-store','X-Robots-Tag':'noindex'}}));
       if(env.ENVIRONMENT==='production'&&url.origin!==ORIGIN){
-        const known=p.manifest.routes[path]||p.virtual.has(path)||view.data.assets[path]||path.startsWith('/api/')||path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'||path==='/sitemap.xml'||path==='/robots.txt'||/^\/h\//.test(path)&&p.names.has(path.slice(3));
+        const known=p.manifest.routes[path]||p.virtual.has(path)||view.data.assets[path]||path.startsWith('/api/')||path==='/sitemap.xml'||/^\/h\//.test(path)&&p.names.has(path.slice(3));
         if(!known)return finish(json({error:'Not found'},404));
         return finish(new Response(null,{status:308,headers:{Location:ORIGIN+path+url.search,'Cache-Control':'no-store'}}));
       }
@@ -301,7 +308,6 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(historical&&(p.bySlug.has(historical.canonicalSlug)||p.snapshot.heldProducts.some(item=>item.slug===historical.canonicalSlug)))
         return finish(new Response(null,{status:308,headers:{Location:'/gifts/'+historical.canonicalSlug+campaignQuery(url.searchParams),'Cache-Control':'no-store'}}));
       if(Object.hasOwn(view.data.assets,path))return finish(await runtimePublicAsset(request,env,view,path,now));
-      if(path==='/robots.txt')return finish(new Response('User-agent: *\nAllow: /\nAllow: /howies-picks\nDisallow: /h\nDisallow: /api/\nSitemap: '+ORIGIN+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}}));
       if(path==='/sitemap.xml'||path==='/sitemap/0.xml'){
         const paths=['/','/gift-guides','/howies-picks','/random-gift','/privacy',...p.listedGuides.map(g=>'/gift-guides/'+g.slug),...p.products.filter(product=>{
           const route=p.manifest.routes['/gifts/'+product.slug];return catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;

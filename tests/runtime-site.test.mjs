@@ -636,6 +636,26 @@ test('runtime failures log only bounded machine codes, never bucket errors, SQL,
 });
 
 
+test('robots policy requires no catalog even when storage fails and still respects host and staging auth',async t=>{
+  const f=await runtimeFixture(t);
+  let reads=0;
+  f.env.DB.prepare=f.env.CATALOG_DATA.get=()=>{reads++;throw Error('offline');};
+  const robots=await f.request('/robots.txt');
+  assert.equal(robots.status,200);
+  assert.equal(robots.headers.get('Cache-Control'),'public, max-age=300');
+  assert.equal(await robots.text(),'User-agent: *\nAllow: /\nAllow: /howies-picks\nDisallow: /h\nDisallow: /api/\nSitemap: https://stupid.gifts/sitemap.xml\n');
+  const head=await f.request('/robots.txt',{method:'HEAD'});
+  assert.equal(head.status,200);assert.equal(head.body,null);
+  assert.equal((await f.request('/robots.txt',{method:'POST'})).status,405);
+  const alias=await f.worker.fetch(new Request('https://www.stupid.gifts/robots.txt?utm_medium=qa'),f.env);
+  assert.equal(alias.status,308);
+  assert.equal(alias.headers.get('Location'),'https://stupid.gifts/robots.txt?utm_medium=qa');
+  assert.equal((await f.worker.fetch(new Request('https://example.invalid/robots.txt'),f.env)).status,404);
+  f.env.ENVIRONMENT='staging';f.env.STAGING_AUTH_SECRET='offline-test-secret';
+  assert.equal((await f.request('/robots.txt')).status,401);
+  assert.equal(reads,0);
+});
+
 test('homepage prioritizes only its first three photos in server HTML', async t => {
   const f=await runtimeFixture(t);
   for(const p of f.data.snapshot.products)p.imageUrl='https://m.media-amazon.com/images/I/OFFLINE-NOT-FETCHED.jpg';
