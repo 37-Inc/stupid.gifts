@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { ProductRights } from '../../lib/catalog/types.ts';
-import { editorialSourceHash, normalizedSourceSnapshot, sourceFactCount, hasCurrentApprovedCopy,completeProductName,PREVIOUS_TITLE_VERSION,SHORT_COPY_PROMPT_VERSION } from '../ops/catalog-editorial-core.mjs';
+import { editorialSourceHash, normalizedSourceSnapshot, sourceFactCount, hasCurrentApprovedCopy, reviewedShortTitle, SHORT_COPY_PROMPT_VERSION } from '../ops/catalog-editorial-core.mjs';
 import { canonicalJson, EMBEDDING_MODEL, sha256 } from './migration.ts';
 import { explicitMaintenanceTime, maintenanceEmbeddingText } from './maintenance-state.ts';
 import { decodePgvectorSendBase64, encodePgvectorSendBase64 } from './pgvector-binary.ts';
@@ -173,9 +173,8 @@ export function createCatalogProviderEvidence(options: {
       const reviewedAt=clock(),observedAt=new Date(observation.observedAt).toISOString(),expiresAt=new Date(Date.parse(observation.observedAt)+86400000).toISOString();
       if(Date.parse(reviewedAt)>=Date.parse(expiresAt))return false;
       const current=p.editorialPromptVersion===SHORT_COPY_PROMPT_VERSION;
-      const reviewedName=current||p.editorialPromptVersion===PREVIOUS_TITLE_VERSION;
-      if(reviewedName&&!completeProductName(p.punnyTitle))return false;
-      const title=reviewedName?String(p.punnyTitle):p.title;
+      const title=reviewedShortTitle(p);
+      if(!title)return false;
       // Keep historical receipt bytes (and therefore their journal keys) unchanged.
       const saved=await options.saveReviewedShort({id:p.id,sourceFactsHash,title,description:p.wittyDescription,
         ...(current?{promptVersion:SHORT_COPY_PROMPT_VERSION}:{}),

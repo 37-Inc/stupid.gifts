@@ -47,3 +47,22 @@ only the fixture's originals. For a local capacity measurement run
 `CATALOG_FULL_CAPACITY=1 node --import tsx --test tests/catalog-compact-d1.test.mjs`.
 The small fixture runs in CI. Neither uses a Cloudflare account or token.
 Local workerd counters are not provider billing or production recovery evidence.
+
+## Optional cold product lookup (separate from the schema cutover)
+
+Install `detail-plan.sql` once on the verified compact layout while idle,
+after rehearsal. Without that table and the compact view, the publisher
+never stages the lookup. Never populate it by hand.
+With both, the existing fenced publisher prepares 32 replaceable buckets of
+IDs, photo positions, digests and link decisions before the normal head swap.
+They contain no product copy, affiliate URLs, or supplier image bodies.
+They are not receipts and cannot activate a release. Inactive or partial
+buckets are harmless: the normal catalog renderer remains authoritative.
+
+The production app deployment sets `DETAIL_PLAN_ENABLED=true` unless already
+disabled. A missing, expired or incompatible plan uses the normal renderer.
+After a normal publication, verify matching app and publisher commits, the
+receipt and HTML parity including photo deadlines. A cold product request
+with `utm_medium=qa` returns `X-Detail-Plan: hit` only on actual use. A warm
+renderer can serve the page without a lookup. Set the binding to `false`
+to disable reads independently of the active catalog.

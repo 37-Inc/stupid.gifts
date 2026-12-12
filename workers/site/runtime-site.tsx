@@ -1,11 +1,11 @@
-import {renderToReadableStream} from 'react-dom/server.browser';
 import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
+import {readDetailPlan} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
-import {createSiteWorker} from './index.ts';
+import {createCatalogSearch,createSiteWorker} from './index.ts';
 import {d1SearchAdapters} from './d1-search.ts';
 import type {SiteEnv} from './bindings.ts';
 import type {CatalogSnapshot,PublicCatalogProduct,SiteAssetManifest} from '../../lib/catalog/types.ts';
@@ -28,7 +28,7 @@ import {PRODUCT_PHOTO_ROOT} from '../../lib/catalog/product-photos.ts';
 import {serveProductMedia} from './product-media.ts';
 import type {ProductMediaBucket} from './product-media.ts';
 
-export type RuntimeSiteEnv=SiteEnv&RuntimeCatalogEnv&{DB:CatalogD1;PRODUCT_MEDIA?:ProductMediaBucket};
+export type RuntimeSiteEnv=SiteEnv&RuntimeCatalogEnv&{DB:CatalogD1;PRODUCT_MEDIA?:ProductMediaBucket;DETAIL_PLAN_ENABLED?:string};
 export interface RuntimeSiteOptions {
   codeSha:string;releaseId:string;manifestSha256:string;clientPath:string;cssPath:string;brandOgPath?:string;analytics?:boolean;
   now?:()=>number;readView?:(env:RuntimeSiteEnv,ctx?:RuntimeContext)=>Promise<RuntimeCatalogView>;
@@ -101,7 +101,11 @@ export async function runtimePublicAsset(request:Request,env:RuntimeSiteEnv,view
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'Content-Type':asset.contentType,'Cache-Control':`public, max-age=${seconds}, s-maxage=${seconds}, must-revalidate`,
     ETag:'"'+asset.sha256+'"','X-Content-Type-Options':'nosniff'}});
 }
-async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()=>number){
+function searchOptions(view:RuntimeCatalogView,now:()=>number){
+  return {semanticBudgetScope:{environment:'production' as const,index:'stupid-gifts-production'},now,
+    repairedPublicIds:view.data.repairedSemanticIds,legacyPublicFieldsSha256:view.data.legacySemanticFieldsSha256};
+}
+export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOptions,'releaseId'|'codeSha'>,now:()=>number){
   const snapshot=view.data.snapshot,merchandising=readMerchandising(view.data.merchandising)??{},at=now();
   const products=selectedProducts(snapshot,at,merchandising),edition=collection(view,'homepage').edition??view.data.homepage;
   const virtual=new Map<string,{value:unknown;deadline:number}>();
@@ -154,9 +158,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     ...(view.data.semanticCatalog?{semanticCatalog:view.data.semanticCatalog}:{})};
   // Search and related-gift indexes are only used by API and product requests.
   const buildApi=()=>createSiteWorker<RuntimeSiteEnv>({snapshot,manifest,canonicalOrigin:ORIGIN,searchAdapters:d1SearchAdapters,
-    semanticBudgetScope:{environment:'production',index:'stupid-gifts-production'},now,
-    feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at),
-    repairedPublicIds:view.data.repairedSemanticIds,legacyPublicFieldsSha256:view.data.legacySemanticFieldsSha256});
+    ...searchOptions(view,now),feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at)});
   let api:ReturnType<typeof buildApi>,related:ReturnType<typeof createRelatedGiftSelector>;
   const bySlug=new Map(products.map(p=>[p.slug,p])),byId=new Map(products.map(p=>[p.publicId,p]));
   const names=new Set([...Object.keys(SHOW_PRESETS),...Object.keys(view.collections).map(name=>name.replace(/^\/collections\//,''))].filter(name=>/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)&&name!=='homepage'&&name!=='active-show'));
@@ -172,7 +174,7 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     get related(){return related??=createRelatedGiftSelector(ranked);}};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
-async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
+export async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
   const text=(value:string)=>value.normalize('NFKC').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').trim();
   const brand={schemaVersion:1,styleVersion:1,identity:{name:'Stupid Gifts',origin:ORIGIN,tagline:'Very bad ideas. Carefully considered.'},
     kind:'brand',subjectId:'brand',title:'Very bad ideas. Carefully considered.',eligibleUntil:null as string|null};
@@ -184,7 +186,11 @@ async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
   // No arbitrary first product image may stand in for another page's OG card.
   return undefined;
 }
-function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSiteOptions,now:()=>number){
+function detailMetadata(product:PublicCatalogProduct,path:string,now:()=>number){
+  const title=shortProductName(product.title),description=product.description;
+  return {title,description,schema:buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()))};
+}
+export function page(path:string,view:RuntimeCatalogView,p:Prepared,options:Pick<RuntimeSiteOptions,'analytics'>,now:()=>number){
   const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,version:p.version,next:null,poolSize:p.cards.slice(0,48).length,
     action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:options.analytics===true,
     disclosures:view.data.disclosures??{},photoIndex:p.photoIndex,photoSlots:p.photoSlots,eligibleUntil:null};
@@ -212,10 +218,10 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
     if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=guide.intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
-    if(product){props.kind='product';props.products=[product];props.related=p.related(product);title=shortProductName(product.title);description=product.description;
+    if(product){props.kind='product';props.products=[product];props.related=p.related(product);
       props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
-      schema=buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()));}
+      ({title,description,schema}=detailMetadata(product,path,now));}
     else if(p.snapshot.heldProducts.some(item=>item.path===path)||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
       props.kind='held';title='Gift currently unavailable';description='This gift is not currently available in the curated catalog.';indexable=false;}}
   if(props.kind==='missing'){status=404;indexable=false;}
@@ -228,12 +234,38 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
   return{props,title,description,status,indexable,schema};
 }
 
+async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptions,now:()=>number,canonical:string,indexable:boolean,og?:string){
+  // Only the Worker renders HTML. The publisher computes links without
+  // starting React's browser message channel in the Node process.
+  const {renderToReadableStream}=await import('react-dom/server.browser');
+  const render=async()=>{
+    const stream=await renderToReadableStream(<RuntimeApp {...value.props}/>);await stream.allReady;
+    return new Response(stream).text();
+  };
+  let html=await render();
+  if(value.props.initialShowPhotos&&Object.values(value.props.initialShowPhotos).some(photo=>catalogDeadline(photo.eligibleUntil)<=now())){
+    delete value.props.initialShowPhotos;
+    html=await render();
+  }
+  // An SSR read can cross a finite content deadline. Never emit that body.
+  if(catalogDeadline(value.props.eligibleUntil)<=now())return json({error:'Catalog data expired'},503);
+  const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
+    '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
+    '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+
+    (og?'<meta property="og:image" content="'+escape(ORIGIN+og)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(ORIGIN+og)+'">':'')+
+    '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="'+escape(options.cssPath)+'">'+(value.schema?'<script type="application/ld+json">'+safeJson(value.schema)+'</script>':'')+
+    '</head><body><div id="runtime-app">'+html+'</div><script id="runtime-props" type="application/json">'+safeJson(value.props)+'</script><script type="module" src="'+escape(options.clientPath)+'"></script></body></html>';
+  return new Response(document,{status:value.status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',...(indexable?{}:{'X-Robots-Tag':'noindex, follow'})}});
+}
+
 export function createRuntimeSite(options:RuntimeSiteOptions){
   if(!/^[a-f0-9]{40}$/.test(options.codeSha)||!/^[a-zA-Z0-9._-]{1,200}$/.test(options.releaseId)||!/^[a-f0-9]{64}$/.test(options.manifestSha256)
     ||![options.clientPath,options.cssPath,...(options.brandOgPath?[options.brandOgPath]:[])].every(p=>/^\/app\/[a-zA-Z0-9_.-]+$/.test(p)))throw Error('runtime_app_identity_invalid');
   const now=options.now??Date.now,read=options.readView??createRuntimeCatalogReader(now);
   const appAssets=new Set([options.clientPath,options.cssPath,...(options.brandOgPath?[options.brandOgPath]:[]),'/fonts/inter-latin.woff2','/fonts/OFL.txt','/favicon.ico','/images/gift-placeholder.svg']);
   let cached:{view:RuntimeCatalogView;collections:string;prepared:Promise<Prepared>;until:number}|undefined;
+  // A new head, staff edit or overlay expiry gives the reader a new view.
+  const searches=new WeakMap<RuntimeCatalogView,ReturnType<typeof createCatalogSearch<RuntimeSiteEnv>>>();
   return{async fetch(request:Request,env:RuntimeSiteEnv,ctx?:RuntimeContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname;
     let catalogRevision:string|undefined;
@@ -270,9 +302,37 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         const hit=await photoCache.match(photoKey),until=Number(hit?.headers.get('X-Photo-Cache-Until'));
         if(hit?.status===200&&Number.isFinite(until)&&until>now())return finish(photoResponse(hit,until,now(),'HIT'));
       }catch{/* A cache outage must not interrupt the normal validated read. */}
+      // For a cold public product request only. An unavailable, stale or
+      // mismatched plan always falls through to the authoritative renderer.
+      if(!cached&&env.DETAIL_PLAN_ENABLED==='true'&&env.RUNTIME_CATALOG_ENABLED==='true'&&env.CATALOG_DATA
+        &&url.origin===ORIGIN&&path.startsWith('/gifts/')&&['GET','HEAD'].includes(request.method)){
+        try{
+          const hint=await readDetailPlan(env.DB,path.slice(7),options.codeSha,now);
+          if(hint){
+            const {props}=hint,product=props.products[0],canonical=ORIGIN+path;
+            props.analytics=options.analytics===true&&env.ENVIRONMENT==='production';
+            const response=await renderPage({props,...detailMetadata(product,path,now),status:200,indexable:hint.indexable},options,now,canonical,
+              hint.indexable&&!url.searchParams.has('q')&&env.ENVIRONMENT==='production',hint.og??options.brandOgPath);
+            if(hint.until>now()){
+              if(url.searchParams.get('utm_medium')==='qa')response.headers.set('X-Detail-Plan','hit');
+              catalogRevision=props.catalogRevision;return finish(response);
+            }
+          }
+        }catch{/* Never depend on a derived lookup to serve a page. */}
+      }
       const view=await read(env,ctx);catalogRevision=view.head.catalogRevision;
       if(path.startsWith(PRODUCT_PHOTO_ROOT))return finish(await serveProductMedia(request,url,view,env.PRODUCT_MEDIA,now));
       if(options.handleRequest){const result=await options.handleRequest(request,env,view);if(result)return finish(result);}
+      // The canonical API doesn't need to build browse feeds, photos, guides or SSR routes.
+      // Keep aliases and staging on their original redirect and authentication paths.
+      if(path==='/api/search-products'&&url.origin===ORIGIN&&env.ENVIRONMENT==='production'){
+        let search=searches.get(view);
+        if(!search){
+          search=createCatalogSearch<RuntimeSiteEnv>(view.data.snapshot,view.data,d1SearchAdapters,searchOptions(view,now));
+          searches.set(view,search);
+        }
+        return finish(await search(request,env));
+      }
       if(path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'){
         if(!['GET','HEAD'].includes(request.method))return finish(new Response(null,{status:405,headers:{Allow:'GET, HEAD'}}));
         if(env.ENVIRONMENT==='production'&&url.origin!==ORIGIN)return finish(new Response(null,{status:308,headers:{Location:ORIGIN+path,'Cache-Control':'no-store'}}));
@@ -339,24 +399,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         }));
         if(Object.keys(photos).length)value.props.initialShowPhotos=photos;
       }
-      const render=async()=>{
-        const stream=await renderToReadableStream(<RuntimeApp {...value.props}/>);await stream.allReady;
-        return new Response(stream).text();
-      };
-      let html=await render();
-      if(value.props.initialShowPhotos&&Object.values(value.props.initialShowPhotos).some(photo=>catalogDeadline(photo.eligibleUntil)<=now())){
-        delete value.props.initialShowPhotos;
-        html=await render();
-      }
-      // An SSR read can cross a finite content deadline. Never emit that body.
-      if(catalogDeadline(value.props.eligibleUntil)<=now())return finish(json({error:'Catalog data expired'},503));
-      const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
-        '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
-        '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+
-        (og?'<meta property="og:image" content="'+escape(ORIGIN+og)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(ORIGIN+og)+'">':'')+
-        '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="'+escape(options.cssPath)+'">'+(value.schema?'<script type="application/ld+json">'+safeJson(value.schema)+'</script>':'')+
-        '</head><body><div id="runtime-app">'+html+'</div><script id="runtime-props" type="application/json">'+safeJson(value.props)+'</script><script type="module" src="'+escape(options.clientPath)+'"></script></body></html>';
-      return finish(new Response(document,{status:value.status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',...(indexable?{}:{'X-Robots-Tag':'noindex, follow'})}}));
+      return finish(await renderPage(value,options,now,canonical,indexable,og));
     }catch(error){
       const message=error instanceof Error?error.message:'',errorCode=/^(?:runtime_catalog|runtime_app|runtime_site)_[a-z0-9_]{1,80}$/.test(message)?message:'runtime_site_unavailable';
       console.error(JSON.stringify({state:'runtime_site_error',errorCode}));

@@ -12,6 +12,11 @@ export interface RuntimeCatalogBucket {
 export interface RuntimeCatalogEnv {DB?:CatalogD1;CATALOG_DATA?:RuntimeCatalogBucket;RUNTIME_CATALOG_ENABLED?:string}
 export interface RuntimeContext {waitUntil(task:Promise<unknown>):void}
 export interface RuntimeCatalogView {head:RuntimeCatalogHead;data:RuntimeCatalogData;collections:Record<string,{revision:number;payload:unknown}>}
+export async function currentCollections(db:CatalogD1){
+  const versions=(await db.prepare(`SELECT c.name,c.revision,c.payload_json FROM catalog_runtime_collections c
+    WHERE c.revision=(SELECT max(v.revision) FROM catalog_runtime_collections v WHERE v.name=c.name)`).all<{name:string;revision:number;payload_json:string}>()).results;
+  return Object.fromEntries(versions.map(v=>[v.name,{revision:v.revision,payload:JSON.parse(v.payload_json)}]));
+}
 export function createRuntimeCatalogReader(now=Date.now){
   let cached:RuntimeCatalogView|undefined,base:RuntimeCatalogData|undefined,nextCheck=0,inflight:Promise<RuntimeCatalogView>|undefined;
   let binding:RuntimeCatalogEnv|undefined,overlayDeadline=Infinity,overlayIncomplete=false;
@@ -59,9 +64,7 @@ export function createRuntimeCatalogReader(now=Date.now){
     }));
     const snapshot={...data.snapshot,products:data.productOrder.flatMap(id=>products.has(id)?[products.get(id)!]:[]),
       heldProducts:data.snapshot.heldProducts.filter(p=>!products.has(p.publicId))};
-    const versions=(await env.DB.prepare(`SELECT c.name,c.revision,c.payload_json FROM catalog_runtime_collections c
-      WHERE c.revision=(SELECT max(v.revision) FROM catalog_runtime_collections v WHERE v.name=c.name)`).all<{name:string;revision:number;payload_json:string}>()).results;
-    const collections=Object.fromEntries(versions.map(v=>[v.name,{revision:v.revision,payload:JSON.parse(v.payload_json)}]));
+    const collections=await currentCollections(env.DB);
     const presentation=runtimePresentation(snapshot,collections);
     cached={data:{...data,snapshot:presentation.snapshot,repairedSemanticIds:[...new Set([...(data.repairedSemanticIds??[]),...presentation.repaired])]},head:{releaseId:row.release_id,catalogRevision:row.catalog_revision,dataSha256:row.data_sha256,snapshotSha256:row.source_snapshot_sha256,version:row.version},collections};
     nextCheck=Math.min(now()+5000,overlayDeadline);return cached;

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createCatalogProviderEvidence} from '../scripts/catalog/provider-evidence.ts';
 import {canonicalJson,sha256} from '../scripts/catalog/migration.ts';
-import {editorialSourceHash} from '../scripts/ops/catalog-editorial-core.mjs';
+import {buildProductEmbeddingText,editorialSourceHash,SHORT_COPY_PROMPT_VERSION} from '../scripts/ops/catalog-editorial-core.mjs';
+import {canonicalDescriptionEmbeddingInput} from '../lib/catalog/presentation.ts';
 import {maintenanceEmbeddingText} from '../scripts/catalog/maintenance-state.ts';
 
 const NOW='2026-11-06T20:00:00.000Z',LATER='2026-11-06T21:00:00.000Z';
@@ -53,6 +54,25 @@ test('a restored source supports only its original photo deadline, never a fresh
   assert.equal(await restored.reviewedShort(candidate,{approved:true,qualityScore:.9}),true);
   const rights=restored.intent('upsertProduct',[candidate,editorialSourceHash(candidate)]).rightsById[product.id];
   assert.equal(rights.imageUrl.observedAt,NOW);assert.equal(rights.imageUrl.expiresAt,'2026-11-07T20:00:00.000Z');
+});
+test('short-copy intake embeds the cleared name, without changing old supplier-title proofs',async()=>{
+  const saved=savedStore(),source={...product,affiliateUrl:product.affiliateUrl.replace('fixture-20','goose-gifts-37-20')};
+  const evidence=createCatalogProviderEvidence({...saved,associateTag:'goose-gifts-37-20',now:()=>NOW,
+    saveReviewedShort:async()=>({reference:'fixture/short-review'})});
+  await evidence.amazon('searchItems',async()=>[source]);
+  const facts=editorialSourceHash(source),p={...source,editorialSourceHash:facts,editorialStatus:'short_ready',
+    editorialPromptVersion:SHORT_COPY_PROMPT_VERSION,editorialQualityScore:.9,punnyTitle:'Lobster desk bell'};
+  assert.equal(await evidence.reviewedShort(p,{approved:true,qualityScore:.9}),true);
+  const text=buildProductEmbeddingText(p),prior=canonicalDescriptionEmbeddingInput(p);
+  assert.notEqual(text,prior);
+  assert.equal(maintenanceEmbeddingText(p,prior),prior);
+  assert.equal(buildProductEmbeddingText({...p,editorialPromptVersion:'catalog-short-copy-v1'}),prior);
+  const embedding=Array(1536).fill(.25),model='text-embedding-3-small';
+  await evidence.embeddings({products:[p],model,inputs:[text],response:{model,data:[{index:0,embedding}]}});
+  const intent=evidence.intent('upsertProduct',[{...p,embedding},facts]),base=intent.rightsById[p.id].persistent;
+  assert.equal(intent.embeddingById[p.id].text,base.title.value+'. '+base.description.value);
+  assert.notEqual(maintenanceEmbeddingText({...p,punnyTitle:'Lobster clock'},text),text);
+  assert.equal(p.title,source.title);
 });
 test('restore requires protected read capability and exact original receipt structure/hash/input',async()=>{
   const saved=savedStore(),first=createCatalogProviderEvidence({...saved,now:()=>NOW});

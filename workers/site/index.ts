@@ -108,6 +108,32 @@ async function boundedJson(request: Request): Promise<unknown> {
   try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return {}; }
 }
 
+/** Both app entrypoints use the same eligibility, keyword and vector checks. */
+export function createCatalogSearch<Env extends SiteEnv>(snapshot: CatalogSnapshot,
+  manifest: Pick<SiteAssetManifest,'semanticCatalog'|'merchandising'>,
+  adapters: SearchAdapters<Env>, options: {
+    now?: () => number;
+    repairedPublicIds?: readonly string[];
+    legacyPublicFieldsSha256?: Readonly<Record<string,string>>;
+    semanticBudgetScope?: SemanticBudgetScope;
+  }) {
+  const merchandising=readMerchandising(manifest.merchandising)??{};
+  const localKeyword = snapshotKeywordSearch(snapshot,merchandising);
+  let derivedSemantic: DerivedSemanticSearch | null | undefined;
+  if (Object.hasOwn(manifest, 'semanticCatalog')) {
+    try { derivedSemantic = createDerivedSemanticSearch(snapshot, manifest.semanticCatalog, options.repairedPublicIds, options.legacyPublicFieldsSha256); }
+    catch { derivedSemantic = null; } // Invalid proof cannot open legacy semantic serving.
+  }
+  return createSearchHandler<Env>({
+    catalogRevision: snapshot.catalogRevision, adapters: localKeyword ? {
+      ...adapters, storage: env => ({ ...adapters.storage(env), keyword: localKeyword }),
+      // Explicit GA4/PostHog search events already cover the public interaction.
+      // Do not write a redundant D1 diagnostic for immutable keyword results.
+      diagnostic: undefined,
+    } : adapters, now: options.now, semanticBudgetScope: options.semanticBudgetScope, derivedSemantic,merchandising,
+  });
+}
+
 /** Manifest and snapshot are compiled into the same immutable asset release. */
 export function createSiteWorker<Env extends SiteEnv>(options: {
   manifest: SiteAssetManifest;
@@ -151,21 +177,7 @@ export function createSiteWorker<Env extends SiteEnv>(options: {
   const productionAlias = productionHost?.startsWith('www.') ? productionHost.slice(4) : productionHost ? `www.${productionHost}` : undefined;
   const merchandising=readMerchandising(manifest.merchandising)??{};
   const catalogGifts = createCatalogGiftsHandler({ snapshot, manifest, now });
-  const localKeyword = snapshotKeywordSearch(snapshot,merchandising);
-  const adapters = options.searchAdapters;
-  let derivedSemantic: DerivedSemanticSearch | null | undefined;
-  if (Object.hasOwn(manifest, 'semanticCatalog')) {
-    try { derivedSemantic = createDerivedSemanticSearch(snapshot, manifest.semanticCatalog, options.repairedPublicIds, options.legacyPublicFieldsSha256); }
-    catch { derivedSemantic = null; } // Invalid proof cannot open legacy semantic serving.
-  }
-  const search = adapters ? createSearchHandler({
-    catalogRevision: manifest.catalogRevision, adapters: localKeyword ? {
-      ...adapters, storage: env => ({ ...adapters.storage(env), keyword: localKeyword }),
-      // Explicit GA4/PostHog search events already cover the public interaction.
-      // Do not write a redundant D1 diagnostic for immutable keyword results.
-      diagnostic: undefined,
-    } : adapters, now, semanticBudgetScope: options.semanticBudgetScope, derivedSemantic,merchandising,
-  }) : undefined;
+  let search:ReturnType<typeof createCatalogSearch<Env>>|undefined;
 
   function finish(response: Response, env: Env, request: Request): Response {
     const headers = new Headers(response.headers);
@@ -327,7 +339,11 @@ export function createSiteWorker<Env extends SiteEnv>(options: {
           if (!releaseIdentity) return respond(json({ error: 'Release identity unavailable' }, 503));
           return respond(json(releaseIdentity));
         }
-        if (path === '/api/search-products') return respond(search ? await search(request, env) : json({ error: 'Search unavailable' }, 503));
+        if (path === '/api/search-products') {
+          if(!options.searchAdapters)return respond(json({error:'Search unavailable'},503));
+          search??=createCatalogSearch(snapshot,manifest,options.searchAdapters,options);
+          return respond(await search(request,env));
+        }
         if (path === '/api/catalog-gifts') return respond(catalogGifts(request));
         if (path === '/api/search-demand') return respond(productionOrigin === 'https://stupid.gifts' && manifest.dataKind === 'catalog'
           ? await recordSearchDemand(request, env, now()) : new Response(null, { status: 403 }));

@@ -32,8 +32,9 @@ export async function stageOwnedPublicProjection(input:{db:CatalogD1;owner:Mutat
   if(packet.rows.length!==packet.receipt.product_count||packet.rows.some(row=>row.catalog_revision!==revision)
     ||sha256(JSON.stringify(packet.rows))!==packet.receipt.projection_sha256)throw Error('prune_projection_changed');
   const target=(await db.prepare(`SELECT EXISTS(SELECT 1 FROM catalog_public_products WHERE catalog_revision=?) populated,
-    EXISTS(SELECT 1 FROM sqlite_schema WHERE type='view' AND name='catalog_public_products') compact WHERE ${gate.sql}`)
-    .bind(revision,...gate.params).all<{populated:number;compact:number}>()).results;
+    EXISTS(SELECT 1 FROM sqlite_schema WHERE type='view' AND name='catalog_public_products') compact,
+    EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_detail_plan') details WHERE ${gate.sql}`)
+    .bind(revision,...gate.params).all<{populated:number;compact:number;details:number}>()).results;
   if(target.length!==1)throw Error('prune_owner_mismatch');
   const partial=target[0].populated===0?[]:await readOwnedProjection(db,owner,revision,packet.rows.map(row=>String(row.public_id)).sort(),options);
   const expected=new Map(packet.rows.map(row=>[row.public_id,row]));
@@ -69,5 +70,6 @@ export async function stageOwnedPublicProjection(input:{db:CatalogD1;owner:Mutat
     offset+=inserted;
   }
   await verifyOwnedPublicProjection(db,owner,packet);
-  return{copied:copied.length,inserted:packet.rows.length-present.size-copied.length};
+  return{copied:copied.length,inserted:packet.rows.length-present.size-copied.length,
+    ...(target[0].compact&&target[0].details?{detailPlan:true}:{})};
 }

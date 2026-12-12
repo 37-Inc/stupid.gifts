@@ -8,6 +8,9 @@ import {runtimeDigest,runtimeOverlayKey} from '../lib/catalog/runtime-catalog.ts
 import {createRuntimeCatalogReader} from '../workers/site/runtime-data.ts';
 import {createContentRequestStore} from '../lib/catalog/content-admin.ts';
 import {applyRuntimeCollection} from '../lib/catalog/runtime-collections.ts';
+import {DERIVED_SEARCH_PROFILE,semanticVectorIdentity,semanticPublicFields,semanticVectorMetadata} from '../lib/catalog/semantic-profile.ts';
+import {canonicalJson} from '../lib/catalog/canonical-json.ts';
+import {createDerivedSemanticSearch} from '../workers/site/derived-search.ts';
 
 const uuid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,source='a'.repeat(40);
 const product=n=>({id:'B'+String(n).padStart(9,'0'),publicId:uuid(n),slug:'desk-goose-'+n,title:'Magnetic desk goose '+n,
@@ -36,6 +39,34 @@ async function fixture(t){
   const env={RUNTIME_CATALOG_ENABLED:'true',DB:db,CATALOG_DATA:{async get(key){const bytes=objects.get(key.replace(/^catalog-v1\//,''));return bytes?{async arrayBuffer(){return new Uint8Array(bytes).buffer;}}:null;}}};
   return{sql,db,store,objects,events,time,snapshot,publish,env,loseAck(){lost=true;}};
 }
+test('trim stale seed lookups without losing a restored exact match or accepting a forged one',async t=>{
+  const {store,snapshot}=await fixture(t);
+  const entries=await Promise.all(snapshot.products.map(async p=>{
+    const input={publicId:p.publicId,productId:p.id,publicFieldsSha256:await runtimeDigest(canonicalJson(semanticPublicFields(p))),
+      inputSha256:'1'.repeat(64),originalNativeSha256:'2'.repeat(64),derivedNativeSha256:'3'.repeat(64),
+      receiptSha256:'4'.repeat(64),sourceFactsHash:'5'.repeat(64)};
+    return {...input,vectorId:await semanticVectorIdentity(input)};
+  }));
+  const catalog={schemaVersion:1,indexName:'offline-derived',profile:DERIVED_SEARCH_PROFILE,entries};
+  const exportSeed=async (snapshot,semanticCatalog)=> (await exportRuntimeCatalog({snapshot,semanticCatalog,
+    releaseId:'semantic-test',sourceCodeSha:source,store})).data;
+  const changed=structuredClone(snapshot),p=changed.products[0];
+  const match={id:entries[0].vectorId,metadata:semanticVectorMetadata(entries[0]),score:.9};
+  p.title='Changed desk toy';
+  const reduced=await exportSeed(changed,catalog);
+  assert.equal(reduced.semanticCatalog.entries.length,catalog.entries.length-1);
+  assert.ok(catalog.entries.some(e=>e.vectorId===match.id));
+  const resolve=(data,m)=>createDerivedSemanticSearch(data.snapshot,data.semanticCatalog,
+    data.repairedSemanticIds,data.legacySemanticFieldsSha256).resolve([m]);
+  assert.deepEqual(await resolve(reduced,match),[]);
+  const restored=await exportSeed(snapshot,reduced.semanticCatalog);
+  assert.equal((await resolve(restored,match))[0].product.id,p.id);
+  assert.deepEqual(await resolve(restored,{...match,metadata:{...match.metadata,inputSha256:'0'.repeat(64)}}),[]);
+  const broken=structuredClone(catalog);
+  broken.entries.find(e=>e.vectorId===match.id).inputSha256='0'.repeat(64);
+  await assert.rejects(exportSeed(changed,broken),/semantic_vector_identity_mismatch/);
+});
+
 test('concurrent readers share one protected load, propagate failure and recover on the next request',async t=>{
   const f=await fixture(t);await f.publish(f.snapshot);
   const read=createRuntimeCatalogReader(()=>f.time.now),tasks=[],ctx={waitUntil(task){tasks.push(task);}};

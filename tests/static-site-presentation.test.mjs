@@ -46,6 +46,10 @@ test("related gifts prefer meaningful object and interest matches over generic g
   assert.deepEqual(select(subject).map(p => p.id), select(subject).map(p => p.id));
   assert.equal(select(subject).some(p => p.id === subject.id), false);
   assert.equal(JSON.stringify(products), before);
+  // Encountering a word first must not win a tie. Repeats count only once.
+  const ranked = [make("first", "Statue", []), make("second", "Frogs", [])];
+  assert.deepEqual(createRelatedGiftSelector(ranked)(make("third", "Frog Frog Statue", [])), ranked);
+  assert.deepEqual(createRelatedGiftSelector(ranked)(subject, 1), [ranked[0]]);
   assert.deepEqual(createRelatedGiftSelector([subject])(subject), []);
   assert.deepEqual(createRelatedGiftSelector([make("unrelated", "Silicone Ladle", [])])(subject), []);
   assert.doesNotThrow(() => createRelatedGiftSelector([{ id: "no-tags", title: "Small cup" }])(subject));
