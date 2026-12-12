@@ -141,17 +141,18 @@ export function exactProductAdmissionPhase(asins) {
  * 10,000 is the existing captured-catalog transport bound, not an admission quota.
  */
 export function validateCatalogAutomation(value) {
+  const validIds = (ids, limit) => Array.isArray(ids) && ids.length <= limit
+    && new Set(ids).size === ids.length && ids.every(id => typeof id === 'string' && ASIN.test(id));
   if (!value || typeof value !== 'object' || Array.isArray(value)
-    || Object.keys(value).sort().join(',') !== `discovery,${Object.hasOwn(value,'leadAsins')?'leadAsins,':''}refreshIds,schemaVersion${Object.hasOwn(value,'searchTopics')?',searchTopics':''}`
+    || Object.keys(value).some(key => !['discovery','leadAsins','recentRejects','refreshIds','schemaVersion','searchTopics'].includes(key))
     || value.schemaVersion !== 1 || typeof value.discovery !== 'boolean'
-    || !Array.isArray(value.refreshIds) || value.refreshIds.length > 10000
-    || new Set(value.refreshIds).size !== value.refreshIds.length || value.refreshIds.some(id => typeof id !== 'string' || !ASIN.test(id)))
+    || !validIds(value.refreshIds, 10000))
     throw new Error('catalog_automation_invalid');
-  if(value.leadAsins!==undefined&&(!Array.isArray(value.leadAsins)||value.leadAsins.length>10
-    ||new Set(value.leadAsins).size!==value.leadAsins.length||value.leadAsins.some(id=>typeof id!=='string'||!ASIN.test(id)))
+  if(value.leadAsins!==undefined&&!validIds(value.leadAsins, 10)
+    ||value.recentRejects!==undefined&&!validIds(value.recentRejects, 420)
     ||value.searchTopics!==undefined&&(!Array.isArray(value.searchTopics)||value.searchTopics.length>2
       ||new Set(value.searchTopics).size!==value.searchTopics.length||value.searchTopics.some(topic=>searchDemandTopic(topic)!==topic))
-    ||!value.discovery&&(value.leadAsins?.length||value.searchTopics?.length))throw new Error('catalog_automation_invalid');
+    ||!value.discovery&&(value.leadAsins?.length||value.recentRejects?.length||value.searchTopics?.length))throw new Error('catalog_automation_invalid');
   return structuredClone(value);
 }
 
@@ -170,6 +171,7 @@ export function automatedCatalogPhases(value, options = {}) {
   }
   if (policy.discovery) phases.push({ ...parseArgs(['--theme-limit', '6', '--per-theme', '10', '--max-new', '60', '--backfill-limit', '0']),
     discoveryNewOnly: true, enrichSelectedExisting: false, discoveryRunKey: runId, deactivateMissing: false,
+    dailyDiscovery: { day: /^daily-(\d{4}-\d{2}-\d{2})-/.exec(runId)?.[1], recentRejects: policy.recentRejects ?? [] },
     ...(policy.leadAsins?.length?{discoveryLeadAsins:policy.leadAsins}:{}),...(policy.searchTopics?.length?{discoverySearchTopics:policy.searchTopics}:{}) });
   return phases;
 }

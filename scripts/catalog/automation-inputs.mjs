@@ -42,18 +42,32 @@ export async function loadAutomationMerchandising(options){
  */
 export async function loadAutomationDiscoveryInputs({runtime,db,now=Date.now()}){
   let leads=[];try{leads=await optional(runtime,path.join(runtime.care,'campaigns/research-leads.json'),[]);}catch{/* optional */}
-  const existing=new Set((await db.prepare('SELECT id FROM products').all()).results.map(p=>p.id));
   const fresh=Array.isArray(leads)?leads.filter(lead=>Number.isFinite(Date.parse(lead.observedAt))
     &&Date.parse(lead.observedAt)<=now&&Date.parse(lead.observedAt)>now-7*86400000
     &&(!lead.endsAt||Number.isFinite(Date.parse(lead.endsAt))&&Date.parse(lead.endsAt)>now)):[];
   // Advertised rates only order which leads we inspect; they confer NO boost.
   const percentage=value=>{const match=String(value).match(/^(\d+(?:\.\d+)?)\s*%?$/);return match?Number(match[1]):0;};
   fresh.sort((a,b)=>percentage(b.advertisedRate)-percentage(a.advertisedRate)||String(a.campaignKey).localeCompare(String(b.campaignKey)));
+  const existing=new Set(fresh.length?(await db.prepare('SELECT id FROM products').all()).results.map(p=>p.id):[]);
   const leadAsins=[...new Set(fresh.flatMap(lead=>Array.isArray(lead.discoveryAsins)?lead.discoveryAsins:lead.asins??[]))]
     .filter(id=>typeof id==='string'&&/^[A-Z0-9]{10}$/.test(id)&&!existing.has(id)).slice(0,10);
   let topics=[];try{const report=(await db.prepare(searchDemandReportSql(7)).all()).results;
     topics=report.filter(row=>Number(row.completed_searches)>=3&&Number(row.zero_result_searches)+Number(row.sparse_searches)>=2)
       .map(row=>searchDemandTopic(row.topic)).filter(Boolean).slice(0,2);
   }catch{/* Telemetry cannot prevent ordinary discovery. */}
-  return{leadAsins,searchTopics:topics};
+  // One full theme cycle, pinned with the run so retries don't reselect from live history.
+  let recentRejects=[];
+  try {
+    const since=new Date(now-7*86400000).toISOString().slice(0,10);
+    // Discovery runs last (at most 60 judgments + 60 persistence events).
+    // Keep runs outermost so SQLite seeks each indexed tail, not the entire journal.
+    const rows=await db.prepare(`SELECT DISTINCT i.external_id AS id
+      FROM catalog_runs r CROSS JOIN catalog_run_items i ON i.run_id=r.id
+      WHERE r.started_at >= ? AND r.mode='daily' AND r.status='completed' AND r.dry_run=0
+        AND i.sequence > (SELECT max(sequence)-120 FROM catalog_run_items WHERE run_id=r.id)
+        AND i.decision='reject' AND json_extract(i.source_record_json,'$.stage')='editorial_admission'
+      ORDER BY i.external_id LIMIT 420`).bind(since).all();
+    recentRejects=rows.results.map(row=>row.id).filter(id=>typeof id==='string'&&/^[A-Z0-9]{10}$/.test(id));
+  } catch { /* Optional history must not block discovery. */ }
+  return{leadAsins,searchTopics:topics,...(recentRejects.length?{recentRejects}:{})};
 }

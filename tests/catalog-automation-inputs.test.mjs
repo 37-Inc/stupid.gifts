@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
 import {loadAutomationDiscoveryInputs,loadAutomationMerchandising} from '../scripts/catalog/automation-inputs.mjs';
 const NOW=Date.parse('2026-11-06T20:00:00.000Z');
 function runtime(value){return{care:'/owned/care',state:{async bytes(){if(value instanceof Error)throw value;return Buffer.from(JSON.stringify(value));}}};}
@@ -19,6 +20,24 @@ test('absent/stale campaigns and unavailable telemetry do not block ordinary dis
   assert.deepEqual(await loadAutomationDiscoveryInputs({runtime:runtime(missing),db,now:NOW}),{leadAsins:[],searchTopics:[]});
   const stale=[{campaignKey:'a',observedAt:'2026-10-01T12:00:00.000Z',asins:['B000000003']}];
   assert.deepEqual((await loadAutomationDiscoveryInputs({runtime:runtime(stale),db,now:NOW})).leadAsins,[]);
+});
+test('without campaign leads, read only recent completed visual rejections, not the products table',async t=>{
+  const sqlite=new DatabaseSync(':memory:');
+  t.after(()=>sqlite.close());
+  sqlite.exec(`
+    CREATE TABLE catalog_runs(id,started_at,mode,status,dry_run);
+    CREATE TABLE catalog_run_items(sequence INTEGER PRIMARY KEY,run_id,external_id,decision,source_record_json);
+    INSERT INTO catalog_runs VALUES ('ok','2026-10-30','daily','completed',0),
+      ('old','2026-10-29','daily','completed',0),('failed','2026-11-05','daily','failed',0);
+    INSERT INTO catalog_run_items(run_id,external_id,decision,source_record_json) VALUES
+      ('ok','B000000001','reject','{"stage":"editorial_admission"}'),
+      ('ok','B000000002','defer','{"stage":"editorial_admission"}'),
+      ('ok','B000000003','reject','{"stage":"other"}'),
+      ('old','B000000004','reject','{"stage":"editorial_admission"}'),
+      ('failed','B000000005','reject','{"stage":"editorial_admission"}');`);
+  const db={prepare:sql=>({bind:since=>({all:()=>({results:sqlite.prepare(sql).all(since)})})})};
+  const inputs=await loadAutomationDiscoveryInputs({runtime:runtime([]),db,now:NOW});
+  assert.deepEqual(inputs.recentRejects,['B000000001']);
 });
 test('unverified campaign metadata never produces a monetary boost',async()=>{
   const db={prepare(){return{bind(){return this;},async all(){return{results:[]};}};}};

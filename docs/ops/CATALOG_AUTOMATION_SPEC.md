@@ -86,8 +86,14 @@ Process in this order:
    Do not fill a quota with ordinary products or truncate approved work merely
    to satisfy an arbitrary admission count.
 
-Begin with a modest finite collection comparable to today's six search calls;
-expand based on novelty, useful admissions and measured cost. Two to five good
+Ordinary mornings rotate six searches through 42 mixed themes using the saved
+Pacific day. Demand topics and a fresh campaign batch replace slots, never add
+requests. After availability and exact identity checks, send at most 18 products
+to visual review (128 reviews in the Dec 5–11 baseline week). When oversubscribed,
+take one result per source in turn, using the supplier's order. Exact ASINs
+rejected by visual review in the past week go last, never on a blacklist.
+Overflow is deferred before paid work. This does not limit staff additions,
+refreshes or the number of approved products published. Two to five good
 additions daily is an initial expectation, not a minimum, ceiling or promise.
 Successful saved collection is never refetched merely to resume enrichment.
 
