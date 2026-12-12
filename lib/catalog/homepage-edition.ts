@@ -12,6 +12,9 @@ const fallbackReasons=new Set([
   'homepage_brief_failed','homepage_selection_failed','homepage_validation_failed','homepage_save_failed',
   'editorial_dispatch_uncertain','editorial_storage_unconfirmed','editorial_response_invalid','editorial_response_incomplete',
   'editorial_homepage_invalid','editorial_homepage_repeated_design','editorial_weekly_anchor_changed',
+  'editorial_homepage_anchors_invalid','editorial_homepage_replacements_invalid','editorial_homepage_too_few_picks',
+  'editorial_homepage_timeout','editorial_homepage_rate_limited','editorial_homepage_image_error',
+  'editorial_homepage_connection_error','editorial_homepage_provider_error',
   'editorial_homepage_missing_photo','editorial_homepage_insufficient','editorial_homepage_input_changed',
 ]);
 export function homepageFallbackReason(reason:unknown,fallback='homepage_editor_unavailable'):string{

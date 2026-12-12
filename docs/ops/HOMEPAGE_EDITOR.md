@@ -29,7 +29,7 @@ placement. Unknown creation dates are not labelled new.
 
 **Daily mix rule (roadmap-lbbz1.43): funny first, earnings on close calls,
 freshness last.** The existing photo editor chooses six weekly anchors and
-nominates 18–30 different daily jokes in groups of equal comic merit, strongest
+nominates 18–30 different daily jokes (aim for 24) in groups of equal comic merit, strongest
 group first. It sees photos, canonical copy and prior anchors, not money or
 exposure. Code fills 18 slots in group order. Within each group it prefers:
 
@@ -38,7 +38,8 @@ exposure. Code fills 18 slots in group order. Within each group it prefers:
 3. The editor's original order.
 
 The judge chooses from the actual candidate IDs. A repeated or unknown spare
-is skipped, never guessed. During the week, eligible anchors keep their slots
+is skipped, never guessed. Empty groups or surplus nominations alone do not
+invalidate a complete selection. During the week, eligible anchors keep their slots
 unless the editor reports a presentation problem; moving an anchor into the
 daily nominations does not remove it. If that leaves too few rotations, other
 gifts the judge nominated as anchors are the last spares. Without 24 distinct
@@ -134,6 +135,9 @@ Evening photo care simply carries the saved names forward. New admissions get a
 complete factual name in the existing short-copy draft/review calls, not another
 model stage. Never invent the missing tail of a truncated supplier title.
 
+The hosted log distinguishes invalid selections, timeouts, connection failures,
+rate limits, image errors and other provider responses without recording raw errors.
+An unresolved dispatch stays spent: no retry, even for a known failure category.
 If optional editorial work fails, proceed with normal catalog care: preparation
 reuses the last accepted edition, then the reviewed source seed if necessary.
 Unavailable picks are replaced from the remaining public catalog. Never ask
