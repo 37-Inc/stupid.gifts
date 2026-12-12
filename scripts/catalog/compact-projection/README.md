@@ -40,4 +40,10 @@ deployment or PR runs them against a provider. The current table still works.
    steady growth and account-wide Free limits before considering a downgrade.
 
 Local checks: `node --import tsx --test tests/catalog-runtime-delta.test.mjs tests/catalog-public-projections.test.mjs tests/staging-cloudflare-runner.test.mjs`.
-Local workerd counters are not provider billing evidence.
+The local D1 rehearsal runs the real migrations through a disposable
+Miniflare binding. It tests incomplete staging, a late failure in the same
+batch, recovery, per-edition text search and a new edition after removing
+only the fixture's originals. For a local capacity measurement run
+`CATALOG_FULL_CAPACITY=1 node --import tsx --test tests/catalog-compact-d1.test.mjs`.
+The small fixture runs in CI. Neither uses a Cloudflare account or token.
+Local workerd counters are not provider billing or production recovery evidence.
