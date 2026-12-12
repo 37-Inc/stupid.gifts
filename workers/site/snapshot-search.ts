@@ -1,6 +1,6 @@
 import type { CatalogSnapshot } from '../../lib/catalog/types.ts';
 import { persistentPublicProduct } from '../../lib/catalog/display.ts';
-import { catalogSearchTerms } from '../../lib/catalog/search-terms.ts';
+import { catalogIndexTerms, catalogSearchTerms } from '../../lib/catalog/search-terms.ts';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
 import type { SearchStorage } from './bindings.ts';
 import {appealPriority,usableCommissionPriority,merchandisingForProduct,productTitleView} from '../../lib/catalog/merchandising.ts';
@@ -16,7 +16,7 @@ export function snapshotKeywordSearch(snapshot: CatalogSnapshot,merchandising:Me
   products.forEach((product, id) => {
     for (const [value, weight] of [[product!.title, 4], [product!.humorTags?.join(' ') || '', 2],
       [product!.description, 1]] as const) {
-      for (const term of catalogSearchTerms(value)) {
+      for (const term of catalogIndexTerms(value)) {
         let matches = index.get(term);
         if (!matches) index.set(term, matches = new Map());
         matches.set(id, Math.max(weight, matches.get(id) || 0));

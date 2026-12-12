@@ -4,6 +4,18 @@ import {rankHybridResults} from '../lib/catalog/hybrid-ranking.ts';
 import {readMerchandising} from '../lib/catalog/merchandising.ts';
 import {snapshotKeywordSearch} from '../workers/site/snapshot-search.ts';
 const p=(id,title='Fishing gift',description='A fishing gift.')=>({id,title,description,rankScore:.99});
+
+test('generic humor cannot crowd out a topic at retrieval or win through merchandising', async () => {
+  const brush = { ...p('brush', 'Funny cat brush', 'A novelty brush.'), source: 'amazon', eligibleUntil: null };
+  const golf = { ...p('golf', 'Desktop golf', 'A miniature putting green.'), source: 'amazon', eligibleUntil: null };
+  const signals = { brush: { appeal: 'standout', commissionPriority: 3, commissionUntil: '2027-01-01T00:00:00Z' } };
+  const now = new Date('2026-12-01');
+  const keyword = snapshotKeywordSearch({ catalogRevision: 'r', products: [brush, golf] }, signals);
+  assert.equal((await keyword('funny golf gifts', 1, now, 'r'))[0].id, 'golf');
+  assert.equal((await keyword('funny gifts', 1, now, 'r'))[0].id, 'brush');
+  assert.equal(rankHybridResults('funny golf gifts', [golf], [brush], signals, now.getTime())[0].id, 'golf');
+});
+
 test('full ANN page cannot bury an exact literal product; overlap strengthens rank fusion',()=>{
   const exact=p('vase','Raw chicken vase'),generic=p('mug','Chicken mug');
   assert.equal(rankHybridResults('raw chicken vase',[exact],[generic,exact])[0].id,'vase');

@@ -35,12 +35,18 @@ test('long queries discard conversational filler without losing literal short qu
   assert.deepEqual(catalogSearchTerms('dad who loves grilling'), ['dad', 'grill']);
   assert.deepEqual(catalogSearchTerms('gifts for her'), ['women']);
   assert.deepEqual(catalogSearchTerms('gifts'), ['gift']);
+  assert.deepEqual(catalogSearchTerms('Funny golf gifts'), ['golf']);
+  assert.deepEqual(catalogSearchTerms('something ridiculous for an office desk'), ['office', 'desk']);
+  assert.deepEqual(catalogSearchTerms('weird gifts for someone who loves cooking'), ['cook']);
+  assert.deepEqual(catalogSearchTerms('funny gag gifts'), ['funny', 'gag']);
   assert.deepEqual(catalogSearchTerms('café'), ['café']);
   assert.deepEqual(catalogSearchTerms('constructor'), ['constructor']);
   let params;
   const db = { prepare(sql) { assert.match(sql, /bm25/); return { bind(...args) { params = args; return this; }, async all() { return {results: []}; } }; } };
   await keywordSearchRevision(db, 'a gift for dad who likes golf', 36, new Date(), 'test');
   assert.equal(params[0], '"dad"* OR "golf"*');
+  await keywordSearchRevision(db, 'funny golf gifts', 36, new Date(), 'test');
+  assert.equal(params[0], '"golf"*');
   await keywordSearchRevision(db, '" OR * NOT /', 36, new Date(), 'test');
   assert.doesNotMatch(params[0], /\* NOT|\/|\bOR\s+\*/);
 });
