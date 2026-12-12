@@ -51,15 +51,16 @@ export async function runtimeFixture(t){
   return{directory,output,worker,request,env,data,head,collections,objects,lookups,publish,time,products};
 }
 
-test('cold detail plan reads only accepted rows and refuses changed heads, deadlines and bodies',async t=>{
+test('cold detail plan survives unrelated app builds but not incompatible or stale catalog data',async t=>{
   const {createRuntimeCatalogReader}=await import('../workers/site/runtime-data.ts');
   const {detailPlanStatements}=await import('../scripts/catalog/compact-projection/detail-plan.ts');
   const {readDetailPlan}=await import('../workers/site/detail-plan.ts');
   const f=await runtimeFixture(t),at=f.time.now,base=f.products[0];
+  f.data.sourceCodeSha='b'.repeat(40); // Catalog published by a different build.
   delete f.data.disclosures;
   const expiresAt=new Date(at+60000).toISOString();
-  const overlay={...base,imageUrl:'https://m.media-amazon.com/images/I/OFFLINE-TEST.jpg',eligibleUntil:expiresAt,persistent:base};
-  const bytes=new TextEncoder().encode(JSON.stringify([overlay])+'\n'),sha256=await runtimeDigest(bytes);
+  const overlays=f.products.map(p=>({...p,imageUrl:'https://m.media-amazon.com/images/I/OFFLINE-TEST.jpg',eligibleUntil:expiresAt,persistent:p}));
+  const bytes=new TextEncoder().encode(JSON.stringify(overlays)+'\n'),sha256=await runtimeDigest(bytes);
   f.data.overlays=[{sha256,expiresAt}];f.objects.set(`catalog-v1/public-overlays/${Date.parse(expiresAt)}/${sha256}.json`,bytes);
   await f.publish();
   const view=await createRuntimeCatalogReader(()=>at)(f.env);
@@ -83,29 +84,46 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   const plans=await detailPlanStatements(db,view,at);
   const writes=(await db.batch(plans)).reduce((n,r)=>n+r.meta.rows_written,0);
   let reads;
-  const measured={prepare:sql=>({bind:(...args)=>({all:async()=>{
+  const measured={prepare:sql=>!sql.includes('catalog_detail_plan')?f.env.DB.prepare(sql):({bind:(...args)=>({all:async()=>{
     const response=await db.prepare(sql).bind(...args).all();reads=response.meta.rows_read;return response;
   }})})};
   const path='/gifts/'+base.slug;
-  const get=(url=path)=>f.worker.fetch(new Request('https://stupid.gifts'+url),{...f.env,DB:measured,DETAIL_PLAN_ENABLED:'true'});
+  const get=(url=path,method='GET')=>f.worker.fetch(new Request('https://stupid.gifts'+url,{method}),{...f.env,DB:measured,DETAIL_PLAN_ENABLED:'true'});
   const before=f.lookups.length;
-  const fast=await get(),query=await get(path+'?q=offline');
+  const fast=await get();
   assert.equal(fast.status,200);
+  assert.equal(f.lookups.length,before,'Compatible app builds must not load the whole catalog');
+  const query=await get(path+'?q=offline');
   assert.equal(fast.headers.get('X-Detail-Plan'),null);
-  assert.equal((await get(path+'?utm_medium=qa')).headers.get('X-Detail-Plan'),'hit');
+  const head=await get(path+'?utm_medium=qa','HEAD');
+  assert.equal(head.headers.get('X-Detail-Plan'),'hit');
+  assert.equal(head.body,null);
   assert.equal(query.headers.get('X-Robots-Tag'),'noindex, follow');
   assert.equal(f.lookups.length,before);
   t.diagnostic(JSON.stringify({writes,reads}));
   assert.ok(reads<25);
   assert.equal(fast.headers.get('X-Catalog-Revision'),catalogRevision);
-  const reference=await f.request(path);
-  assert.equal(await fast.text(),await reference.text());
-  const check=(time=at,code=source)=>readDetailPlan(db,base.slug,code,()=>time);
+  const check=(time=at)=>readDetailPlan(db,base.slug,()=>time);
+  const html=await fast.text();
+  const {props}=await check();
+  assert.deepEqual(props.photoSlots,[base,...props.related].map(p=>p.id));
+  assert.ok(props.photoSlots.length<=4);
+  // Both unversioned and newer plans must fall back to the normal renderer.
+  await db.exec("UPDATE catalog_detail_plan SET common_json=json_remove(common_json,'$.format')");
+  assert.equal(await check(),undefined);
+  await db.exec("UPDATE catalog_detail_plan SET common_json=json_set(common_json,'$.format','future-format')");
+  const fallback=await get(path+'?utm_medium=qa');
+  assert.equal(fallback.headers.get('X-Detail-Plan'),null);
+  assert.ok(f.lookups.length>before);
+  assert.equal(html,await fallback.text());
+  await db.batch(plans);
+  await db.exec("UPDATE catalog_runtime_publications SET data_sha256='unrelated'");
+  assert.equal(await check(),undefined);
+  await db.prepare('UPDATE catalog_runtime_publications SET data_sha256=?').bind(dataSha256).run();
   await db.prepare("UPDATE catalog_projection_receipts SET snapshot_sha256='unrelated'").run();
   assert.equal(await check(),undefined);
   await db.prepare('UPDATE catalog_projection_receipts SET snapshot_sha256=?').bind(f.head.public_snapshot_sha256).run();
   assert.ok(await check());
-  assert.equal(await check(at,'b'.repeat(40)),undefined);
   assert.equal(await check(Date.parse(expiresAt)),undefined);
   await db.prepare('UPDATE catalog_runtime_head SET version=version+1').run();
   assert.equal(await check(),undefined);
