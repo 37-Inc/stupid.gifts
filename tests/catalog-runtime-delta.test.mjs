@@ -266,6 +266,24 @@ for(const compact of [false,true])test(`COMPOSED ${compact?'compact':'legacy'}: 
   assert.ok(f.reads.slice(before).every(q=>!q.includes('catalog_vector_deliveries')&&!q.includes('embedding_native_base64')));
   t.diagnostic(JSON.stringify({fixturePublicProducts:3001,...f.stats(),supplierCalls:0,modelCalls:0,privateInventoryScans:0,nativeReads:0}));
 });
+test('compact cutover requires the enabled head, matching receipts and resolved build in production',async t=>{
+  const f=await publicationFixture(t),{sql}=f;
+  const staged=await prepareRuntimeDeltaPublication(f.input);
+  await commitPreparedRuntimeDelta({...f.input,handoffSha256:staged.handoffSha256});
+  sql.exec(await compactSQL('prepare'));
+  const fill=sql.prepare(await compactSQL('backfill')),activate=await compactSQL('activate');
+  for(const row of sql.prepare('SELECT catalog_revision FROM catalog_projection_receipts').all())fill.run(row.catalog_revision);
+  sql.exec("UPDATE catalog_mutation_scopes SET environment='production'");
+  assert.throws(()=>sql.exec(activate),/malformed JSON/,'staging build cannot certify production');
+  sql.exec('SAVEPOINT missing_head; DELETE FROM catalog_runtime_head');
+  assert.throws(()=>sql.exec(activate),/malformed JSON/,'missing production head');
+  sql.exec("ROLLBACK TO missing_head; RELEASE missing_head; UPDATE catalog_mutation_scopes SET environment='staging'");
+  sql.exec('UPDATE catalog_runtime_head SET enabled=0');
+  assert.throws(()=>sql.exec(activate),/malformed JSON/,'disabled head');
+  sql.exec('UPDATE catalog_runtime_head SET enabled=1');
+  sql.exec(activate);
+  assert.equal(sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,'delta-live');
+});
 test('short commit fences source or predecessor drift and commits neither a receipt nor partial head',async t=>{
   for(const drift of ['source','head']){
     const f=await publicationFixture(t),staged=await prepareRuntimeDeltaPublication(f.input);

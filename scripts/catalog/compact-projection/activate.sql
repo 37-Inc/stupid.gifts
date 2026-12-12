@@ -6,11 +6,17 @@ SELECT json(CASE WHEN
   EXISTS(SELECT 1 FROM catalog_mutation_scopes WHERE phase='idle' AND external_pending=0) AND
   NOT EXISTS(SELECT 1 FROM catalog_build_requests WHERE state IN('pending','building','activating')) AND
   NOT EXISTS(SELECT 1 FROM catalog_runs WHERE status='running') AND
-  NOT EXISTS(SELECT 1 FROM catalog_runtime_head h
-    LEFT JOIN catalog_runtime_publications r ON h.release_id=r.release_id
-    LEFT JOIN publication_receipts p ON p.release_id=h.release_id AND r.catalog_revision=p.catalog_revision
-    LEFT JOIN catalog_projection_receipts c ON c.catalog_revision=p.catalog_revision
-    WHERE c.catalog_revision IS NULL) AND
+  -- Only an isolated staging rehearsal can lack a published head.
+  ((NOT EXISTS(SELECT 1 FROM catalog_runtime_head) AND
+    EXISTS(SELECT 1 FROM catalog_mutation_scopes WHERE environment='staging')) OR
+   EXISTS(SELECT 1 FROM catalog_runtime_head h
+    JOIN catalog_runtime_publications r ON h.release_id=r.release_id
+    JOIN publication_receipts p ON p.release_id=h.release_id AND p.catalog_revision=r.catalog_revision
+    JOIN catalog_projection_receipts c ON c.catalog_revision=p.catalog_revision AND c.snapshot_sha256=r.source_snapshot_sha256
+    JOIN catalog_build_requests b ON b.request_id=r.request_id AND b.release_id=h.release_id
+    JOIN catalog_mutation_scopes s ON s.environment=b.environment
+    WHERE h.enabled=1 AND r.handoff_sha256 IS NOT NULL AND b.state='resolved'
+      AND b.source_revision=r.catalog_revision AND b.dispatch_reference='runtime:'||r.data_sha256)) AND
   NOT EXISTS(SELECT 1 FROM catalog_projection_receipts r WHERE r.product_count!=
     (SELECT count(*) FROM catalog_public_products p WHERE p.catalog_revision=r.catalog_revision)) AND
   (SELECT count(*) FROM catalog_public_products)=(SELECT count(*) FROM catalog_public_members) AND
