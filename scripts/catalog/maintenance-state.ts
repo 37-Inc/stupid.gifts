@@ -3,7 +3,7 @@ import { createCatalogSnapshot, createPersistentCatalogProduct, persistentDispla
   validatePublicCatalogProduct } from '../../lib/catalog/snapshot.ts';
 import type { DisplayRights, PersistentCatalogProduct, ProductRights, SnapshotProductInput } from '../../lib/catalog/types.ts';
 import { isPurchasableAvailability, hasReviewedGiftShortCopy } from '../../lib/gift-slugs.ts';
-import { editorialSourceHash } from '../ops/catalog-editorial-core.mjs';
+import { buildProductEmbeddingText, editorialSourceHash } from '../ops/catalog-editorial-core.mjs';
 import { normalizedEditorialFacts, originalEditorialEquivalent } from '../../lib/catalog/editorial-equivalence.ts';
 import { canonicalDescriptionEmbeddingInput } from '../../lib/catalog/presentation.ts';
 import {catalogPhoto} from '../../lib/catalog/product-photos.ts';
@@ -113,10 +113,11 @@ export function maintenanceSlugs(product: SemanticProduct, publicId: string): st
   return [base, ...[8,12,16,20,24,28,32].map(length => `${base.slice(0,159-length)}-${hex.slice(0,length)}`)];
 }
 
-/** Same five fields/order as the existing runner's buildProductEmbeddingText. */
+/** New proofs use the approved display name. Accept older exact inputs only
+ * as recorded; serving still requires a match to the actual published copy. */
 export function maintenanceEmbeddingText(p: SemanticProduct, verifiedText?: string): string {
-  const canonical=canonicalDescriptionEmbeddingInput(p);
-  if(verifiedText===canonical)return canonical;
+  if(verifiedText!==undefined&&(verifiedText===buildProductEmbeddingText(p)
+    ||verifiedText===canonicalDescriptionEmbeddingInput(p)))return verifiedText;
   return [p.punnyTitle,p.title,p.wittyDescription,p.sourceQuery,p.humorTags?.join(' ')].filter(Boolean).join('. ');
 }
 export function staffListing(p:SemanticProduct){

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {validDisplayTitle as completeProductName} from '../../lib/catalog/merchandising.ts';
+import {canonicalDescriptionEmbeddingInput} from '../../lib/catalog/presentation.ts';
 export {completeProductName};
 
 export const EDITORIAL_PROMPT_VERSION = 'catalog-editorial-v2';
@@ -169,6 +170,24 @@ export function validateShortDescription(product, value) {
   const evidenceMatches = listingEvidenceTerms(product, 3).filter(term => writtenTerms.has(term)).length;
   if (evidenceMatches < 2) reasons.push('insufficient_listing_specificity');
   return { approved: reasons.length === 0, reasons, wordCount: words, evidenceMatches };
+}
+
+// A reviewed name lives in punnyTitle. The supplier title remains untouched
+// for source hashes, rechecks and older approvals that had no naming step.
+export function reviewedShortTitle(product) {
+  if (product.editorialPromptVersion !== SHORT_COPY_PROMPT_VERSION
+    && product.editorialPromptVersion !== PREVIOUS_TITLE_VERSION) return product.title;
+  return completeProductName(product.punnyTitle) ? product.punnyTitle : null;
+}
+
+export function buildProductEmbeddingText(product) {
+  if (product.editorialStatus === 'short_ready' && product.wittyDescription) {
+    const title = reviewedShortTitle(product);
+    if (title && title !== product.title) {
+      return canonicalDescriptionEmbeddingInput({...product, title, description: product.wittyDescription});
+    }
+  }
+  return canonicalDescriptionEmbeddingInput(product);
 }
 
 export function hasCurrentApprovedCopy(product) {

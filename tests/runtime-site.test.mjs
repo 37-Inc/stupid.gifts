@@ -542,6 +542,27 @@ test('runtime repaired-copy exclusion also rejects legacy provider-metadata fall
   assert.equal((await createDerivedSemanticSearch(display,catalog,[],originalFields).resolve([match(await entry(display.products[0],'canonical-short-description-v2'))])).length,1);
 });
 
+test('canonical search bypasses page preparation and never reuses results across staff edits',async t=>{
+  const {createRuntimeSite}=await import('../workers/site/runtime-site.tsx');
+  const f=await runtimeFixture(t);
+  const data={...f.data,get assets(){throw Error('search must not build page routes');}};
+  let view={data,head:{version:1,catalogRevision:data.snapshot.catalogRevision},collections:{}};
+  const app=createRuntimeSite({codeSha:source,releaseId:'fixture',manifestSha256:'b'.repeat(64),
+    clientPath:'/app/client.js',cssPath:'/app/client.css',readView:async()=>view});
+  const url='https://stupid.gifts/api/search-products?q=desk';
+  const search=async()=>{
+    const res=await app.fetch(new Request(url),f.env);
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('X-Catalog-Revision'),view.head.catalogRevision);
+    return (await res.json()).results;
+  };
+  const first=await search();assert.ok(first.length);assert.deepEqual(await search(),first);
+  const products=data.snapshot.products.filter(p=>p.id!==first[0].id);
+  view={...view,head:{...view.head,version:2},data:{...f.data,snapshot:{...data.snapshot,products}}};
+  assert.ok((await search()).every(p=>p.id!==first[0].id));
+  assert.equal((await app.fetch(new Request(url,{method:'POST'}),f.env)).status,405);
+});
+
 test('actual workerd survives a cold search ending early, then serves search, SSR and feed shards',async t=>{
   const f=await runtimeFixture(t),mf=new Miniflare(convertV4MiniflareOptions({
     // End the first request context while its catalog read is outstanding.

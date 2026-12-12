@@ -7,7 +7,7 @@ import type {RuntimeCatalogData,RuntimeCatalogAsset} from '../../lib/catalog/run
 import type {CatalogSnapshot,PublicCatalogProduct,SafeHeldProduct,SiteAssetManifest} from '../../lib/catalog/types.ts';
 import type {CatalogObjectStore} from './r2-object-store.ts';
 import {persistentPublicProduct} from '../../lib/catalog/display.ts';
-import {semanticPublicFields} from '../../lib/catalog/semantic-profile.ts';
+import {semanticPublicFields,verifySemanticCatalogIdentities} from '../../lib/catalog/semantic-profile.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {catalogPhoto} from '../../lib/catalog/product-photos.ts';
 
@@ -54,13 +54,24 @@ export async function exportRuntimeCatalog(input:{snapshot:CatalogSnapshot;relea
     if(signal){const {appeal,variantGroup,commissionPriority,commissionUntil}=signal;
       const item={...(appeal?{appeal}:{}),...(variantGroup?{variantGroup}:{}),...(commissionPriority?{commissionPriority,commissionUntil}: {})};
       if(Object.keys(item).length)merchandising[p.id]=item;}}
+  const legacySemanticFieldsSha256=Object.fromEntries(await Promise.all(source.products.flatMap(p=>{
+    const base=persistentPublicProduct(p);return base?[base]:[];}).map(async p=>[p.publicId,await runtimeDigest(canonicalJson(semanticPublicFields(p)))])));
+  // Trim only the runtime lookup, never the immutable seed or provider index.
+  // A changed legacy hash cannot pass the serving check. Restored matches use
+  // the existing metadata path with the same identity and current-copy proof.
+  let semanticCatalog=input.semanticCatalog;
+  if(semanticCatalog){
+    const verified=await verifySemanticCatalogIdentities(semanticCatalog);
+    const entries=verified.entries.filter(e=>e.inputRecipe||legacySemanticFieldsSha256[e.publicId]===e.publicFieldsSha256);
+    // An empty seed is not a valid v1 catalog. Preserve the binding in that case.
+    if(entries.length)semanticCatalog={...verified,entries};
+  }
   const data:RuntimeCatalogData={schemaVersion:1,releaseId:input.releaseId,sourceCodeSha:input.sourceCodeSha,snapshot,
     productOrder:source.products.map(p=>p.publicId),overlays,assets:input.assets??{},
     repairedSemanticIds:source.products.filter(p=>hasRepairedSemanticCopy(p)||p.persistent&&hasRepairedSemanticCopy(p.persistent)).map(p=>p.publicId),
-    legacySemanticFieldsSha256:Object.fromEntries(await Promise.all(source.products.flatMap(p=>{
-      const base=persistentPublicProduct(p);return base?[base]:[];}).map(async p=>[p.publicId,await runtimeDigest(canonicalJson(semanticPublicFields(p)))]))),
+    legacySemanticFieldsSha256,
     ...(input.homepage?{homepage:input.homepage}:{}),...(input.merchandising?{merchandising}:{}),
-    ...(input.semanticCatalog?{semanticCatalog:input.semanticCatalog}:{}),...(input.disclosures?{disclosures:input.disclosures}:{})};
+    ...(semanticCatalog?{semanticCatalog}:{}),...(input.disclosures?{disclosures:input.disclosures}:{})};
   const bytes=runtimeDataBytes(data),dataSha256=await runtimeDigest(bytes),publicSnapshotSha256=await runtimeDigest(JSON.stringify(snapshot)+'\n');
   await input.store.putImmutable('public-catalog/'+dataSha256+'.json',bytes);
   return{data,dataSha256,publicSnapshotSha256,sourceSnapshotSha256:await runtimeDigest(JSON.stringify(source)+'\n'),retention};

@@ -5,7 +5,7 @@ import {createRuntimeCatalogReader} from './runtime-data.ts';
 import {readDetailPlan} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
-import {createSiteWorker} from './index.ts';
+import {createCatalogSearch,createSiteWorker} from './index.ts';
 import {d1SearchAdapters} from './d1-search.ts';
 import type {SiteEnv} from './bindings.ts';
 import type {CatalogSnapshot,PublicCatalogProduct,SiteAssetManifest} from '../../lib/catalog/types.ts';
@@ -101,6 +101,10 @@ export async function runtimePublicAsset(request:Request,env:RuntimeSiteEnv,view
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'Content-Type':asset.contentType,'Cache-Control':`public, max-age=${seconds}, s-maxage=${seconds}, must-revalidate`,
     ETag:'"'+asset.sha256+'"','X-Content-Type-Options':'nosniff'}});
 }
+function searchOptions(view:RuntimeCatalogView,now:()=>number){
+  return {semanticBudgetScope:{environment:'production' as const,index:'stupid-gifts-production'},now,
+    repairedPublicIds:view.data.repairedSemanticIds,legacyPublicFieldsSha256:view.data.legacySemanticFieldsSha256};
+}
 export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOptions,'releaseId'|'codeSha'>,now:()=>number){
   const snapshot=view.data.snapshot,merchandising=readMerchandising(view.data.merchandising)??{},at=now();
   const products=selectedProducts(snapshot,at,merchandising),edition=collection(view,'homepage').edition??view.data.homepage;
@@ -154,9 +158,7 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
     ...(view.data.semanticCatalog?{semanticCatalog:view.data.semanticCatalog}:{})};
   // Search and related-gift indexes are only used by API and product requests.
   const buildApi=()=>createSiteWorker<RuntimeSiteEnv>({snapshot,manifest,canonicalOrigin:ORIGIN,searchAdapters:d1SearchAdapters,
-    semanticBudgetScope:{environment:'production',index:'stupid-gifts-production'},now,
-    feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at),
-    repairedPublicIds:view.data.repairedSemanticIds,legacyPublicFieldsSha256:view.data.legacySemanticFieldsSha256});
+    ...searchOptions(view,now),feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at)});
   let api:ReturnType<typeof buildApi>,related:ReturnType<typeof createRelatedGiftSelector>;
   const bySlug=new Map(products.map(p=>[p.slug,p])),byId=new Map(products.map(p=>[p.publicId,p]));
   const names=new Set([...Object.keys(SHOW_PRESETS),...Object.keys(view.collections).map(name=>name.replace(/^\/collections\//,''))].filter(name=>/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)&&name!=='homepage'&&name!=='active-show'));
@@ -262,6 +264,8 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
   const now=options.now??Date.now,read=options.readView??createRuntimeCatalogReader(now);
   const appAssets=new Set([options.clientPath,options.cssPath,...(options.brandOgPath?[options.brandOgPath]:[]),'/fonts/inter-latin.woff2','/fonts/OFL.txt','/favicon.ico','/images/gift-placeholder.svg']);
   let cached:{view:RuntimeCatalogView;collections:string;prepared:Promise<Prepared>;until:number}|undefined;
+  // A new head, staff edit or overlay expiry gives the reader a new view.
+  const searches=new WeakMap<RuntimeCatalogView,ReturnType<typeof createCatalogSearch<RuntimeSiteEnv>>>();
   return{async fetch(request:Request,env:RuntimeSiteEnv,ctx?:RuntimeContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname;
     let catalogRevision:string|undefined;
@@ -316,6 +320,16 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       const view=await read(env,ctx);catalogRevision=view.head.catalogRevision;
       if(path.startsWith(PRODUCT_PHOTO_ROOT))return finish(await serveProductMedia(request,url,view,env.PRODUCT_MEDIA,now));
       if(options.handleRequest){const result=await options.handleRequest(request,env,view);if(result)return finish(result);}
+      // The canonical API doesn't need to build browse feeds, photos, guides or SSR routes.
+      // Keep aliases and staging on their original redirect and authentication paths.
+      if(path==='/api/search-products'&&url.origin===ORIGIN&&env.ENVIRONMENT==='production'){
+        let search=searches.get(view);
+        if(!search){
+          search=createCatalogSearch<RuntimeSiteEnv>(view.data.snapshot,view.data,d1SearchAdapters,searchOptions(view,now));
+          searches.set(view,search);
+        }
+        return finish(await search(request,env));
+      }
       if(path==='/.well-known/catalog-release.json'||path==='/.well-known/runtime-catalog.json'){
         if(!['GET','HEAD'].includes(request.method))return finish(new Response(null,{status:405,headers:{Allow:'GET, HEAD'}}));
         if(env.ENVIRONMENT==='production'&&url.origin!==ORIGIN)return finish(new Response(null,{status:308,headers:{Location:ORIGIN+path,'Cache-Control':'no-store'}}));

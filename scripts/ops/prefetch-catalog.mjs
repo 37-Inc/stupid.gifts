@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createPostgresCatalogMaintenanceStore } from './catalog-maintenance-postgres.mjs';
-import { canonicalDescriptionEmbeddingInput, refreshedShortCopy, sameProductTitle } from '../../lib/catalog/presentation.ts';
+import { refreshedShortCopy, sameProductTitle } from '../../lib/catalog/presentation.ts';
 import OpenAI from 'openai';
 import amazonCreators from '../../lib/amazon-creators.js';
 import { hydrateLocalAmazonCreatorsEnv } from './amazon-creators-env.mjs';
@@ -15,6 +15,7 @@ import {
   EDITORIAL_PROMPT_VERSION,
   GIFT_NAME_RULES,
   EDITORIAL_READY_STATUSES,
+  buildProductEmbeddingText,
   editorialCandidateBlock,
   editorialSourceHash,
   editorialWordCount,
@@ -622,10 +623,6 @@ function normalizeQualityScore(value, fallback) {
   }
 
   return Math.max(0.05, Math.min(0.98, Number(parsed.toFixed(4))));
-}
-
-function buildProductEmbeddingText(product) {
-  return canonicalDescriptionEmbeddingInput(product);
 }
 
 async function modelStage(stages,stage,input,load){
