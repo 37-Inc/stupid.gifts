@@ -32,6 +32,18 @@ test('projects only approved display fields, immutable and explicitly synthetic/
   assert.throws(() => { result.products[0].title = 'mutated'; }, TypeError);
 });
 
+test('snapshot and standalone product validation detach nested data without freezing the input', () => {
+  const raw = structuredClone(snapshot(product(), rights(product())));
+  raw.products[0].humorTags = ['desk'];
+  const full = validateCatalogSnapshot(raw, now);
+  const one = validatePublicCatalogProduct(raw.products[0], now, true);
+  raw.products[0].humorTags.push('other');
+  for (const item of [one, full.products[0]]) {
+    assert.deepEqual(item.humorTags, ['desk']);
+    assert.throws(() => item.humorTags.push('mutated'), TypeError);
+  }
+});
+
 test('missing, unrecognized, or mismatched rights fail closed and never emit merchant content', () => {
   for (const grants of [{}, { ...rights(product()), title: { basis: 'owned', reference: 'proof', value: 'wrong' } }]) {
     const result = snapshot(product(), grants);

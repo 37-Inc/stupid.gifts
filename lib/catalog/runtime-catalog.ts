@@ -30,9 +30,11 @@ export async function runtimeDigest(bytes:Uint8Array|string){
 export function readRuntimeCatalogData(value:unknown):RuntimeCatalogData{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('runtime_catalog_invalid');
   const data=value as RuntimeCatalogData;
+  if(!Array.isArray(data.productOrder))throw Error('runtime_catalog_invalid');
+  const orderedIds=new Set(data.productOrder);
   if(Object.keys(data).some(key=>!['schemaVersion','releaseId','sourceCodeSha','snapshot','homepage','merchandising','semanticCatalog','assets','productOrder','overlays','disclosures','repairedSemanticIds','legacySemanticFieldsSha256'].includes(key))
     ||data.schemaVersion!==1||!KEY.test(data.releaseId)||!/^[a-f0-9]{40}$/.test(data.sourceCodeSha)||!data.assets
-    ||typeof data.assets!=='object'||Array.isArray(data.assets)||!Array.isArray(data.productOrder)||new Set(data.productOrder).size!==data.productOrder.length
+    ||typeof data.assets!=='object'||Array.isArray(data.assets)||orderedIds.size!==data.productOrder.length
     ||data.productOrder.some(id=>typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))||!Array.isArray(data.overlays)
     ||data.overlays.some(ref=>!ref||Object.keys(ref).sort().join(',')!=='expiresAt,sha256'||!HASH.test(ref.sha256)
       ||!Number.isFinite(Date.parse(ref.expiresAt))||new Date(ref.expiresAt).toISOString()!==ref.expiresAt))throw Error('runtime_catalog_invalid');
@@ -40,9 +42,9 @@ export function readRuntimeCatalogData(value:unknown):RuntimeCatalogData{
   if(snapshot.dataKind!=='catalog')throw Error('runtime_catalog_fixture_forbidden');
   if(snapshot.products.some(p=>p.eligibleUntil!==null||p.persistent))throw Error('runtime_catalog_base_has_finite_content');
   if(data.repairedSemanticIds!==undefined&&(!Array.isArray(data.repairedSemanticIds)||new Set(data.repairedSemanticIds).size!==data.repairedSemanticIds.length
-    ||data.repairedSemanticIds.some(id=>!data.productOrder.includes(id))))throw Error('runtime_catalog_metadata_invalid');
+    ||data.repairedSemanticIds.some(id=>!orderedIds.has(id))))throw Error('runtime_catalog_metadata_invalid');
   if(data.legacySemanticFieldsSha256!==undefined&&(!data.legacySemanticFieldsSha256||typeof data.legacySemanticFieldsSha256!=='object'||Array.isArray(data.legacySemanticFieldsSha256)
-    ||Object.entries(data.legacySemanticFieldsSha256).some(([id,value])=>!data.productOrder.includes(id)||!HASH.test(value))))throw Error('runtime_catalog_metadata_invalid');
+    ||Object.entries(data.legacySemanticFieldsSha256).some(([id,value])=>!orderedIds.has(id)||!HASH.test(value))))throw Error('runtime_catalog_metadata_invalid');
   if(data.disclosures!==undefined&&(!data.disclosures||typeof data.disclosures!=='object'||Array.isArray(data.disclosures)
     ||Object.values(data.disclosures).some(value=>typeof value!=='string'||value.length>2000)))throw Error('runtime_catalog_metadata_invalid');
   if(data.homepage!==undefined&&!readHomepageEdition(data.homepage)||data.merchandising!==undefined&&!readMerchandising(data.merchandising))throw Error('runtime_catalog_metadata_invalid');

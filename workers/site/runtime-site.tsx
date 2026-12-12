@@ -14,7 +14,7 @@ import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {productTitleView,readMerchandising} from '../../lib/catalog/merchandising.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
-import {guides,selectGuideProducts,guideSchema} from '../../static-site/lib/guides.ts';
+import {guides,createGuideSelector,guideSchema} from '../../static-site/lib/guides.ts';
 import {createRelatedGiftSelector} from '../../static-site/lib/related-gifts.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
 import {SHOW_PRIORITY_COUNT} from '../../static-site/lib/show-lineup.ts';
@@ -139,11 +139,12 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
   for(const p of snapshot.products){const base=persistentPublicProduct(p);routes['/gifts/'+p.slug]={...pageRoute('/gifts/'+p.slug),
     eligibleUntil:p.eligibleUntil,persistentIndexable:Boolean(base)};}
   for(const p of snapshot.heldProducts)routes[p.path]={...pageRoute(p.path,false),state:'held'};
-  const guideProducts=new Map<string,PublicCatalogProduct[]>();
+  const selectGuide=createGuideSelector({...snapshot,products},at);
+  const guideProducts=new Map<string,ReturnType<typeof selectGuide>>();
   for(const guide of guides){
-    const picks=selectGuideProducts({...snapshot,products},guide,at);
-    guideProducts.set(guide.slug,picks);
-    routes['/gift-guides/'+guide.slug]=pageRoute('/gift-guides/'+guide.slug,picks.length>0);
+    const selection=selectGuide(guide);
+    guideProducts.set(guide.slug,selection);
+    routes['/gift-guides/'+guide.slug]=pageRoute('/gift-guides/'+guide.slug,selection.available);
   }
   const listedGuides=guides.filter(guide=>routes['/gift-guides/'+guide.slug].indexable);
   const manifest:SiteAssetManifest={schemaVersion:1,dataKind:'catalog',sourceMode:'stupid-production',siteIdentitySha256:'0'.repeat(64),releaseId:options.releaseId,codeSha:options.codeSha,
@@ -151,11 +152,13 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
     productCount:snapshot.products.length,slugCount:snapshot.products.length+snapshot.heldProducts.length+snapshot.slugHistory.length,vectorSyncWatermark:0,priorReleaseId:null,
     checksums:Object.fromEntries(Object.entries(view.data.assets).map(([path,asset])=>[path,asset.sha256])),routes,retention:null,merchandising,
     ...(view.data.semanticCatalog?{semanticCatalog:view.data.semanticCatalog}:{})};
-  const api=createSiteWorker<RuntimeSiteEnv>({snapshot,manifest,canonicalOrigin:ORIGIN,searchAdapters:d1SearchAdapters,
+  // Search and related-gift indexes are only used by API and product requests.
+  const buildApi=()=>createSiteWorker<RuntimeSiteEnv>({snapshot,manifest,canonicalOrigin:ORIGIN,searchAdapters:d1SearchAdapters,
     semanticBudgetScope:{environment:'production',index:'stupid-gifts-production'},now,
     feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at),
     repairedPublicIds:view.data.repairedSemanticIds,legacyPublicFieldsSha256:view.data.legacySemanticFieldsSha256});
-  const bySlug=new Map(products.map(p=>[p.slug,p])),byId=new Map(products.map(p=>[p.publicId,p])),related=createRelatedGiftSelector(ranked);
+  let api:ReturnType<typeof buildApi>,related:ReturnType<typeof createRelatedGiftSelector>;
+  const bySlug=new Map(products.map(p=>[p.slug,p])),byId=new Map(products.map(p=>[p.publicId,p]));
   const names=new Set([...Object.keys(SHOW_PRESETS),...Object.keys(view.collections).map(name=>name.replace(/^\/collections\//,''))].filter(name=>/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)&&name!=='homepage'&&name!=='active-show'));
   const showIds=(name:string)=>{
     const ids=collection(view,name).ids;if(Array.isArray(ids))return ids.filter((id):id is string=>typeof id==='string');
@@ -164,7 +167,9 @@ async function prepare(view:RuntimeCatalogView,options:RuntimeSiteOptions,now:()
   };
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
-  return{snapshot,products,cards,version,pages,guideProducts,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,api,bySlug,byId,related,names,showIds,activeName,listedGuides};
+  return{snapshot,products,cards,version,pages,guideProducts,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
+    get api(){return api??=buildApi();},
+    get related(){return related??=createRelatedGiftSelector(ranked);}};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -204,11 +209,11 @@ function page(path:string,view:RuntimeCatalogView,p:Prepared,options:RuntimeSite
   else if(path==='/gift-guides'){props.kind='guides';title='Funny gift guides';description='Find the right kind of stupid gift.';}
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
-    if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)??[];title=guide.metadataTitle??guide.title;description=guide.intro;
+    if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=guide.intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
     if(product){props.kind='product';props.products=[product];props.related=p.related(product);title=shortProductName(product.title);description=product.description;
-      props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.some(pick=>pick.id===product.id)).slice(0,2);
+      props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
       schema=buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()));}
     else if(p.snapshot.heldProducts.some(item=>item.path===path)||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
