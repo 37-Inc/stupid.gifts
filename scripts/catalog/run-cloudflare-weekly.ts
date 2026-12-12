@@ -18,7 +18,7 @@ import { deliverOwnedOutboxEvent, deliverOwnedApprovedCohortVector, deliverOwned
 import { canonicalJson, sha256 } from './migration.ts';
 import { decodePgvectorSendBase64 } from './pgvector-binary.ts';
 import { openRunWorkspace, readRunWorkspace, WORKSPACE_BLOB_LIMITS } from './run-workspace.ts';
-import type { ArtifactRef, BudgetReservation, BudgetSettlement, ConfirmedUsage, RetentionPolicy, RunWorkspace, RunWorkspaceOptions, WorkspaceCheckpoint, PublicationFinishBudget } from './run-workspace.ts';
+import type { ArtifactRef, BudgetReservation, BudgetSettlement, ConfirmedUsage, RequestCharge, RetentionPolicy, RunWorkspace, RunWorkspaceOptions, WorkspaceCheckpoint, PublicationFinishBudget } from './run-workspace.ts';
 import { executePublication, validatePublicationConfig } from './publish-release.ts';
 import {publishRuntimeCatalog,readAcceptedRuntimeHandoff,applyReviewedRuntimeHomepage} from './publish-runtime-catalog.ts';
 import {prepareRuntimeDeltaPublication,commitPreparedRuntimeDelta} from './runtime-delta-publication.ts';
@@ -230,14 +230,25 @@ function finalization(input:Record<string,unknown>) {
 // This never buffers product writes, owner changes, receipts or failed calls.
 export function pairApplicationUsage(ws:Pick<RunWorkspace,'reserveBudget'|'settleBudget'>){
   let pending:ConfirmedUsage|undefined;
+  let intent:((charge:RequestCharge)=>Promise<boolean>)|undefined;
   const take=()=>{const last=pending;pending=undefined;return last;};
   const save=async(last?:ConfirmedUsage)=>{
     if(last)await ws.settleBudget(last.id,{status:'known',usage:last.usage});
   };
   return {
+    // Apply is serial. Both maintenance and telemetry start with an accounted
+    // D1 preflight. Commit its reservation with the intent BEFORE sending it.
+    beforeRequest(commit:(charge:RequestCharge)=>Promise<boolean>){
+      if(intent)throw Error('application_intent_pending');
+      intent=commit;
+    },
     async reserveBudget(request:BudgetReservation){
-      const previous=take();
-      try{await ws.reserveBudget(request,previous);}
+      const previous=take(),commit=intent;intent=undefined;
+      try{
+        if(commit&&await commit({type:'reserve',reservation:request,...(previous?{previousUsage:previous}:{})}))return;
+        // Replayed intents already have a durable checkpoint, not a new charge.
+        await ws.reserveBudget(request,previous);
+      }
       catch(error){await save(previous);throw error;}
     },
     async settleBudget(id:string,result:BudgetSettlement){
@@ -621,7 +632,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
     }
     const hydrationOwner=saved?await recoverMarkedReviewedActivation({db,workspace:ws,saved:{sha256:saved.sha256,checkpoint:cp},config:config.publication,
       retry:reviewedUploadRetry,finishAuthorization:finish?.authorization}):null;
-    const write=async(patch:Partial<WorkspaceCheckpoint>,journal?:unknown)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value,journal);
+    const write=async(patch:Partial<WorkspaceCheckpoint>,journal?:unknown,charge?:RequestCharge)=>{const value={...cp,...patch};const next=await ws.writeCheckpoint(saved?.sha256||null,value,journal,charge);
       saved=next;cp=next.checkpoint;await dependencies.checkpointSaved?.({workspace:ws,checkpoint:next});};
     if(cp.phase==='phase_failed'&&dependencies.repairSavedAdmission){
       await repairSavedAdmissionFromOutputs({ws,db,config,configSha256:options.configSha256,now,checkpoint:cp,write});
@@ -725,7 +736,13 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         const cursor=applying={current:owner};await write({owner});
         let capturedIntent:unknown=null;
         let intentJournalMs=0;
+        const paired=config.cadence&&config.publication.runtimeCatalog?.mode==='public-delta'&&!finish?pairApplicationUsage(ws):null;
         const beforeMutation=async(input:Parameters<typeof journal.beforeMutation>[0])=>{
+          if(paired&&accounting===paired){
+            // The combined write is measured once under applicationD1Reserve.
+            paired.beforeRequest(charge=>journal.beforeMutation(input,(value:unknown)=>write({owner:input.owner},value,charge)));
+            return;
+          }
           const started=performance.now();
           try{await journal.beforeMutation(input);}finally{intentJournalMs+=performance.now()-started;}
         };
@@ -741,7 +758,6 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           beforeMutation});
         const run=async()=>{
           const applicationStarted=performance.now(),d1Start=db.queryTimings();
-          const paired=config.cadence&&config.publication.runtimeCatalog?.mode==='public-delta'&&!finish?pairApplicationUsage(ws):null;
           accounting=paired??ws;
           const results=[],warnings=[],timingsMs:Record<string,number>={},merchandising:Record<string,unknown>={},changed=new Set<string>(),admitted=new Set<string>();
           try{

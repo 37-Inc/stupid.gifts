@@ -43,8 +43,12 @@ the previous response's row counts. The last counts flush on exit, including
 errors. Unknown responses are recorded immediately. A hard stop between calls
 can leave the last row counts unknown, never zero: the request and statement
 charges were already saved before dispatch. Product receipts, ownership and
-retry checks are unchanged. Compare **reserve + settle** time across versions;
-the combined write is timed under reserve.
+retry checks are unchanged. On a new mutation, the preflight reservation and
+its intent now share one journal checkpoint. D1 waits for the conditional
+head commit. An already recorded intent still needs a new reservation for
+each request. Compare **reserve + settle + intent journal** across versions:
+the shared write is timed once under reserve. Compare full and photo runs
+separately and normalize by application requests.
 
 ### November 11 speed and clock changes
 

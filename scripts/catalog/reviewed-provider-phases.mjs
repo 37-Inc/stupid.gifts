@@ -22,7 +22,7 @@ export function createReviewedPhaseJournal({ initial, read, put, save, readRecei
     || !state.entries || !state.mutations || !Array.isArray(state.receipts)
     || Object.values(state.entries).some(ref => !validRef(ref)) || state.receipts.some(ref => !validRef(ref)))
     throw Error('reviewed_journal_invalid');
-  const commit = async next => { await save(copy(next)); state = next; };
+  const commit = async (next, persist = save) => { await persist(copy(next)); state = next; };
   return {
     snapshot: () => copy(state),
     async read(key) { return state.entries[key] ? read(state.entries[key]) : undefined; },
@@ -62,16 +62,17 @@ export function createReviewedPhaseJournal({ initial, read, put, save, readRecei
       }
       throw Error('reviewed_embedding_unconfirmed');
     },
-    async beforeMutation(input) {
+    async beforeMutation(input, persist = save) {
       if (!/^[a-f0-9]{64}$/.test(input.operationId) || !/^[a-f0-9]{64}$/.test(input.inputSha256)
         || !Number.isSafeInteger(input.owner?.epoch) || input.owner.phase !== 'writing') throw Error('reviewed_mutation_invalid');
       const prior = state.mutations[input.operationId];
       if (prior) {
         if (prior.inputSha256 !== input.inputSha256 || !sameOwner(prior.owner, input.owner) || prior.owner.epoch > input.owner.epoch)
           throw Error('reviewed_mutation_conflict');
-        return;
+        return false;
       }
-      await commit({ ...state, mutations: { ...state.mutations, [input.operationId]: copy(input) } });
+      await commit({ ...state, mutations: { ...state.mutations, [input.operationId]: copy(input) } }, persist);
+      return true;
     },
     async usage() {
       const ledger = createUsageLedger(), unknown = [];
