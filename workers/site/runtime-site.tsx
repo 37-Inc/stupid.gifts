@@ -2,7 +2,7 @@ import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
-import {readDetailPlan} from './detail-plan.ts';
+import {readDetailPlan,type DetailCommon} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
 import {createCatalogSearch,createSiteWorker} from './index.ts';
@@ -169,7 +169,8 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   };
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
-  return{snapshot,products,cards,version,pages,guideProducts,virtual,photos,photoLookup:index,photoIndex:photoShard?photoBase+'/photos.json':null,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
+  const common:DetailCommon={version,poolSize:random.length,photoIndex:photoShard?photoBase+'/photos.json':null};
+  return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
     get api(){return api??=buildApi();},
     get related(){return related??=createRelatedGiftSelector(ranked);}};
 }
@@ -190,10 +191,10 @@ function detailMetadata(product:PublicCatalogProduct,path:string,now:()=>number)
   const title=shortProductName(product.title),description=product.description;
   return {title,description,schema:buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()))};
 }
-export function page(path:string,view:RuntimeCatalogView,p:Prepared,options:Pick<RuntimeSiteOptions,'analytics'>,now:()=>number){
-  const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,version:p.version,next:null,poolSize:p.cards.slice(0,48).length,
-    action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:options.analytics===true,
-    disclosures:view.data.disclosures??{},photoIndex:p.photoIndex,photoSlots:p.photoSlots,eligibleUntil:null};
+export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>number){
+  const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,...p.common,next:null,
+    action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:false,
+    disclosures:view.data.disclosures??{},photoSlots:p.photoSlots,eligibleUntil:null};
   let title='That gift wandered off.',description='We couldn’t find that page.',status=200,indexable=true,schema:unknown;
   const browse=p.pages.get(path);
   if(browse){props.kind='home';props.page=browse.number;props.cards=browse.cards;props.next=browse.next;indexable=props.cards.length>0;
@@ -227,14 +228,18 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,options:Pick
   if(props.kind==='missing'){status=404;indexable=false;}
   // Reuse the server's already-resolved, URL-free lookup for the initial grid.
   // Bound HTML growth; later cards can still fetch the full versioned index.
-  const initialPhotos=Object.fromEntries([...props.products,...props.cards,...(props.related??[])].slice(0,24)
+  const visible=[...props.products,...props.cards,...(props.related??[])];
+  const initialPhotos=Object.fromEntries(visible.slice(0,24)
     .flatMap(product=>Object.hasOwn(p.photoLookup.products,product.id)?[[product.id,p.photoLookup.products[product.id]]]:[]));
   if(Object.keys(initialPhotos).length)props.initialPhotoIndex={...p.photoLookup,products:initialPhotos};
-  props.eligibleUntil=earliestCatalogExpiry([...props.products,...props.cards,...(props.related??[])]);
+  if(props.kind==='product')props.photoSlots=Object.keys(initialPhotos);
+  props.eligibleUntil=earliestCatalogExpiry(visible);
   return{props,title,description,status,indexable,schema};
 }
 
-async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptions,now:()=>number,canonical:string,indexable:boolean,og?:string){
+async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptions,now:()=>number,url:URL,production:boolean,og=options.brandOgPath){
+  const canonical=ORIGIN+url.pathname,indexable=production&&value.indexable&&!url.searchParams.has('q');
+  value.props.analytics=production&&options.analytics===true;
   // Only the Worker renders HTML. The publisher computes links without
   // starting React's browser message channel in the Node process.
   const {renderToReadableStream}=await import('react-dom/server.browser');
@@ -307,12 +312,11 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       if(!cached&&env.DETAIL_PLAN_ENABLED==='true'&&env.RUNTIME_CATALOG_ENABLED==='true'&&env.CATALOG_DATA
         &&url.origin===ORIGIN&&path.startsWith('/gifts/')&&['GET','HEAD'].includes(request.method)){
         try{
-          const hint=await readDetailPlan(env.DB,path.slice(7),options.codeSha,now);
+          const hint=await readDetailPlan(env.DB,path.slice(7),now);
           if(hint){
-            const {props}=hint,product=props.products[0],canonical=ORIGIN+path;
-            props.analytics=options.analytics===true&&env.ENVIRONMENT==='production';
-            const response=await renderPage({props,...detailMetadata(product,path,now),status:200,indexable:hint.indexable},options,now,canonical,
-              hint.indexable&&!url.searchParams.has('q')&&env.ENVIRONMENT==='production',hint.og??options.brandOgPath);
+            const {props,indexable,og}=hint;
+            const response=await renderPage({props,...detailMetadata(props.products[0],path,now),status:200,indexable},
+              options,now,url,env.ENVIRONMENT==='production',og);
             if(hint.until>now()){
               if(url.searchParams.get('utm_medium')==='qa')response.headers.set('X-Detail-Plan','hit');
               catalogRevision=props.catalogRevision;return finish(response);
@@ -385,11 +389,9 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         return finish(json(virtual.value));
       }
       if(path.startsWith('/catalog/')||path.startsWith('/images/')||path.startsWith('/og/')||path.startsWith('/safe/')||path.startsWith('/data/'))return finish(json({error:'Not found'},404));
-      const value=page(path,view,p,options,now),canonical=ORIGIN+path;
-      value.props.analytics=options.analytics===true&&env.ENVIRONMENT==='production';
+      const value=page(path,view,p,now);
       if(path==='/random-gift'&&url.searchParams.has('gift')){value.status=404;value.indexable=false;value.props.kind='missing';}
-      const indexable=value.indexable&&!url.searchParams.has('q')&&env.ENVIRONMENT==='production';
-      const og=await pageOg(view,value.props,now())??options.brandOgPath;
+      const og=await pageOg(view,value.props,now());
       if(value.props.kind==='show'&&!url.searchParams.has('ids')&&!url.searchParams.has('q')){
         // These are the same finite entries the photo shards serve, not durable
         // product fields. Only the no-store saved lineup gets first-row URLs.
@@ -399,7 +401,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         }));
         if(Object.keys(photos).length)value.props.initialShowPhotos=photos;
       }
-      return finish(await renderPage(value,options,now,canonical,indexable,og));
+      return finish(await renderPage(value,options,now,url,env.ENVIRONMENT==='production',og));
     }catch(error){
       const message=error instanceof Error?error.message:'',errorCode=/^(?:runtime_catalog|runtime_app|runtime_site)_[a-z0-9_]{1,80}$/.test(message)?message:'runtime_site_unavailable';
       console.error(JSON.stringify({state:'runtime_site_error',errorCode}));

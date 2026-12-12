@@ -248,7 +248,7 @@ test('detail lookup stays invisible until commit and goes stale after a staff ed
   f.sql.exec(await compactSQL('detail-plan'));
   const staged=await prepareRuntimeDeltaPublication(f.input);
   const slug=f.args.previous.products[0].slug;
-  const read=()=>readDetailPlan(f.db,slug,f.input.codeSha,()=>Date.parse(next));
+  const read=()=>readDetailPlan(f.db,slug,()=>Date.parse(next));
   assert.equal(f.sql.prepare('SELECT count(*) n FROM catalog_detail_plan').get().n,32);
   assert.equal(await read(),undefined);
   await commitPreparedRuntimeDelta({...f.input,handoffSha256:staged.handoffSha256});

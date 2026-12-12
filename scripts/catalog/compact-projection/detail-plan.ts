@@ -1,14 +1,10 @@
-import {BUCKETS,detailBucket} from '../../../workers/site/detail-plan.ts';
-import type {DetailCommon,DetailHint} from '../../../workers/site/detail-plan.ts';
+import {BUCKETS,DETAIL_PLAN_FORMAT,detailBucket,type DetailHint} from '../../../workers/site/detail-plan.ts';
 import {prepare,page,pageOg} from '../../../workers/site/runtime-site.tsx';
-import type {RuntimeCatalogView} from '../../../workers/site/runtime-data.ts';
-import {runtimeDigest} from '../../../lib/catalog/runtime-catalog.ts';
-import type {RuntimeCatalogData} from '../../../lib/catalog/runtime-catalog.ts';
+import {currentCollections,type RuntimeCatalogView} from '../../../workers/site/runtime-data.ts';
+import {runtimeDigest,type RuntimeCatalogData} from '../../../lib/catalog/runtime-catalog.ts';
 import type {CatalogSnapshot} from '../../../lib/catalog/types.ts';
 import {runtimePresentation} from '../../../lib/catalog/runtime-presentation.ts';
-import {currentCollections} from '../../../workers/site/runtime-data.ts';
-import {mutationAssertion} from '../../../lib/catalog/mutation-fence.ts';
-import type {MutationOwner} from '../../../lib/catalog/mutation-fence.ts';
+import {mutationAssertion,type MutationOwner} from '../../../lib/catalog/mutation-fence.ts';
 import {catalogDeadline} from '../../../lib/catalog/display.ts';
 import type {CatalogD1} from '../../../lib/catalog/storage/d1.ts';
 
@@ -32,15 +28,12 @@ export async function stageDetailPlan(db:CatalogD1,owner:MutationOwner,data:Runt
 export async function detailPlanStatements(db:CatalogD1,view:RuntimeCatalogView,at:number){
   const {head,data}=view;
   if(Object.keys(data.disclosures??{}).length)return [];
-  const options={releaseId:head.releaseId,codeSha:data.sourceCodeSha,analytics:false};
-  const now=()=>at,prepared=await prepare(view,options,now);
-  const common:DetailCommon={version:prepared.version,poolSize:Math.min(prepared.cards.length,48),
-    photoIndex:prepared.photoIndex,photoSlots:prepared.photoSlots};
+  const now=()=>at,prepared=await prepare(view,{releaseId:head.releaseId,codeSha:data.sourceCodeSha},now);
   let until=Number.MAX_SAFE_INTEGER;
   for(const ref of data.overlays)if(Date.parse(ref.expiresAt)>at)until=Math.min(until,Date.parse(ref.expiresAt));
   const buckets=Array.from({length:BUCKETS},()=>Object.create(null) as Record<string,DetailHint>);
   for(const product of prepared.products){
-    const {props,indexable}=page('/gifts/'+product.slug,view,prepared,options,now);
+    const {props,indexable}=page('/gifts/'+product.slug,view,prepared,now);
     if(props.kind!=='product'||props.eligibleUntil!==null)continue;
     const rows=[product,...props.related??[]];
     if(rows.some(p=>view.collections['/products/'+p.publicId]))continue;
@@ -51,7 +44,7 @@ export async function detailPlanStatements(db:CatalogD1,view:RuntimeCatalogView,
       initialPhotoIndex:props.initialPhotoIndex,digest:await runtimeDigest(JSON.stringify(rows)),
     };
   }
-  const header=JSON.stringify(common);
+  const header=JSON.stringify({format:DETAIL_PLAN_FORMAT,...prepared.common});
   // Respect the existing 512 KiB REST payload bound including escaping.
   if(buckets.some(routes=>Buffer.byteLength(JSON.stringify([JSON.stringify(routes),header]))>100*1024))return [];
   return buckets.map((routes,bucket)=>db.prepare(`INSERT INTO catalog_detail_plan
