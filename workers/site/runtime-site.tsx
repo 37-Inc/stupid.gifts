@@ -313,7 +313,10 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
             props.analytics=options.analytics===true&&env.ENVIRONMENT==='production';
             const response=await renderPage({props,...detailMetadata(product,path,now),status:200,indexable:hint.indexable},options,now,canonical,
               hint.indexable&&!url.searchParams.has('q')&&env.ENVIRONMENT==='production',hint.og??options.brandOgPath);
-            if(hint.until>now()){catalogRevision=props.catalogRevision;return finish(response);}
+            if(hint.until>now()){
+              if(url.searchParams.get('utm_medium')==='qa')response.headers.set('X-Detail-Plan','hit');
+              catalogRevision=props.catalogRevision;return finish(response);
+            }
           }
         }catch{/* Never depend on a derived lookup to serve a page. */}
       }

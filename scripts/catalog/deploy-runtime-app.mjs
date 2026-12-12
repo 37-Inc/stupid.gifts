@@ -51,9 +51,11 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
     const current=await api('/versions/'+(await active()).version),bindings=current.resources?.bindings;
     if(!Array.isArray(bindings)||bindings.some(b=>!['DB','ASSETS','VECTORIZE','SEMANTIC_VECTORIZE','OPENAI_API_KEY','ENVIRONMENT','SEMANTIC_SEARCH_ENABLED','RUNTIME_CATALOG_ENABLED',
       'CONTENT_ADMIN_ENABLED','CONTENT_ADMIN_TEAM_DOMAIN','CONTENT_ADMIN_AUD','CONTENT_ADMIN_STAFF_EMAILS','CONTENT_ADMIN_SERVICE_CLIENT_ID','CONTENT_ADMIN_DISPATCH_ENABLED',
-      'GITHUB_CATALOG_DISPATCH_TOKEN','CATALOG_DATA','PRODUCT_MEDIA'].includes(b.name))
+      'GITHUB_CATALOG_DISPATCH_TOKEN','CATALOG_DATA','PRODUCT_MEDIA','DETAIL_PLAN_ENABLED'].includes(b.name))
+      ||bindings.some(b=>b.name==='DETAIL_PLAN_ENABLED'&&(b.type!=='plain_text'||!['true','false'].includes(b.text)))
       ||bindings.some(b=>b.name==='PRODUCT_MEDIA'&&(b.type!=='r2_bucket'||b.bucket_name!==PRODUCT_MEDIA_BUCKET)))fail('bindings_need_review');
-    const variables={...Object.fromEntries(bindings.filter(b=>b.type==='plain_text').map(b=>[b.name,b.text])),...contentAdminSettings,ENVIRONMENT:'production',RUNTIME_CATALOG_ENABLED:'true'};
+    // Preserve an explicit off switch across later app-only deployments.
+    const variables={DETAIL_PLAN_ENABLED:'true',...Object.fromEntries(bindings.filter(b=>b.type==='plain_text').map(b=>[b.name,b.text])),...contentAdminSettings,ENVIRONMENT:'production',RUNTIME_CATALOG_ENABLED:'true'};
     const settingsSha256=hash(canonicalJson({variables,derived:bindings.find(b=>b.name==='SEMANTIC_VECTORIZE')?.index_name,productMedia:PRODUCT_MEDIA_BUCKET}));
     const key='app-releases/'+source+'/'+output.manifestSha256+'/'+settingsSha256+'/',save=(name,v)=>runtime.durable.putImmutable(key+name+'.json',Buffer.from(JSON.stringify(v)+'\n')),
       read=async name=>{const value=await runtime.durable.get(key+name+'.json');return value?json(value.bytes):null;};
@@ -95,6 +97,7 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
       ||actualBindings.find(b=>b.name==='DB')?.id!==SCOPE.databaseId||actualBindings.find(b=>b.name==='CATALOG_DATA')?.bucket_name!=='stupid-gifts-catalog-private'
       ||!actualBindings.some(b=>b.name==='PRODUCT_MEDIA'&&b.type==='r2_bucket'&&b.bucket_name===PRODUCT_MEDIA_BUCKET)
       ||actualBindings.find(b=>b.name==='RUNTIME_CATALOG_ENABLED')?.text!=='true'
+      ||actualBindings.find(b=>b.name==='DETAIL_PLAN_ENABLED')?.text!==variables.DETAIL_PLAN_ENABLED
       ||Object.entries(contentAdminSettings).some(([name,text])=>actualBindings.find(b=>b.name===name)?.text!==text)
       ||!actualBindings.some(b=>b.name==='OPENAI_API_KEY'&&b.type==='secret_text')
       ||bindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN')&&!actualBindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN'&&b.type==='secret_text'))fail('uploaded_binding_changed');

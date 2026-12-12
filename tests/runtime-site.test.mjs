@@ -91,6 +91,8 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   const before=f.lookups.length;
   const fast=await get(),query=await get(path+'?q=offline');
   assert.equal(fast.status,200);
+  assert.equal(fast.headers.get('X-Detail-Plan'),null);
+  assert.equal((await get(path+'?utm_medium=qa')).headers.get('X-Detail-Plan'),'hit');
   assert.equal(query.headers.get('X-Robots-Tag'),'noindex, follow');
   assert.equal(f.lookups.length,before);
   t.diagnostic(JSON.stringify({writes,reads}));

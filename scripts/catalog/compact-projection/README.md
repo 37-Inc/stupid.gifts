@@ -50,17 +50,19 @@ Local workerd counters are not provider billing or production recovery evidence.
 
 ## Optional cold product lookup (separate from the schema cutover)
 
-Only an isolated rehearsal should install `detail-plan.sql` for now. Without
-that table and the compact view, the publisher never stages the lookup.
+Install `detail-plan.sql` once on the verified compact layout while idle,
+after rehearsal. Without that table and the compact view, the publisher
+never stages the lookup. Never populate it by hand.
 With both, the existing fenced publisher prepares 32 replaceable buckets of
 IDs, photo positions, digests and link decisions before the normal head swap.
 They contain no product copy, affiliate URLs, or supplier image bodies.
 They are not receipts and cannot activate a release. Inactive or partial
 buckets are harmless: the normal catalog renderer remains authoritative.
 
-Worker reads are separately off by default (`DETAIL_PLAN_ENABLED`). Before
-considering enablement, verify provider transaction and read counters, a
-matching app and publisher commit, the receipt, and HTML parity including
-photo deadlines. Recheck on staff edits, app-only changes and rollback:
-incompatible versions use the normal renderer until the next publisher pass.
-Disable lookup reads independently without changing the active catalog.
+The production app deployment sets `DETAIL_PLAN_ENABLED=true` unless already
+disabled. A missing, expired or incompatible plan uses the normal renderer.
+After a normal publication, verify matching app and publisher commits, the
+receipt and HTML parity including photo deadlines. A cold product request
+with `utm_medium=qa` returns `X-Detail-Plan: hit` only on actual use. A warm
+renderer can serve the page without a lookup. Set the binding to `false`
+to disable reads independently of the active catalog.

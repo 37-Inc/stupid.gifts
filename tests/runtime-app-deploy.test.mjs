@@ -71,14 +71,29 @@ function fixture({lostActivation=false,lostUpload=false,dispatchBinding={name:'G
       ...config.r2_buckets.map(({binding,bucket_name})=>({type:'r2_bucket',name:binding,bucket_name}))];
     if(lostUpload){lostUpload=false;throw Error('synthetic upload acknowledgement lost');}
   };
-  return{runtime,send,command,state,objects};
+  return{runtime,send,command,state,objects,bindings};
 }
 for(const mode of ['normal','lostActivation','lostUpload'])test('app-only deploy preserves bindings/catalog and reconciles '+mode+' without catalog ownership or duplicate dispatch',async()=>{
   const f=fixture({[mode]:true}),result=await deployRuntimeApp({...f,source});
   assert.equal(result.state,'deployed');assert.equal(result.catalogReleaseId,'unchanged-catalog');assert.equal(result.supplierCalls,0);assert.equal(result.modelCalls,0);
   assert.equal(f.state.uploads,1);assert.equal(f.state.activations,1);
+  assert.equal(f.state.bindings.find(b=>b.name==='DETAIL_PLAN_ENABLED').text,'true');
   const again=await deployRuntimeApp({...f,source});assert.equal(again.version,next);assert.equal(f.state.uploads,1);assert.equal(f.state.activations,1);
   assert.ok([...f.objects.keys()].every(k=>k.startsWith('app-releases/')),'No catalog pointer, product row or catalog mutation journal is written');
+});
+test('app deployment preserves a disabled detail lookup and checks it before activation',async()=>{
+  const f=fixture();
+  f.bindings.push({name:'DETAIL_PLAN_ENABLED',type:'plain_text',text:'false'});
+  let uploaded;
+  const command=async(...args)=>{
+    await f.command(...args);
+    const setting=f.state.bindings.find(b=>b.name==='DETAIL_PLAN_ENABLED');
+    uploaded=setting.text;
+    setting.text='true';
+  };
+  await assert.rejects(deployRuntimeApp({...f,source,command}),/runtime_app_uploaded_binding_changed/);
+  assert.equal(uploaded,'false');
+  assert.equal(f.state.activations,0);
 });
 test('app deploy retains an existing dispatch secret without putting it in generated config',async()=>{
   const f=fixture({dispatchBinding:{name:'GITHUB_CATALOG_DISPATCH_TOKEN',type:'secret_text'}});
