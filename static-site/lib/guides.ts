@@ -35,18 +35,40 @@ export function selectGuideProducts(
   guide: GiftGuideDefinition,
   now = Date.parse(snapshot.generatedAt),
 ): PublicCatalogProduct[] {
+  return createGuideSelector(snapshot, now)(guide).picks();
+}
+
+export function createGuideSelector(snapshot: CatalogSnapshot, now: number) {
   const products = readySnapshotProducts(snapshot, now);
+  const byId = new Map(products.map(p => [p.id, p]));
+  return (guide: GiftGuideDefinition) => guideSelection(products, byId, guide);
+}
+
+// Listing links only needs a nonempty selection. Defer scoring and deduplication
+// until the guide itself or a possible member's page needs the exact lineup.
+function guideSelection(products: PublicCatalogProduct[], byId: Map<string, PublicCatalogProduct>, guide: GiftGuideDefinition) {
   const picked = new Set(guide.curatedProductIds);
-  let editorial: PublicCatalogProduct[] = [];
-  if (guide.curatedProductIds) {
-    const byId = new Map(products.map((product) => [product.id, product]));
-    editorial = [...picked].flatMap((id) => byId.get(id) ?? []);
-    if (!guide.includeKeywordMatches) return editorial.slice(0, GUIDE_PRODUCT_LIMIT);
-  }
-  // Compile once per guide, then score once per eligible candidate, not per comparison.
-  const groups = (giftGuideFocusKeywordGroups[guide.slug] || [
+  const curatedOnly = guide.curatedProductIds && !guide.includeKeywordMatches;
+  const groups = curatedOnly ? [] : (giftGuideFocusKeywordGroups[guide.slug] || [
     guide.keywords.slice(0, 1),
   ]).map((group) => group.map(keywordPattern));
+  const matches = (p: PublicCatalogProduct) => picked.has(p.id) ||
+    (!curatedOnly && groups.every(group => group.some(pattern => pattern.test(p.title))));
+  let result: PublicCatalogProduct[] | undefined;
+  const picks = () => result ??= rank();
+  function rank() {
+    const editorial = [...picked].flatMap(id => byId.get(id) ?? []);
+    if (curatedOnly) return editorial.slice(0, GUIDE_PRODUCT_LIMIT);
+    return rankCandidates(products.filter(p => !picked.has(p.id) && matches(p)), guide, editorial);
+  }
+  function contains(id: string) {
+    const product = byId.get(id);
+    return !!product && matches(product) && picks().some(p => p.id === id);
+  }
+  return { contains, picks, available: products.some(matches) };
+}
+
+function rankCandidates(products: PublicCatalogProduct[], guide: GiftGuideDefinition, editorial: PublicCatalogProduct[]) {
   const patterns = guide.keywords.map(keywordPattern);
   const score = (p: PublicCatalogProduct) => {
     const copy = [p.punnyTitle || "", p.wittyDescription || "", ...(p.humorTags || [])];
@@ -54,11 +76,6 @@ export function selectGuideProducts(
       (copy.some((text) => pattern.test(text)) ? 1 : 0), 0);
   };
   const candidates = products
-    .filter((p) => !picked.has(p.id) &&
-      groups.every((group) =>
-        group.some((pattern) => pattern.test(p.title)),
-      ),
-    )
     .map((product) => ({ product, score: score(product) }))
     .sort(
       (a, b) =>

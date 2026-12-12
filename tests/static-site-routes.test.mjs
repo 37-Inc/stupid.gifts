@@ -9,7 +9,7 @@ import { createStaticRoutes } from "../static-site/lib/asset-routes.ts";
 import { createBrowseRelease } from "../static-site/lib/browse.ts";
 import { createOgRelease } from "../static-site/lib/og.ts";
 import { siteIdentity } from "../static-site/lib/site-identity.ts";
-import { selectGuideProducts, guideSchema } from "../static-site/lib/guides.ts";
+import { createGuideSelector, selectGuideProducts, guideSchema } from "../static-site/lib/guides.ts";
 
 const generatedAt = "2026-10-20T00:00:00.000Z";
 const until = "2026-10-21T00:00:00.000Z";
@@ -62,6 +62,21 @@ test("all 43 canonical guide definitions are unique, linked and remain pure", ()
     }
   }
 });
+test("lazy guide links require an eligible pick, not just a matching title", () => {
+  const first = product("a", "Giant Cat Bookmark");
+  const duplicate = product("b", first.title);
+  const expired = product("c", "Other Cat", { eligibleUntil: generatedAt });
+  const select = createGuideSelector(snapshot([first, duplicate, expired]), Date.parse(generatedAt));
+  const guide = giftGuides.find(g => g.slug === "cat-lover-gag-gifts");
+  const picks = select(guide);
+  assert.equal(picks.available, true);
+  assert.equal(picks.contains("a"), true);
+  assert.equal(picks.contains("b"), false);
+  assert.equal(picks.contains("c"), false);
+  assert.deepEqual(picks.picks().map(p => p.id), ["a"]);
+  assert.equal(select({ ...guide, curatedProductIds: ["c"], includeKeywordMatches: false }).available, false);
+});
+
 test("guide membership needs every canonical title focus group, not generated tags or generic gift words", () => {
   const products = [
     product("generic", "Plain gift mug", {

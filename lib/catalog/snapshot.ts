@@ -106,6 +106,13 @@ export function publicProductRightsExpiry(product: PublicCatalogProduct, rights:
 }
 
 export function validatePublicCatalogProduct(input: unknown, now: Date = new Date(), fixture = false): PublicCatalogProduct {
+  const copy = structuredClone(input);
+  checkProduct(copy, now, fixture);
+  return freeze(copy as PublicCatalogProduct);
+}
+
+/** Validate the caller's detached copy, including its nested fallback, only once. */
+function checkProduct(input: unknown, now: Date, fixture: boolean): void {
   const value = record(input);
   exactKeys(value, PUBLIC_FIELDS);
   identity(value);
@@ -131,11 +138,10 @@ export function validatePublicCatalogProduct(input: unknown, now: Date = new Dat
     const persistent = record(value.persistent);
     if (persistent.eligibleUntil !== null || 'persistent' in persistent
       || ['id', 'publicId', 'slug', 'source', 'currency'].some(field => persistent[field] !== value[field])) fail('persistent identity');
-    validatePublicCatalogProduct(persistent, now, fixture);
+    checkProduct(persistent, now, fixture);
   }
   if (value.eligibleUntil !== null && Date.parse(String(value.eligibleUntil)) <= now.getTime()
     && !value.persistent) fail('expired public product');
-  return freeze(structuredClone(value) as unknown as PublicCatalogProduct);
 }
 
 /** No supplier freshness/availability claim is promoted to permanent content. */
@@ -181,8 +187,7 @@ export function validateCatalogSnapshot(input: unknown, now: Date = new Date()):
     ids.add(String(p.id)); publicIds.add(String(p.publicId)); slugs.add(String(p.slug));
   }
   const fixture = value.dataKind === 'synthetic_fixture';
-  const validatedProducts = value.products.map((p) => validatePublicCatalogProduct(p, now, fixture));
-  value.products = validatedProducts;
+  for (const product of value.products) checkProduct(product, now, fixture);
   for (const raw of value.heldProducts) {
     const p = record(raw); exactKeys(p, HELD_FIELDS);
     if (p.path !== getGiftPath(String(p.slug)) || p.title !== HELD_TITLE || p.description !== HELD_DESCRIPTION
@@ -190,14 +195,14 @@ export function validateCatalogSnapshot(input: unknown, now: Date = new Date()):
       || ('affiliateUrl' in p && !httpsUrl(p.affiliateUrl, fixture))) fail('held product');
     if (!fixture && 'affiliateUrl' in p && !retailerIdentityUrl(String(p.affiliateUrl), String(p.id))) fail('held retailer identity');
   }
-  const all = [...validatedProducts, ...value.heldProducts] as Array<{ publicId: string; slug: string }>;
+  const all = [...value.products, ...value.heldProducts] as Array<{ publicId: string; slug: string }>;
   for (const raw of value.slugHistory) {
     const h = record(raw); exactKeys(h, ['slug', 'canonicalSlug', 'publicId']);
     if (typeof h.slug !== 'string' || !SLUG.test(h.slug) || slugs.has(h.slug)
       || !all.some((p) => p.publicId === h.publicId && p.slug === h.canonicalSlug)) fail('slug history');
     slugs.add(h.slug);
   }
-  return freeze(structuredClone(value) as unknown as CatalogSnapshot);
+  return freeze(value as unknown as CatalogSnapshot);
 }
 
 export function createCatalogSnapshot(products: SnapshotProductInput[], rightsById: Record<string, ProductRights>, options: {

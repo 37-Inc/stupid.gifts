@@ -41,6 +41,7 @@ export function createRuntimeCatalogReader(now=Date.now){
     base=data;
     const products=new Map(data.snapshot.products.map(p=>[p.publicId,p]));overlayDeadline=Infinity;overlayIncomplete=false;
     const due=data.overlays.filter(ref=>Date.parse(ref.expiresAt)>now());
+    const orderedIds=new Set(data.productOrder);
     // A failed optional finite-photo read falls back to its actual cleared base,
     // never to invented freshness or a global site outage.
     for(let offset=0;offset<due.length;offset+=8)await Promise.all(due.slice(offset,offset+8).map(async ref=>{
@@ -52,7 +53,7 @@ export function createRuntimeCatalogReader(now=Date.now){
         const rows=JSON.parse(new TextDecoder().decode(bytes));if(!Array.isArray(rows))throw Error();
         const validated=rows.map(value=>validatePublicCatalogProduct(value,new Date(now())));
         if(new Set(validated.map(p=>p.publicId)).size!==validated.length)throw Error();
-        for(const p of validated)if(p.eligibleUntil!==ref.expiresAt||!data!.productOrder.includes(p.publicId))throw Error();
+        for(const p of validated)if(p.eligibleUntil!==ref.expiresAt||!orderedIds.has(p.publicId))throw Error();
         for(const p of validated)products.set(p.publicId,p);
       }catch{overlayIncomplete=true;/* Affected finite overlay only; base content remains usable. */}
     }));
