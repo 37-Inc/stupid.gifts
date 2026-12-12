@@ -16,14 +16,12 @@ import { siteIdentity } from "./site-identity";
 export const guides = giftGuides;
 export const GUIDE_PRODUCT_LIMIT = 36;
 
-function matches(text: string, keyword: string): boolean {
+function keywordPattern(keyword: string): RegExp {
   const words = keyword.toLowerCase().match(/[a-z0-9]+/g) || [];
-  return (
-    words.length > 0 &&
-    new RegExp(
-      `(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}([^\\p{L}\\p{N}]|$)`,
-      "iu",
-    ).test(text)
+  if (!words.length) return /(?!)/;
+  return new RegExp(
+    `(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}([^\\p{L}\\p{N}]|$)`,
+    "iu",
   );
 }
 
@@ -45,35 +43,30 @@ export function selectGuideProducts(
     editorial = [...picked].flatMap((id) => byId.get(id) ?? []);
     if (!guide.includeKeywordMatches) return editorial.slice(0, GUIDE_PRODUCT_LIMIT);
   }
-  const groups = giftGuideFocusKeywordGroups[guide.slug] || [
+  // Compile once per guide, then score once per eligible candidate, not per comparison.
+  const groups = (giftGuideFocusKeywordGroups[guide.slug] || [
     guide.keywords.slice(0, 1),
-  ];
-  const score = (p: PublicCatalogProduct) =>
-    guide.keywords.reduce(
-      (sum, keyword) =>
-        sum +
-        (matches(p.title, keyword) ? 4 : 0) +
-        ([
-          p.punnyTitle || "",
-          p.wittyDescription || "",
-          ...(p.humorTags || []),
-        ].some((text) => matches(text, keyword))
-          ? 1
-          : 0),
-      0,
-    );
+  ]).map((group) => group.map(keywordPattern));
+  const patterns = guide.keywords.map(keywordPattern);
+  const score = (p: PublicCatalogProduct) => {
+    const copy = [p.punnyTitle || "", p.wittyDescription || "", ...(p.humorTags || [])];
+    return patterns.reduce((sum, pattern) => sum + (pattern.test(p.title) ? 4 : 0) +
+      (copy.some((text) => pattern.test(text)) ? 1 : 0), 0);
+  };
   const candidates = products
     .filter((p) => !picked.has(p.id) &&
       groups.every((group) =>
-        group.some((keyword) => matches(p.title, keyword)),
+        group.some((pattern) => pattern.test(p.title)),
       ),
     )
+    .map((product) => ({ product, score: score(product) }))
     .sort(
       (a, b) =>
-        score(b) - score(a) ||
-        b.qualityScore - a.qualityScore ||
-        a.id.localeCompare(b.id),
-    );
+        b.score - a.score ||
+        b.product.qualityScore - a.product.qualityScore ||
+        a.product.id.localeCompare(b.product.id),
+    )
+    .map(({ product }) => product);
   return suppressNearDuplicateProducts([...editorial, ...candidates], GUIDE_PRODUCT_LIMIT);
 }
 
