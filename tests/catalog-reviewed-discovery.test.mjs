@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import amazon from '../lib/amazon-creators.js';
+import {automatedCatalogPhases} from '../scripts/ops/catalog-daily.mjs';
 import {executeCatalog,parseArgs,enrichProducts} from '../scripts/ops/prefetch-catalog.mjs';
 import {createEditorialStages} from '../scripts/catalog/catalog-editorial.mjs';
 import {createUsageLedger} from '../scripts/ops/catalog-telemetry.mjs';
@@ -16,6 +17,65 @@ function stages(){
     if(records.has(key))assert.deepEqual(records.get(key),value);else records.set(key,structuredClone(value));
   }})};
 }
+function dailyOptions(day, inputs = {}) {
+  const [phase] = automatedCatalogPhases({schemaVersion:1, refreshIds:[], discovery:true, ...inputs},
+    {runId:`daily-2026-12-${day}-aaaaaaaa-bbbbbbbb`});
+  return {...phase, editorialStages:stages().stage, skipEnrichment:true,
+    discoveryEditor:{reviewDiscovery(){assert.fail('unexpected review');}}};
+}
+
+test('seven pinned mornings cover 42 themes; demand and campaign leads replace requests, not append', async t => {
+  let searches=0, gets=0;
+  t.mock.method(amazon,'searchItems',async ({itemCount})=>{assert.equal(itemCount,10); searches++; return [];});
+  t.mock.method(amazon,'getItems',async ()=>{gets++;return [];});
+  const run=async options=>(await executeCatalog(options,undefined,usage(),{})).themes;
+  const week=[];
+  for (let day=12;day<=18;day++) week.push(...await run(dailyOptions(day)));
+  assert.equal(new Set(week).size,42);
+  assert.equal(searches,42);
+  const mixed=dailyOptions(12,{leadAsins:[item(1).id], searchTopics:['funny guitar gift']});
+  const themes=await run(mixed);
+  assert.deepEqual(themes,['funny guitar gift',...week.slice(0,4)]);
+  assert.deepEqual(await run(mixed),themes);
+  assert.equal(gets,1);
+  assert.equal(searches,47);
+});
+
+test('daily review balances unseen offers after holds; overflow is deferred, not rejected',async t=>{
+  let calls=0;
+  t.mock.method(amazon,'searchItems',async ()=> {
+    const offset = ++calls*10;
+    return Array.from({length:10},(_,i)=>item(offset-i,'Rubber chicken'));
+  });
+  const options=dailyOptions(12,{recentRejects:[item(20).id]});
+  const selected=[], written=[], deferred=[];
+  const telemetry=usage();
+  telemetry.items.record=(p,event)=>{if(event.reasonCode==='daily_review_limit') deferred.push(p.id);};
+  options.discoveryEditor.reviewDiscovery=async products=>products.map(p=>{
+    selected.push(p.id);
+    return {id:p.id,decision:'admit',appeal:'giftable',imageMatches:true,reason:'Distinct visual gag.'};
+  });
+  const result=await executeCatalog(options,undefined,telemetry,{
+    getActiveCatalogIdentities:async()=>[{id:item(10).id}],
+    upsertProduct:async p=>{written.push(p.id);return{inserted:true};},recordEditorialEvent:async()=>{}});
+  assert.deepEqual(selected.slice(0,6),[9,19,30,40,50,60].map(n=>item(n).id));
+  assert.equal(selected.length,18);
+  assert.deepEqual(written,selected);
+  assert.equal(deferred.length,41);
+  assert.ok(deferred.includes(item(20).id));
+  assert.equal(result.editorialRejected,0);
+  assert.equal(result.catalogDuplicates,1);
+});
+
+test('a past rejection can be reviewed again, but cannot override a source hold',async t=>{
+  const gift=item(1,'Fish sandals'), held={...item(2,'Fish boots'),availabilityStatus:'OUT_OF_STOCK'};
+  t.mock.method(amazon,'searchItems',async ()=>[gift,held]);
+  const options=dailyOptions(12,{recentRejects:[gift.id,held.id]});
+  const result=await executeCatalog({...options,dryRun:true},undefined,usage(),{getActiveCatalogIdentities:async()=>[]});
+  assert.deepEqual(result.candidates.map(p=>p.id),[gift.id]);
+  assert.throws(()=>dailyOptions(12,{recentRejects:['not-an-id']}),/catalog_automation_invalid/);
+});
+
 test('new discovery saves collection before judgment, ignores title taste/score and admits only actual reviewed candidates',async t=>{
   const products=[item(1,'Alligator oven mitts'),item(2,'Alligator oven mitts with a different design'),item(3,'Funny household cup'),item(4,'Existing private identity')];
   let supplier=0,models=0;const saved=stages(),written=[];

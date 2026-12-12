@@ -58,31 +58,22 @@ function defaultMaintenanceStore() {
   return defaultStore ??= createPostgresCatalogMaintenanceStore();
 }
 
+// Seven mixed mornings. Search for a visual joke, not ten versions of one SKU.
 const DEFAULT_THEMES = [
-  'funny white elephant gifts',
-  'gag gifts for coworkers',
-  'weird kitchen gadgets',
-  'prank gifts for friends',
-  'funny gifts for dads',
-  'novelty desk toys',
-  'ridiculous pet gifts',
-  'sarcastic coffee mugs',
-  'bizarre home decor',
-  'oddball stocking stuffers',
-  'funny birthday gifts',
-  'gag gifts under 25 dollars',
-  'funny motion activated possum night light',
-  'novelty banana bluetooth phone',
-  'shrimp neck pillow funny gift',
-  'mini inflatable tube man desk toy',
-  'animal butt tissue dispenser',
-  'funny screaming possum toy',
-  'chicken nugget hand puppet',
-  'bread slippers novelty',
-  'lobster claw oven mitts',
-  'tiny hands finger puppets',
-  'fish shaped slippers',
-  'novelty ceramic pigeon lamp',
+  'absurd dog costumes', 'giant office supplies', 'funny motion activated lights',
+  'animal shaped kitchen tools', 'prank gift packaging', 'ridiculous garden statues',
+  'funny sound effect buttons', 'food shaped slippers', 'weird bathroom accessories',
+  'oversized inflatable costumes', 'absurd desk toys', 'funny pet beds',
+  'animal shaped lamps', 'ridiculous workout gifts', 'funny car accessories',
+  'novelty food handbags', 'screaming animal toys', 'optical illusion home decor',
+  'absurd cat furniture', 'tiny working appliances', 'funny grilling accessories',
+  'ridiculous wearable blankets', 'prank greeting cards', 'weird wall clocks',
+  'funny talking stuffed animals', 'bizarre planters', 'oversized party games',
+  'funny bicycle accessories', 'realistic food candles', 'funny desk signs',
+  'weird musical instruments', 'funny pool floats', 'novelty tissue dispensers',
+  'ridiculous animal hats', 'prank kitchen gadgets', 'absurd bath toys',
+  'funny hand puppets', 'absurd doormats', 'oversized wearable food costumes',
+  'animal shaped drinkware', 'miniature desktop sports', 'novelty dancing toys',
 ];
 
 const HUMOR_TAG_RULES = [
@@ -271,6 +262,23 @@ function selectRotatingThemes(themePool, limit, date = new Date(), runKey) {
     .slice(0, count).map(item => item.theme);
   const start = (utcDayNumber(date) * count) % themePool.length;
   return Array.from({ length: count }, (_, index) => themePool[(start + index) % themePool.length]);
+}
+
+// 128 visual judgments over seven normal mornings. Bound review work, never approvals.
+const DAILY_REVIEW_LIMIT = 18;
+function dailyReviewOrder(products, recentRejects) {
+  const recent = new Set(recentRejects);
+  const ordered = [];
+  // First take one from each source in supplier order, then seconds, etc.
+  // Previously rejected ASINs can still fill unused review capacity.
+  for (const retry of [false, true]) {
+    const pool = products.filter(p => recent.has(p.id) === retry);
+    const groups = Map.groupBy(pool, p => p.sourceQuery);
+    const rounds = [];
+    for (const group of groups.values()) group.forEach((p, i) => (rounds[i] ??= []).push(p));
+    ordered.push(...rounds.flat());
+  }
+  return ordered;
 }
 
 function cleanAmazonImageUrl(url) {
@@ -1857,13 +1865,17 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
     .map((theme) => theme.trim())
     .filter(Boolean);
   const themePool = options.themes || envThemes || DEFAULT_THEMES;
+  const daily = reviewedDiscovery && !options.admitAsins ? options.dailyDiscovery : undefined;
   const ordinaryThemes = options.admitAsins ? ['owner-selected campaign gifts'] : options.themes
     ? themePool.slice(0, options.themeLimit)
+    : daily?.day ? selectRotatingThemes(themePool, options.themeLimit, new Date(daily.day))
     : selectRotatingThemes(themePool, options.themeLimit, new Date(), options.discoveryRunKey);
-  const themes=reviewedDiscovery&&options.discoverySearchTopics?.length
-    ?[...new Set([...options.discoverySearchTopics,...ordinaryThemes])].slice(0,options.themeLimit):ordinaryThemes;
-  const collections=[...(reviewedDiscovery&&options.discoveryLeadAsins?.length
-    ?[{theme:'saved campaign gift leads',asins:options.discoveryLeadAsins}]:[]),...themes.map(theme=>({theme}))];
+  const campaign = reviewedDiscovery && options.discoveryLeadAsins?.length
+    ? [{theme:'saved campaign gift leads',asins:options.discoveryLeadAsins}] : [];
+  const topics = reviewedDiscovery ? options.discoverySearchTopics ?? [] : [];
+  const themes = [...new Set([...topics, ...ordinaryThemes])]
+    .slice(0, daily ? options.themeLimit - campaign.length : options.themeLimit);
+  const collections = [...campaign, ...themes.map(theme => ({theme}))];
   const seen = new Map();
   const candidates = [];
   const contradictoryDiscoveries=new Set();
@@ -2068,7 +2080,7 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
 
   const filterStarted = Date.now();
   addTiming(telemetry.timingsMs, 'discovery_collect', filterStarted - discoveryStartedAt);
-  candidates.sort((a, b) => reviewedDiscovery?a.id.localeCompare(b.id):b.qualityScore - a.qualityScore || a.id.localeCompare(b.id));
+  if (!daily) candidates.sort((a, b) => reviewedDiscovery?a.id.localeCompare(b.id):b.qualityScore - a.qualityScore || a.id.localeCompare(b.id));
   const rawCandidates = candidates.length;
   // The reviewed path uses source readiness only. Legacy keyword heuristics
   // remain solely for unupgraded frozen callers until coordinator activation.
@@ -2134,9 +2146,12 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
   await telemetry.items.flush();
   const duplicatesFiltered = asinDuplicates + deduplicated.duplicates + catalogDuplicates;
   if (!Number.isSafeInteger(options.maxNew) || options.maxNew < 0) throw new Error('Invalid maximum new products');
-  const overflow = reviewedDiscovery?[]:candidates.splice(options.maxNew);
+  if (daily && candidates.length > DAILY_REVIEW_LIMIT) {
+    candidates.splice(0, candidates.length, ...dailyReviewOrder(candidates, daily.recentRejects));
+  }
+  const overflow = daily ? candidates.splice(DAILY_REVIEW_LIMIT) : reviewedDiscovery ? [] : candidates.splice(options.maxNew);
   overflow.forEach(product => telemetry.items.record(product, {
-    phase: 'discovery', stage: 'selection', decision: 'deferred', reasonCode: 'max_new_limit',
+    phase: 'discovery', stage: 'selection', decision: 'deferred', reasonCode: daily ? 'daily_review_limit' : 'max_new_limit',
     nextAction: 'No owner action; rediscover in a future bounded run without generating unused copy or embeddings.',
   }));
   await telemetry.items.flush();
