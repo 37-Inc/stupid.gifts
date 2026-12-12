@@ -171,6 +171,14 @@ test('current schema + idle singleton passes read checks but never advertises ex
   assert.equal(f.calls.length,5);assert.ok(result.limitations.some(v=>v.includes('REST write-atomicity')));
   assert.doesNotMatch(JSON.stringify(result),new RegExp(`${token}|fixture-only-tag|owner_token`));
 });
+test('compact schema requires its immutable storage and sealing guards',async t=>{
+  const f=await fixture(t,{last:'9999'});
+  for(const step of ['prepare','activate'])
+    f.db.exec(await readFile(join(root,'scripts/catalog/compact-projection',step+'.sql'),'utf8'));
+  assert.deepEqual((await checkCloudflareRunner(config,f.options)).issues,[]);
+  f.db.exec('DROP TRIGGER catalog_member_sealed');
+  assert.ok((await checkCloudflareRunner(config,f.options)).issues.includes('missing_trigger:catalog_member_sealed'));
+});
 test('schema gaps, missing ownership, busy scope, wrong environment and pending work stay blocked',async t=>{
   const old=await fixture(t,{last:'0008'});const missing=await checkCloudflareRunner(config,old.options);
   assert.equal(missing.status,'blocked');assert.ok(missing.issues.includes('missing_table:catalog_mutation_scopes'));assert.equal(missing.ownership,null);

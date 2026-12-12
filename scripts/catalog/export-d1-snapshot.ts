@@ -158,9 +158,10 @@ export async function readOwnedProjection(db: CatalogD1, owner: MutationOwner, r
   owner = structuredClone(owner); ids = [...ids];
   const phase=options.phase??'freezing';if(owner.phase!==phase)throw new Error('mutation_phase_mismatch');
   const gate = options.approvedRecovery?approvedRevisionReadFence(owner):mutationFenceQuery(owner, [phase]);
+  // Correlated PK lookups avoid materializing a joined view for every page.
   const rows = await ownedPages(db, owner, ids, `SELECT ids.ordinal,ids.value identity,
-    ${jsonColumns('p', PROJECTION)} data FROM requested ids LEFT JOIN catalog_public_products p
-    ON p.public_id=ids.value AND p.catalog_revision=?`, [revision],gate,undefined,256);
+    coalesce((SELECT ${jsonColumns('p', PROJECTION)} FROM catalog_public_products p
+      WHERE p.public_id=ids.value AND p.catalog_revision=?),'{"public_id":null}') data FROM requested ids`, [revision],gate,undefined,256);
   const present = rows.filter(row => row.public_id !== null);
   const count = (await db.prepare(`SELECT (SELECT count(*) FROM catalog_public_products WHERE catalog_revision=?) n WHERE ${gate.sql}`)
     .bind(revision,...gate.params).all<{ n: number }>()).results;

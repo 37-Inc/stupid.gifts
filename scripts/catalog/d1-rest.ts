@@ -25,7 +25,7 @@ export const RUNNER_COLUMNS: Readonly<Record<string, readonly string[]>> = Objec
 const QUERIES: Readonly<Record<string, string>> = Object.freeze({
   capabilities: `SELECT json_valid('{}') valid_json,
     strftime('%Y-%m-%dT%H:%M:%fZ','2024-02-30T00:00:00.000Z','+0 days') normalized_date`,
-  schema: `SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN('table','index','trigger')
+  schema: `SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN('table','index','trigger','view')
     AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 201`,
   ownership: `SELECT environment,index_name,phase,generation,mutation_epoch,external_pending FROM catalog_mutation_scopes LIMIT 2`,
   pending: `SELECT EXISTS(SELECT 1 FROM vector_sync_outbox WHERE status!='complete') vector_work,

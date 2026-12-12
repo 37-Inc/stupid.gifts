@@ -193,7 +193,7 @@ test('accepted published reader rejects actual public, native anchor and genuine
 });
 
 test('same-invocation accepted proof skips full public rows but retains fresh schema, receipt, native and owner checks',async t=>{
-  const f=await fixture(t),projectionReads=queries=>queries.filter(q=>q.includes('LEFT JOIN catalog_public_products p')).length;
+  const f=await fixture(t),projectionReads=queries=>queries.filter(q=>q.includes('FROM catalog_public_products p')).length;
   const fullStart=f.queryText.length,fullMetrics=f.metrics(),fullTime=performance.now();
   for(let i=0;i<4;i++)await f.read();
   const full={elapsedMs:Math.round(performance.now()-fullTime),requests:f.metrics().requests-fullMetrics.requests,
@@ -448,7 +448,7 @@ for(const scenario of ['uncertain activation','external promotion','external pro
     if(url===`${base}/d1/database/${f.databaseId}/query`){const batch=JSON.parse(init.body).batch,result=[];
       if(interruptDispatch&&batch.some(q=>q.sql.startsWith("UPDATE publication_outbox SET state='dispatched'"))){interruptDispatch=false;throw Error('Synthetic interrupted coordinator before dispatch');}
       f.sql.exec('BEGIN');
-      try{for(const q of batch){if(q.sql.includes('LEFT JOIN catalog_public_products p'))publicPageReads++;
+      try{for(const q of batch){if(q.sql.includes('FROM catalog_public_products p'))publicPageReads++;
         const before=f.sql.prepare('SELECT total_changes() n').get().n,rows=f.sql.prepare(q.sql).all(...q.params).map(row=>({...row}));
         const changes=f.sql.prepare('SELECT total_changes() n').get().n-before;
         result.push({success:true,results:rows,meta:{served_by_primary:true,rows_read:rows.length,rows_written:changes,changes}});}f.sql.exec('COMMIT');}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { readFile } from 'node:fs/promises';
+import { readFile,readdir } from 'node:fs/promises';
 import { createProjectionPacket, getRevisionProductsByPublicIds, importPublicProjection,
   getListedRevisionProductsByPublicIds, keywordSearchRevision, projectionQueries, rollbackPreflight, visibleRevisionCountQuery } from '../lib/catalog/d1.ts';
 import { publicProductRightsExpiry } from '../lib/catalog/snapshot.ts';
@@ -23,13 +23,13 @@ function rights(product) {
     .filter(field => field in product).map(field => [field, { basis: 'licensed', reference: 'Controlled test-only permission',
       value: field === 'humorTags' ? JSON.stringify(product[field]) : product[field] }]));
 }
-async function setup({persistentSchema=true,sourceRecord={}}={}) {
+async function setup({persistentSchema=true,sourceRecord={},current=false}={}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  sqlite.exec(await readFile(new URL('../migrations/d1/0001_catalog.sql', import.meta.url), 'utf8'));
-  sqlite.exec(await readFile(new URL('../migrations/d1/0002_public_projections.sql', import.meta.url), 'utf8'));
-  sqlite.exec(await readFile(new URL('../migrations/d1/0010_catalog_maintenance.sql',import.meta.url),'utf8'));
-  if(persistentSchema)sqlite.exec(await readFile(new URL('../migrations/d1/0013_persistent_public_products.sql',import.meta.url),'utf8'));
+  const dir=new URL('../migrations/d1/',import.meta.url);
+  for(const name of (await readdir(dir)).filter(n=>/^\d{4}.*\.sql$/.test(n)).sort())
+    if(current||/^00(01|02|10)_/.test(name)||(persistentSchema&&name.startsWith('0013_')))
+      sqlite.exec(await readFile(new URL(name,dir),'utf8'));
   sqlite.function('strftime', (format, instant) => {
     assert.equal(format, '%Y-%m-%dT%H:%M:%fZ'); assert.equal(instant, 'now'); return NOW.toISOString();
   });
@@ -111,6 +111,29 @@ test('bounded ID and FTS lookups start from candidate indexes, not the active ca
     assert.deepEqual(await keywordSearch(db, 'operational', 60, NOW), []);
     assert.deepEqual(await keywordSearchRevision(db, 'button', 60, NOW, 'r1'), []);
   } finally { fixture.close(); }
+});
+
+test('compact keyword search and rollback use only the requested edition',async t=>{
+  const f=await setup({current:true});t.after(()=>f.close());
+  const old=snapshot('r1'),newer=snapshot('r2','A funny red button for an enormous submarine.');
+  for(const edition of [old,newer])await importPublicProjection(f.db,await packet(edition));
+  f.sqlite.exec("INSERT INTO catalog_mutation_scopes(environment,index_name) VALUES('staging','fixture')");
+  const load=name=>readFile(new URL('../scripts/catalog/compact-projection/'+name+'.sql',import.meta.url),'utf8');
+  f.sqlite.exec(await load('prepare'));
+  const fill=f.sqlite.prepare(await load('backfill'));
+  fill.run('r1');fill.run('r2');
+  f.sqlite.exec(await load('activate'));
+  assert.deepEqual(await keywordSearchRevision(f.db,'submarine',10,NOW,'r2'),[],'new text does not yet have current rights');
+  for(const edition of [old,newer]){
+    const id=edition.catalogRevision;
+    const item=edition.products[0];
+    f.sqlite.prepare('UPDATE products SET rights_json=?,public_display_json=? WHERE public_id=?')
+      .run(JSON.stringify(rights(item)),JSON.stringify(item),PUBLIC_ID);
+    assert.deepEqual(await getRevisionProductsByPublicIds(f.db,[PUBLIC_ID],NOW,id),edition.products);
+    assert.deepEqual(await keywordSearchRevision(f.db,'submarine',10,NOW,id),id==='r2'?newer.products:[]);
+    assert.equal((await rollbackPreflight(f.db,edition,NOW)).ok,true);
+  }
+  assert.equal((await rollbackPreflight(f.db,old,NOW)).ok,false,'superseded rights still block rollback');
 });
 
 test('old and new immutable public revisions coexist independently of mutable operational revision', async () => {
