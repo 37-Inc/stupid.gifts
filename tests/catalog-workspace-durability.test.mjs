@@ -316,6 +316,78 @@ for(const corrupt of [false,true])test(`cold body restore is parallel, joined an
   assert.ok(f.calls.every(([method])=>method==='get'));
 });
 
+test('ten saved mutations: one checkpoint per intent also reserves its preflight',async t=>{
+  const reports=[];
+  for(const combined of [false,true]){
+    const f=await fixture(t),options={publicationControls:true,requestLimit:'observe'};
+    const w=await f.open(options),usage=pairApplicationUsage(w);
+    let saved;
+    const save=async(value,charge)=>{
+      saved=await w.writeCheckpoint(saved?.sha256??null,{...cp(),state:{}},value,charge);
+    };
+    const journal=createReviewedPhaseJournal({save});
+    f.calls.length=0;
+    for(let n=0;n<10;n++){
+      const input={operationId:sha256('op'+n),inputSha256:sha256('args'+n),owner:cp().owner};
+      if(combined)usage.beforeRequest(charge=>journal.beforeMutation(input,value=>save(value,charge)));
+      else await journal.beforeMutation(input);
+      for(const step of ['read','write']){
+        const id=step+n;
+        await usage.reserveBudget({...reservation,id});
+        await usage.settleBudget(id,{status:'known',usage:{rowsRead:n,rowsWritten:Number(step==='write')}});
+      }
+    }
+    await usage.flush();
+    const heads=f.calls.filter(([op])=>op==='cas').length;
+    const writes=heads+f.calls.filter(([op])=>op==='put').length;
+    const cold=await f.open({...options,directory:join(f.parent,'cold'),mode:'resume'});
+    assert.deepEqual(await cold.readCheckpoint(),saved);
+    assert.deepEqual(await cold.budget(),{httpRequests:20,sqlStatements:40,knownRowsRead:90,knownRowsWritten:10,unconfirmedRequests:0});
+    const restored=await cold.readArtifact(saved.checkpoint.state.automationJournal);
+    assert.deepEqual(restored,journal.snapshot());
+    reports.push({heads,writes,restored});
+  }
+  assert.deepEqual(reports[0].restored,reports[1].restored);
+  assert.deepEqual(reports.map(r=>[r.heads,r.writes]),[[31,72],[21,52]]);
+});
+
+test('combined preflight never dispatches on an unconfirmed head, and a replay still pays for its own read',async t=>{
+  for(const fault of ['before','after','after-unreadable']){
+    const f=await fixture(t),options={publicationControls:true,requestLimit:'observe'};
+    const w=await f.open(options),usage=pairApplicationUsage(w);
+    const input={operationId:HASH,inputSha256:HASH,owner:cp().owner};
+    const journal=createReviewedPhaseJournal({save:()=>assert.fail('separate intent')});
+    const plan=()=>usage.beforeRequest(charge=>journal.beforeMutation(input,async value=>{
+      await w.writeCheckpoint(null,{...cp(),state:{}},value,charge);
+    }));
+    await usage.reserveBudget(reservation);
+    await usage.settleBudget(reservation.id,{status:'known',usage:{rowsRead:5,rowsWritten:1}});
+    f.setFault(fault);
+    let sent=0;
+    const dispatch=async id=>{plan();await usage.reserveBudget({...reservation,id});sent++;};
+    if(fault==='after'){
+      await dispatch('first');
+      await usage.settleBudget('first',{status:'unknown',usage:null});
+      await dispatch('replay');
+    }else await assert.rejects(dispatch('first'));
+    assert.equal(sent,fault==='after'?2:0);
+    f.readable();
+    const cold=await f.open({...options,directory:join(f.parent,'new-runner'),mode:'resume'});
+    const saved=await cold.readCheckpoint(),budget=await cold.budget();
+    if(fault==='before'){
+      assert.equal(saved,null);
+      assert.equal(budget.httpRequests,1);
+      assert.equal(budget.unconfirmedRequests,1);
+    }else{
+      assert.deepEqual((await cold.readArtifact(saved.checkpoint.state.automationJournal)).mutations[HASH],input);
+      assert.equal(budget.knownRowsRead,5);
+      assert.equal(budget.knownRowsWritten,1);
+      assert.equal(budget.httpRequests,fault==='after'?3:2);
+      assert.equal(budget.unconfirmedRequests,budget.httpRequests-1);
+    }
+  }
+});
+
 test('paired application usage halves durable writes and restores identical exact charges',async t=>{
   const results=[];
   for(const paired of [false,true]){

@@ -82,6 +82,7 @@ type RequestGrant=PublicationRequestBudget&{usage:BudgetTotals};
 export interface BudgetReservation { id:string; requestSha256:string; units:{httpRequests:number;sqlStatements:number} }
 export type BudgetSettlement = {status:'known';usage:{rowsRead:number;rowsWritten:number}} | {status:'unknown';usage:null};
 export type ConfirmedUsage={id:string;usage:Extract<BudgetSettlement,{status:'known'}>['usage']};
+export type RequestCharge={type:'reserve';reservation:BudgetReservation;previousUsage?:ConfirmedUsage};
 export interface RunWorkspaceOptions {
   /** One canonical shared PRIVATE root, not the per-run directory. Separate
    * roots/hosts do NOT share filesystem locks. No implicit default. */
@@ -120,7 +121,7 @@ type BlobChunk={schemaVersion:1;type:'run-workspace-chunk';blobSha256:string;blo
 type CheckpointView = {sha256:string;checkpoint:CheckpointControl};
 type Event = {type:'artifact';ref:ArtifactRef} | {type:'checkpoint';ref:ArtifactRef;previous:string|null;control:CheckpointControl}
   | {type:'publication-artifact';ref:ArtifactRef;kind:PublicationControlKind}
-  | {type:'publication-checkpoint';sha256:string;previous:string|null;checkpoint:WorkspaceCheckpoint;phaseJournal?:ArtifactRef}
+  | {type:'publication-checkpoint';sha256:string;previous:string|null;checkpoint:WorkspaceCheckpoint;phaseJournal?:ArtifactRef;charge?:RequestCharge}
   | {type:'body-registered';artifact:PurgedArtifact}
   | {type:'blob-bodies';artifacts:PurgedArtifact[]}
   | {type:'blob-parts';refs:ArtifactRef[]}
@@ -136,7 +137,7 @@ type Event = {type:'artifact';ref:ArtifactRef} | {type:'checkpoint';ref:Artifact
   | {type:'publication-request-budget';grant:RequestGrant}
   | {type:'publication-success';proof:PublicationSuccess}
   | {type:'catalog-successor-part';sha256:string;index:number;count:number;data:string}
-  | {type:'reserve';reservation:BudgetReservation;previousUsage?:ConfirmedUsage} | {type:'settle';id:string;settlement:BudgetSettlement};
+  | RequestCharge | {type:'settle';id:string;settlement:BudgetSettlement};
 type RecordFile = {schemaVersion:1;sequence:number;parent:string|null;event:Event};
 type JournalHead={sequence:number;sha256:string|null};
 type State = {manifest:WorkspaceManifest;requestLimit:'enforce'|'observe';execution:ExecutionAdoption|null;recovery:RecoveryGrant|null;finish:FinishGrant|null;requestGrant:RequestGrant|null;success:PublicationSuccess|null;head:string|null;count:number;checkpoint:CheckpointView|null;body:ArtifactRef|null;previous:string|null;totals:BudgetTotals;
@@ -172,7 +173,7 @@ export interface RunWorkspace {
   readReceipt(ref:ArtifactRef):Promise<ProviderReceipt>;
   readCheckpoint(options?:{controlOnly?:false}):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}|null>;
   readCheckpoint(options:{controlOnly:true}):Promise<CheckpointView|null>;
-  writeCheckpoint(expectedSha256:string|null,checkpoint:WorkspaceCheckpoint,phaseJournal?:unknown):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}>;
+  writeCheckpoint(expectedSha256:string|null,checkpoint:WorkspaceCheckpoint,phaseJournal?:unknown,charge?:RequestCharge):Promise<{sha256:string;checkpoint:WorkspaceCheckpoint}>;
   /** Only records reconciliation of an ALREADY dispatched activation. Cannot
    * introduce new claims/content or renew any artifact's original deadline. */
   writeControlCheckpoint(expectedSha256:string,input:{phase:'attention'|'published'|'finalized';owner:MutationOwner|null;control:WorkspaceControl}):Promise<CheckpointView>;
@@ -562,7 +563,7 @@ function apply(state:State,event:Event,dry=false) {
     if(!exact(event,['type','ref','kind'])||!PUBLICATION_CONTROL_KINDS.includes(event.kind))fail('publication_control');
     registerControl(state,event.ref,event.kind,dry);
   }else if(event.type==='publication-checkpoint'){
-    if(!exact(event,['type','sha256','previous','checkpoint',...(event.phaseJournal?['phaseJournal']:[])])||event.previous!==(state.checkpoint?.sha256??null)
+    if(!exact(event,['type','sha256','previous','checkpoint',...(event.phaseJournal?['phaseJournal']:[]),...(event.charge?['charge']:[])])||event.previous!==(state.checkpoint?.sha256??null)
       ||sha256(canonicalJson(event.checkpoint))!==event.sha256)fail('checkpoint_cas');
     checkpoint(event.checkpoint);validatePublicationCheckpointState(event.checkpoint.state);bindCheckpoint(event.checkpoint,state.manifest,state.execution);
     if(event.phaseJournal){
@@ -572,6 +573,10 @@ function apply(state:State,event:Event,dry=false) {
     const {state:unused,...view}=event.checkpoint;void unused;const old=state.checkpoint?.checkpoint;
     if(old){for(const [label,ref]of Object.entries(old.pins))if(!same(view.pins[label]??null,ref))fail('pin_rewrite');
       if(old.phaseComplete!==null&&!same(old.phaseComplete,view.phaseComplete))fail('phase_complete_rewrite');controlEvolution(old,view);}
+    if(event.charge){
+      if(!event.phaseJournal||event.charge.type!=='reserve'||event.checkpoint.owner?.phase!=='writing')fail('budget_reservation');
+      apply(state,event.charge,dry);
+    }
     if(!dry){state.previous=event.previous;state.checkpoint={sha256:event.sha256,checkpoint:view};state.publicationCheckpoint=structuredClone(event.checkpoint);state.body=null;}
   }else if(event.type==='execution-adoption'){
     if(!exact(event,['type','adoption']))fail('execution_adoption');
@@ -1589,13 +1594,15 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
         if(v.kind!=='checkpoint')fail('kind');checkpoint(v.value as unknown as WorkspaceCheckpoint);
         const body=v.value as unknown as WorkspaceCheckpoint;
         return{sha256:state.checkpoint.sha256,checkpoint:{...structuredClone(body),...structuredClone(state.checkpoint.checkpoint)}};}),
-      writeCheckpoint:(expected:string|null,value:WorkspaceCheckpoint,journal?:unknown)=>serial(async()=>{
+      writeCheckpoint:(expected:string|null,value:WorkspaceCheckpoint,journal?:unknown,charge?:RequestCharge)=>serial(async()=>{
         checkpoint(value);bindCheckpoint(value,manifest,state.execution);const durable=input.publicationControls||state.publicationCheckpoint;
         if(durable)validatePublicationCheckpointState(value.state);else await usable();
         if(journal!==undefined&&!durable)fail('publication_control');
         const phaseJournal=journal===undefined?undefined:await stageControl(directory,'phase-journal',journal);
         if(phaseJournal)value={...value,state:{...value.state as Record<string,Json>,automationJournal:{...phaseJournal}}};
         const digest=refFor(value).sha256;
+        // An unchanged checkpoint can never authorize a fresh request.
+        if(charge&&(!phaseJournal||state.requestLimit!=='observe'||state.checkpoint?.sha256===digest))fail('budget_reservation');
         if(state.checkpoint?.sha256===digest&&(state.previous===expected||expected===digest)){return{sha256:digest,checkpoint:structuredClone(value)};}
         if(expected!==(state.checkpoint?.sha256||null))fail('checkpoint_cas');
         for(const ref of [...Object.values(value.pins),...(value.phaseComplete?[value.phaseComplete]:[])]){
@@ -1607,7 +1614,8 @@ async function openWorkspace(input:RunWorkspaceOptions,cleanupOnly=false):Promis
             .some(old=>old&&same(old,ref)))continue;
           const v=await read(ref);if(v.value&&typeof v.value==='object'&&!Array.isArray(v.value)&&v.value.type==='run-workspace-blob')await loadBlob(ref);
         }
-        if(durable){await append({type:'publication-checkpoint',sha256:digest,previous:expected,checkpoint:structuredClone(value),...(phaseJournal?{phaseJournal}:{})});
+        if(durable){await append({type:'publication-checkpoint',sha256:digest,previous:expected,checkpoint:structuredClone(value),
+          ...(phaseJournal?{phaseJournal}:{}),...(charge?{charge}:{})});
           return{sha256:digest,checkpoint:structuredClone(value)};}
         const {state:unused,...view}=value;void unused;
         // First validate immutable pins/phase-complete before writing the body.
