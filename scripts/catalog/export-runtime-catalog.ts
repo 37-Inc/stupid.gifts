@@ -16,7 +16,8 @@ import {catalogPhoto} from '../../lib/catalog/product-photos.ts';
 export async function exportRuntimeCatalog(input:{snapshot:CatalogSnapshot;releaseId:string;sourceCodeSha:string;
   homepage?:SiteAssetManifest['homepage'];merchandising?:SiteAssetManifest['merchandising'];semanticCatalog?:SiteAssetManifest['semanticCatalog'];
   assets?:Record<string,RuntimeCatalogAsset>;disclosures?:Record<string,string>;store:CatalogObjectStore;
-  registerFinite?:(ref:{key:string;sha256:string;notAfter:string})=>Promise<void>;now?:()=>number}){
+  registerFinite?:(ref:{key:string;sha256:string;notAfter:string})=>Promise<void>;now?:()=>number;
+  onPresented?:(p:PublicCatalogProduct)=>void}){
   const source=validateCatalogSnapshot(input.snapshot,new Date(input.snapshot.generatedAt));
   const materialize=(p:PublicCatalogProduct):PublicCatalogProduct=>{
     const view=productTitleView(productPresentation(p),input.merchandising??{});
@@ -30,6 +31,7 @@ export async function exportRuntimeCatalog(input:{snapshot:CatalogSnapshot;relea
       if(url.origin==='https://stupid.gifts'&&url.pathname!=='/images/gift-placeholder.svg'&&!catalogPhoto(p.id,p.imageUrl)
         &&(!input.assets?.[url.pathname]||p.eligibleUntil===null&&input.assets[url.pathname].eligibleUntil!==null))throw Error('runtime_local_image_not_bound');
     }
+    input.onPresented?.(product);
     if(product.eligibleUntil===null){delete product.persistent;products.push(product);continue;}
     const expiry=product.eligibleUntil,group=groups.get(expiry)??[];group.push(product);groups.set(expiry,group);
     if(product.persistent)products.push({...product.persistent});

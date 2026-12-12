@@ -51,6 +51,67 @@ export async function runtimeFixture(t){
   return{directory,output,worker,request,env,data,head,collections,objects,lookups,publish,time,products};
 }
 
+test('cold detail plan reads only accepted rows and refuses changed heads, deadlines and bodies',async t=>{
+  const {createRuntimeCatalogReader}=await import('../workers/site/runtime-data.ts');
+  const {detailPlanStatements}=await import('../scripts/catalog/compact-projection/detail-plan.ts');
+  const {readDetailPlan}=await import('../workers/site/detail-plan.ts');
+  const f=await runtimeFixture(t),at=f.time.now,base=f.products[0];
+  delete f.data.disclosures;
+  const expiresAt=new Date(at+60000).toISOString();
+  const overlay={...base,imageUrl:'https://m.media-amazon.com/images/I/OFFLINE-TEST.jpg',eligibleUntil:expiresAt,persistent:base};
+  const bytes=new TextEncoder().encode(JSON.stringify([overlay])+'\n'),sha256=await runtimeDigest(bytes);
+  f.data.overlays=[{sha256,expiresAt}];f.objects.set(`catalog-v1/public-overlays/${Date.parse(expiresAt)}/${sha256}.json`,bytes);
+  await f.publish();
+  const view=await createRuntimeCatalogReader(()=>at)(f.env);
+  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,compatibilityDate:'2026-10-19',
+    script:'export default {fetch(){return new Response(null)}}',d1Databases:{DB:'local-detail'}}));
+  t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('DB');
+  await db.exec(`CREATE TABLE catalog_runtime_head(singleton INTEGER PRIMARY KEY,release_id TEXT,version INTEGER,enabled INTEGER);
+CREATE TABLE catalog_runtime_publications(release_id TEXT PRIMARY KEY,catalog_revision TEXT,data_sha256 TEXT,public_snapshot_sha256 TEXT);
+CREATE TABLE catalog_projection_receipts(catalog_revision TEXT PRIMARY KEY,snapshot_sha256 TEXT);
+CREATE TABLE catalog_public_bodies(body_id INTEGER PRIMARY KEY,public_id TEXT,public_display_json TEXT,eligible_until TEXT);
+CREATE TABLE catalog_public_members(catalog_revision TEXT,public_id TEXT,body_id INTEGER,PRIMARY KEY(catalog_revision,public_id)) WITHOUT ROWID;
+CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.public_display_json,b.eligible_until FROM catalog_public_members m JOIN catalog_public_bodies b ON b.body_id=m.body_id AND b.public_id=m.public_id;`);
+  await db.prepare(await fs.readFile(new URL('../scripts/catalog/compact-projection/detail-plan.sql',import.meta.url),'utf8')).run();
+  const {releaseId,catalogRevision,dataSha256,version}=view.head;
+  await db.batch([db.prepare('INSERT INTO catalog_runtime_head VALUES(1,?,?,1)').bind(releaseId,version),
+    db.prepare('INSERT INTO catalog_runtime_publications VALUES(?,?,?,?)').bind(releaseId,catalogRevision,dataSha256,f.head.public_snapshot_sha256),
+    db.prepare('INSERT INTO catalog_projection_receipts VALUES(?,?)').bind(catalogRevision,f.head.public_snapshot_sha256),
+    ...f.products.map(p=>db.prepare('INSERT INTO catalog_public_bodies VALUES(NULL,?,?,NULL)').bind(p.publicId,JSON.stringify(p))),
+    db.prepare('INSERT INTO catalog_public_members SELECT ?,public_id,body_id FROM catalog_public_bodies').bind(catalogRevision)]);
+  const plans=await detailPlanStatements(db,view,at);
+  const writes=(await db.batch(plans)).reduce((n,r)=>n+r.meta.rows_written,0);
+  let reads;
+  const measured={prepare:sql=>({bind:(...args)=>({all:async()=>{
+    const response=await db.prepare(sql).bind(...args).all();reads=response.meta.rows_read;return response;
+  }})})};
+  const path='/gifts/'+base.slug;
+  const get=(url=path)=>f.worker.fetch(new Request('https://stupid.gifts'+url),{...f.env,DB:measured,DETAIL_PLAN_ENABLED:'true'});
+  const before=f.lookups.length;
+  const fast=await get(),query=await get(path+'?q=offline');
+  assert.equal(fast.status,200);
+  assert.equal(query.headers.get('X-Robots-Tag'),'noindex, follow');
+  assert.equal(f.lookups.length,before);
+  t.diagnostic(JSON.stringify({writes,reads}));
+  assert.ok(reads<25);
+  assert.equal(fast.headers.get('X-Catalog-Revision'),catalogRevision);
+  const reference=await f.request(path);
+  assert.equal(await fast.text(),await reference.text());
+  const check=(time=at,code=source)=>readDetailPlan(db,base.slug,code,()=>time);
+  await db.prepare("UPDATE catalog_projection_receipts SET snapshot_sha256='unrelated'").run();
+  assert.equal(await check(),undefined);
+  await db.prepare('UPDATE catalog_projection_receipts SET snapshot_sha256=?').bind(f.head.public_snapshot_sha256).run();
+  assert.ok(await check());
+  assert.equal(await check(at,'b'.repeat(40)),undefined);
+  assert.equal(await check(Date.parse(expiresAt)),undefined);
+  await db.prepare('UPDATE catalog_runtime_head SET version=version+1').run();
+  assert.equal(await check(),undefined);
+  await db.prepare('UPDATE catalog_runtime_head SET version=version-1').run();
+  await db.prepare("UPDATE catalog_public_bodies SET public_display_json=json_set(public_display_json,'$.title','Other') WHERE public_id=?").bind(base.publicId).run();
+  assert.equal(await check(),undefined);
+});
+
 test('data-independent app builds without catalog paths or ambient credentials and renders a real SSR catalog',async t=>{
   const keys=['CATALOG_SNAPSHOT_PATH','OPENAI_API_KEY','NEXT_PUBLIC_POSTHOG_KEY'],previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
   for(const key of keys)process.env[key]='OFFLINE_SECRET_MUST_NOT_COMPILE';

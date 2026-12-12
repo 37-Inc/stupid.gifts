@@ -99,7 +99,9 @@ export async function prepareRuntimeDeltaPublication(input:{db:CatalogD1;store:C
   const proof=await readReviewedRuntimeDelta({...input,previous:previous.snapshot});
   const assembled=assembleRuntimeCatalogDelta(previous.snapshot,proof.changes,{catalogRevision:input.approval.catalogRevision,generatedAt:input.now.toISOString()});
   const facts={...previous.factsByPublicId,...proof.factsByPublicId};
+  const presented:typeof assembled.snapshot.products=[];
   const exported=await exportRuntimeCatalog({snapshot:assembled.snapshot,releaseId:input.releaseId,sourceCodeSha:input.codeSha,
+    onPresented:p=>presented.push(p),
     assets:previous.data.assets,disclosures:previous.data.disclosures,semanticCatalog:previous.data.semanticCatalog,
     homepage:input.homepage??previous.data.homepage,merchandising:input.merchandising??previous.data.merchandising,
     store:input.store,now:()=>input.now.getTime(),registerFinite:async ref=>{await input.db.batch([
@@ -110,7 +112,12 @@ export async function prepareRuntimeDeltaPublication(input:{db:CatalogD1;store:C
   // deadline without re-pinning its bytes or inventing a fresh observation.
   const packet=await createProjectionPacket(exported.data.snapshot,facts,input.approvalSha256,input.now);
   if(exported.publicSnapshotSha256!==packet.receipt.snapshot_sha256)throw Error('runtime_delta_snapshot_changed');
-  await stageOwnedPublicProjection({db:input.db,owner:input.owner,packet,previousRevision:previous.snapshot.catalogRevision,previousRows:previous.previousRows});
+  const staged=await stageOwnedPublicProjection({db:input.db,owner:input.owner,packet,previousRevision:previous.snapshot.catalogRevision,previousRows:previous.previousRows});
+  if(staged.detailPlan){
+    const {stageDetailPlan}=await import('./compact-projection/detail-plan.ts');
+    await stageDetailPlan(input.db,input.owner,exported.data,exported.dataSha256,exported.publicSnapshotSha256,
+      {...assembled.snapshot,products:presented},input.now.getTime());
+  }
   const request={schemaVersion:1 as const,environment:input.owner.environment,sourceRevision:assembled.snapshot.catalogRevision,
     sourceDigest:packet.receipt.snapshot_sha256,codeSha:input.codeSha,priorReleaseId:input.previous.releaseId,
     capturedAt:input.now.toISOString(),cutoff:new Date(input.now.getTime()+24*3600000).toISOString()};

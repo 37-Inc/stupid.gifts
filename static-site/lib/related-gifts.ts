@@ -8,17 +8,30 @@ const words = (text: string) => new Set((shortProductName(text).toLowerCase().ma
   .filter(word => !generic.has(word)));
 const tags = (product: PublicCatalogProduct) => new Set((product.humorTags || []).filter(tag =>
   !["novelty", "weird", "funny", "gag", "white-elephant", "prank", "party", "quirky-gift"].includes(tag)));
-const overlap = (a: Set<string>, b: Set<string>) => [...a].filter(value => b.has(value)).length;
-
 /** Built once per static snapshot; no database, vectors or per-visitor requests. */
 export function createRelatedGiftSelector(products: readonly PublicCatalogProduct[]) {
-  const entries = products.map(product => ({ product, words: words(product.title), tags: tags(product) }));
+  const byWord = new Map<string, number[]>(), byTag = new Map<string, number[]>();
+  function add(index: Map<string, number[]>, values: Set<string>, rank: number) {
+    for (const value of values) {
+      const ranks = index.get(value);
+      if (ranks) ranks.push(rank);
+      else index.set(value, [rank]);
+    }
+  }
+  products.forEach((p, rank) => {
+    add(byWord, words(p.title), rank);
+    add(byTag, tags(p), rank);
+  });
   return (product: PublicCatalogProduct, count = 3): PublicCatalogProduct[] => {
-    const subject = { words: words(product.title), tags: tags(product) };
-    return entries.filter(entry => entry.product.id !== product.id)
-      .map(entry => ({ ...entry, score: overlap(subject.words, entry.words) * 2 + overlap(subject.tags, entry.tags) * 3 }))
-      .filter(entry => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, count).map(entry => entry.product);
+    const scores = new Map<number, number>();
+    function score(index: Map<string, number[]>, values: Set<string>, weight: number) {
+      for (const value of values) for (const rank of index.get(value) ?? [])
+        if (products[rank].id !== product.id) scores.set(rank, (scores.get(rank) ?? 0) + weight);
+    }
+    score(byWord, words(product.title), 2);
+    score(byTag, tags(product), 3);
+    // Equal scores retain the original browse order, independent of word order.
+    return [...scores].sort(([a, x], [b, y]) => y - x || a - b)
+      .slice(0, count).map(([rank]) => products[rank]);
   };
 }

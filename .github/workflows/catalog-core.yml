@@ -12,6 +12,8 @@ on:
       - 'lib/search-demand.ts'
       - 'workers/site/content-admin*.ts'
       - 'workers/site/runtime-*.ts*'
+      - 'workers/site/detail-plan.ts'
+      - 'static-site/lib/related-gifts.ts'
       - 'workers/site/admin-state.ts'
       - 'static-site/runtime/**'
       - '.github/workflows/app-deploy.yml'

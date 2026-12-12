@@ -242,6 +242,23 @@ async function publicationFixture(t,count=20,transform,embedding=false,compact=f
     releaseId:'delta-live',codeSha:'b'.repeat(40),runReference:'point-source',nativeHistorySha256};
   return{...f,store,objects,input};
 }
+test('detail lookup stays invisible until commit and goes stale after a staff edit',async t=>{
+  const {readDetailPlan}=await import('../workers/site/detail-plan.ts');
+  const f=await publicationFixture(t,60,undefined,false,true);
+  f.sql.exec(await compactSQL('detail-plan'));
+  const staged=await prepareRuntimeDeltaPublication(f.input);
+  const slug=f.args.previous.products[0].slug;
+  const read=()=>readDetailPlan(f.db,slug,f.input.codeSha,()=>Date.parse(next));
+  assert.equal(f.sql.prepare('SELECT count(*) n FROM catalog_detail_plan').get().n,32);
+  assert.equal(await read(),undefined);
+  await commitPreparedRuntimeDelta({...f.input,handoffSha256:staged.handoffSha256});
+  const hint=await read();
+  assert.equal(hint.props.products[0].slug,slug);
+  assert.equal(hint.props.catalogRevision,staged.seal.projectionReceipt.catalog_revision);
+  f.sql.exec('UPDATE catalog_runtime_head SET version=version+1');
+  assert.equal(await read(),undefined);
+});
+
 for(const compact of [false,true])test(`COMPOSED ${compact?'compact':'legacy'}: 3000 accepted gifts plus one real maintenance addition, public reader, lost ACK and body-free replay`,async t=>{
   const f=await publicationFixture(t,3000,undefined,false,compact),before=f.reads.length;
   const staged=await prepareRuntimeDeltaPublication(f.input);
