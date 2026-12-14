@@ -75,6 +75,52 @@ test('reviewed display title is consistent, source-bound, idempotent and never m
   assert.equal(readMerchandising({book:{...signal,displayTitle:'Still cut off ...'}}),null);
   assert.throws(()=>readTitleRepairs({...empty(),attempts:{'bad/key':'a'.repeat(64)}}),/invalid/);
 });
+const frog=id=>({...product(id),title:'Frog riding a penny-farthing wall art',description:'Add whimsy to your wall with a frog riding a penny-farthing!'});
+const dry='A frog rides a penny-farthing on this wall print.';
+test('subtitle slots share the daily limit, prefer visible gifts and never touch staff copy',async t=>{
+  const products=[...Array.from({length:14},(_,i)=>frog('frog'+i)),...Array.from({length:100},(_,i)=>product('p'+i))];
+  const db=database(t,[...products,{...frog('locked'),status:'manual_locked'},frog('edited')]);
+  const result=await titleRepairPlan({db,state:empty(),revision:'accepted',exposedIds:['frog9','locked','edited'],
+    edits:{'/products/edited':{payload:{description:'Keep my subtitle.'}}}});
+  assert.equal(result.products.length,100);assert.equal(result.remaining,14);
+  assert.equal(result.products[0].id,'frog9');
+  assert.equal(result.products.filter(p=>p.repairSubtitle).length,10);
+  assert.ok(!result.products.some(p=>['locked','edited'].includes(p.id)));
+});
+test('reviewed names stay locked; only a source-bound, approved subtitle survives replay',async t=>{
+  const r=await runtime(t),p=frog('frog'),prior={sourceTitle:p.title,sourceDescription:p.description,displayTitle:'Frog on a penny-farthing print'};
+  const state={...empty(),reviews:{frog:prior}};
+  await r.state.pointer('title-repairs',path.join(r.care,'title-repairs/current.json'),state,null);
+  const records=new Map(),stages=createEditorialStages({read:async k=>records.get(k),put:async(k,v)=>records.set(k,v)});
+  let calls=0;
+  const editor=createCatalogEditorial({stages,complete:async request=>{
+    calls++;
+    const text=request.messages[1].content[0].text,inputs=JSON.parse(text.split('\n').at(-1));
+    assert.match(text,/one dry sentence/);
+    if(calls===2){
+      assert.deepEqual(inputs.map(p=>p.id),['frog','reject']);
+      assert.equal(inputs[0].displayTitle,prior.displayTitle);
+    }
+    const products=inputs.map(({id})=>calls===1?{id,title:'Replacement title',description:id==='bad'?'Add whimsy to your home with this frog print!':dry}
+      :{id,approved:id!=='reject'});
+    return {choices:[{finish_reason:'stop',message:{content:JSON.stringify({products})}}]};
+  }});
+  const admitted=id=>({...frog(id),admission:{editorialPromptVersion:SHORT_COPY_PROMPT_VERSION,punnyTitle:p.title,wittyDescription:p.description}});
+  const options={runtime:r,db:database(t,[p,admitted('reject'),admitted('bad')]),revision:'accepted',day:'2026-12-14',editor,exposedIds:['frog']};
+  const result=await repairTitleQueue(options);
+  assert.equal(result.approved,1);assert.equal(result.selected,3);
+  assert.deepEqual(result.state.reviews,{frog:{...prior,displayDescription:dry}});
+  assert.deepEqual((await repairTitleQueue(options)).state,result.state);
+  const signals={frog:{sourceTitle:p.title,sourceDescription:p.description,appeal:'standout'}};
+  applyTitleReviews(signals,result.state.reviews);
+  assert.equal(readMerchandising(signals).frog.appeal,'standout');
+  const shown=productTitleView(p,signals);
+  assert.equal(shown.description,dry);assert.equal(shown.title,prior.displayTitle);
+  assert.deepEqual(productTitleView(shown,signals),shown);
+  assert.equal(productTitleView({...p,description:'Different'},signals).description,'Different');
+  assert.equal((await repairTitleQueue({...options,day:'2026-12-15'})).selected,0);
+  assert.equal(calls,2);
+});
 test('database-free keyword search returns the same reviewed name, without models or modifying source',async()=>{
   const p=product(),snapshot={products:[p],catalogRevision:'accepted'},before=JSON.stringify(snapshot);
   const {id,...signal}=review(p),search=snapshotKeywordSearch(snapshot,{[id]:signal});

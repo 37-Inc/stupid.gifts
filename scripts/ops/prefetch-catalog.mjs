@@ -14,6 +14,7 @@ import { invalidateCatalogCaches } from './catalog-cache-invalidation.mjs';
 import {
   EDITORIAL_PROMPT_VERSION,
   GIFT_NAME_RULES,
+  SUBTITLE_RULES,
   EDITORIAL_READY_STATUSES,
   buildProductEmbeddingText,
   editorialCandidateBlock,
@@ -664,8 +665,7 @@ async function enrichCopyBatch(products, telemetry, operation = 'editorial_draft
 
 Rules:
 - shortTitle: ${GIFT_NAME_RULES}
-- shortDescription must be one plain-text paragraph, 6-35 words and no more than 220 characters.
-- Identify the actual object and a concrete listing-supported detail or function.
+- shortDescription: ${SUBTITLE_RULES}
 - Do not invent materials, measurements, functions, contents, personalization, recipients, prices, availability, shipping, ratings, or reviews.
 - No generic marketing, forced puns, SEO text, purchase CTA or long article.
 - humorTags must be 2-5 lowercase kebab-case tags grounded in the actual object.
@@ -766,7 +766,8 @@ async function reviewEditorialBatch(products, telemetry, operation = 'editorial_
           content: shortCopy ? `Review each shortTitle and shortDescription against only its listing title and sourceFacts.
 ${GIFT_NAME_RULES}
 Return correctedTitle when the draft is vague, sounds like a retailer listing, or loses the distinguishing detail, even if technically accurate. Return null if already good. Reject invented or ambiguous identity.
-Reject unsupported materials, measurements, contents, capabilities, personalization, recipients, prices, availability, ratings and generic/template marketing. A correction must remain 6-35 words and no more than 220 characters in one paragraph, identifying the actual object and a concrete supported detail or function. Never require or generate a long article. Set approved true only if the original or corrected description is factual and publishable. Return correctedDescription null if the original needs no correction.
+${SUBTITLE_RULES}
+Reject unsupported materials, measurements, contents, capabilities, personalization, recipients, prices, availability or ratings. Correct filler and repetition using only the supplied facts. Set approved true only if the original or corrected description is factual and publishable. Return correctedDescription null if the original needs no correction.
 Return only {"products":[{"id":"ASIN","approved":true,"correctedTitle":null,"correctedDescription":null,"qualityScore":0.9,"reasons":[]}]}.
 
 Drafts:
