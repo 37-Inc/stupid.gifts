@@ -167,8 +167,11 @@ nav .nav-search {
 }
 .product-card {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+}
+.product-card > a {
+  display: block;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
 }
 .product-art {
   position: relative;
@@ -182,7 +185,8 @@ nav .nav-search {
 .product-art img {
   transition: transform 0.4s ease;
 }
-.product-art:hover img {
+.product-card > a:hover img,
+a.product-art:hover img {
   transform: scale(1.025);
 }
 .product-art.retailer-art,
@@ -193,55 +197,25 @@ nav .nav-search {
   padding: 22px;
 }
 .card-copy {
-  padding: 14px 0 0;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
+  padding-top: 10px;
 }
-.card-copy h2 a:hover {
+.product-card > a:hover h2,
+.product-card > a:focus-visible h2 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.card-copy h2 a {
-  display: block;
-  min-height: 2.8em;
-}
-.lead-card .card-copy h2 a {
-  min-height: 0;
-}
-.card-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 0;
-  margin-top: auto;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 550;
-}
-.card-action:hover {
-  color: var(--accent);
-}
-.card-action .icon {
-  width: 15px;
-  height: 15px;
-}
 .card-copy h2 {
-  width: 100%;
   font-size: 17px;
-  font-weight: 550;
   letter-spacing: -0.025em;
-  margin: 0 0 7px;
-  line-height: 1.4;
+  line-height: 1.3;
+  text-wrap: pretty;
 }
 .card-copy > p:not(.eyebrow) {
   font-size: 13px;
   color: var(--muted);
   max-width: 38ch;
   line-height: 1.5;
-  margin-bottom: 8px;
+  margin-top: 5px;
 }
 .text-action {
   display: inline-flex;
@@ -254,10 +228,10 @@ nav .nav-search {
   line-height: 1.5;
   min-height: 44px;
 }
-.lead-card .card-copy h2 {
+.random-selection .card-copy h2 {
   font-size: 32px;
 }
-.lead-card .card-copy {
+.random-selection .card-copy {
   padding-top: 19px;
 }
 .search-section {
@@ -347,6 +321,10 @@ nav .nav-search {
 .detail-copy h1 {
   overflow-wrap: anywhere;
 }
+.gift-compound {
+  display: inline-block;
+  max-width: 100%;
+}
 .search-status {
   padding: 22px 0;
   color: var(--muted);
@@ -427,9 +405,6 @@ nav .nav-search {
   gap: 36px 28px;
   margin: 28px 0 40px;
 }
-.catalog-grid .card-copy h2 {
-  font-size: 17px;
-}
 .show-intro { color: var(--muted); margin: 0 0 20px; }
 .browse-feed.section-block {
   margin-top: 0;
@@ -461,6 +436,11 @@ nav .nav-search {
   color: var(--muted);
   margin: 16px 0;
 }
+.back-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .product-detail {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -478,7 +458,8 @@ nav .nav-search {
 .detail-copy h1 {
   font-size: clamp(28px, 3vw, 42px);
   line-height: 1.15;
-  margin: 0 0 18px;
+  margin-bottom: 10px;
+  text-wrap: balance;
 }
 .detail-line {
   font-size: 17px;
@@ -597,10 +578,10 @@ nav .nav-search {
   color: var(--accent);
 }
 #gift-retailer-primary {
-  margin-top: 30px;
+  margin-top: 22px;
 }
 #gift-retailer-primary .quiet {
-  margin-top: 14px;
+  margin-top: 10px;
 }
 #gift-retailer-primary .button,
 .episode-product-copy .button {
@@ -644,9 +625,6 @@ nav .nav-search {
 }
 .random-selection .button {
   margin: 22px 0 12px;
-}
-.random-selection .lead-card .card-copy h2 {
-  font-size: 30px;
 }
 .empty-state {
   padding-top: 100px;
@@ -1004,7 +982,7 @@ body:has(.presentation-main) > .preview-notice {
   nav {
     gap: 20px;
   }
-  .lead-card .card-copy h2 {
+  .random-selection .card-copy h2 {
     font-size: 29px;
   }
   .product-detail {
@@ -1079,18 +1057,14 @@ body:has(.presentation-main) > .preview-notice {
   .opening-line h1 span {
     display: block;
   }
-  .lead-card .card-copy {
+  .random-selection .card-copy {
     padding-top: 14px;
   }
-  .lead-card .card-copy h2 {
+  .random-selection .card-copy h2 {
     font-size: 28px;
-    margin: 8px 0;
   }
   .card-copy > p:not(.eyebrow) {
     font-size: 12px;
-  }
-  .lead-card .text-action {
-    margin-top: 14px;
   }
   .eyebrow {
     font-size: 8px;
@@ -1147,12 +1121,6 @@ body:has(.presentation-main) > .preview-notice {
   .catalog-grid .retailer-art img {
     padding: 10px;
   }
-  .catalog-grid .card-copy {
-    padding-top: 10px;
-  }
-  .catalog-grid .card-copy p {
-    font-size: 12px;
-  }
   .page-heading {
     padding: 35px 0 28px;
   }
@@ -1183,7 +1151,17 @@ body:has(.presentation-main) > .preview-notice {
     max-width: 32ch;
   }
   .back-link {
-    margin: 12px 0;
+    margin: 8px 0;
+  }
+  #gift-retailer-primary .button {
+    width: 100%;
+    min-height: 48px;
+    font-size: 14px;
+    white-space: normal;
+    text-align: center;
+  }
+  #gift-retailer-primary .quiet {
+    text-align: center;
   }
   .fixture-explanation {
     margin-top: 26px;

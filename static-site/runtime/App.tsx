@@ -7,6 +7,8 @@ import type {GiftGuideDefinition} from '../../lib/gift-guide-definitions.ts';
 import {privacyPolicySections,privacyPolicyIntro,privacyPolicyUpdated} from '../../lib/privacy-policy.ts';
 import {PUBLIC_CONTACT_EMAIL} from '../../lib/site.ts';
 import {ProductCard} from '../components/ProductCard.tsx';
+import {GiftBackLink} from '../components/GiftBackLink.tsx';
+import {GiftName} from '../components/GiftName.tsx';
 import {alternatives,episodes} from '../lib/howies-picks.ts';
 import {CatalogPhotos,CatalogImage,CatalogDescription,CatalogDisclosure} from '../components/CatalogPhotos.tsx';
 import {Search} from '../components/Search.tsx';
@@ -68,7 +70,7 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
   </section>)}</>;
 }
 function OtherRetailer({note}:{note:RetailerNote}){
-  return <><a className="back-link" href="/">Browse all gifts</a>
+  return <><GiftBackLink/>
     <article className="page-heading">
       <p className="eyebrow">Model {note.model}</p>
       <h1>{note.title}</h1>
@@ -84,21 +86,21 @@ function OtherRetailer({note}:{note:RetailerNote}){
 function Detail({product,related=[],guides}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[];guides:RuntimePageProps['guides']}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
   const episode=episodes.find(e=>e.gifts.some(([id])=>id===product.id));
-  return <><a className="back-link" href="/">Browse all gifts</a><article className="product-detail">
+  return <><GiftBackLink/><article className="product-detail">
     <div className="detail-art retailer-art"><CatalogImage id={product.id} imageUrl={product.imageUrl} alt={product.title} className="object-contain" sizes="(max-width: 700px) 90vw, 55vw" priority/></div>
-    <div className="detail-copy"><h1>{shortProductName(product.title)}</h1><CatalogDisclosure source={product.source} id={product.id}/>
+    <div className="detail-copy"><h1><GiftName name={shortProductName(product.title)}/></h1><CatalogDisclosure source={product.source} id={product.id}/>
       <CatalogDescription source={product.source} id={product.id} title={product.title} fallback={product.description}/>
       <div id="gift-retailer-primary" data-analytics-id={product.id} data-analytics-source={product.source} data-analytics-context="gift_page_primary_cta"
         data-analytics-expiry={product.eligibleUntil??undefined} data-analytics-permanent={product.eligibleUntil===null?'':undefined}>
         <a data-analytics-outbound="" href={product.affiliateUrl} target="_blank" rel="sponsored noopener noreferrer" className="button">Check price on {retailer}<Icon name="external"/><span className="sr-only"> (opens in a new tab)</span></a>
-        <p className="quiet">Check current price and availability at the retailer. We may earn a commission.</p></div>
+        <p className="quiet">We may earn a commission if you buy.</p></div>
       {product.editorialWriteup&&<details className="editorial"><summary>More about this gift</summary>{product.editorialWriteup.split(/\n\s*\n/).map((p,i)=><p key={i}>{p}</p>)}</details>}
     </div></article>
     {(episode||guides.length>0)&&<nav className="related-guide-links" aria-label="Featured in">
       {episode&&<a className="guide-reference" href={'/howies-picks#'+episode.anchor}><GuideIcon slug="howies-picks"/>Howie’s Picks: {episode.guest}</a>}
       {guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}
     </nav>}
-    {related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related}/></section>}</>;
+    {related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related} context="gift_related"/></section>}</>;
 }
 export function RuntimeApp(props:RuntimePageProps){
   let content:React.ReactNode;

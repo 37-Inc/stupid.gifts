@@ -81,6 +81,7 @@ function component(relative, config, fixture = false) {
     "../lib/episode-display": { unavailableEpisode: value => value },
     "@/components/ProductImage": { ProductImage: () => React.createElement("img", { alt: "Controlled fixture" }) },
     "./styles.css": {},
+    "../../components/ProductImage.css": {},
   };
   vm.runInNewContext(outputText, { module: commonJs, exports: commonJs.exports,
     require(name) {

@@ -5,6 +5,8 @@ import { catalog, relatedGifts } from "../../../lib/catalog";
 import { isIllustrative } from "../../../lib/selection";
 import { previewMetadata, PREVIEW_ORIGIN } from "../../../lib/metadata";
 import { ProductCard } from "../../../components/ProductCard";
+import { GiftBackLink } from "../../../components/GiftBackLink";
+import { GiftName } from "../../../components/GiftName";
 import { og } from "../../../lib/og-data";
 import { shortProductName } from "../../../lib/product-presentation";
 import { Icon } from "../../../components/Icon";
@@ -61,9 +63,7 @@ export default async function Gift({
           }}
         />
       )}
-      <a className="back-link" href="/">
-        Browse all gifts
-      </a>
+      <GiftBackLink />
       <article className="product-detail">
         <div className={`detail-art${illustrative ? "" : " retailer-art"}`}>
           <CatalogImage
@@ -81,7 +81,7 @@ export default async function Gift({
         </div>
         <div className="detail-copy">
           {illustrative && <p className="eyebrow">Illustrative fixture · not for sale</p>}
-          <h1>{name}</h1>
+          <h1><GiftName name={name} /></h1>
           {!illustrative && <CatalogDisclosure source={product.source} id={product.id} />}
           <CatalogDescription source={product.source} id={product.id} title={product.title} fallback={product.description} />
           {illustrative ? (
@@ -114,10 +114,7 @@ export default async function Gift({
                 <Icon name="external" />
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
-              <p className="quiet">
-                Check current price and availability at the retailer. We may
-                earn a commission.
-              </p>
+              <p className="quiet">We may earn a commission if you buy.</p>
             </div>
           )}
           {product.editorialWriteup && (
