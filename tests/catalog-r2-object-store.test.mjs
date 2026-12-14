@@ -6,6 +6,17 @@ import {createCatalogR2Store} from '../scripts/catalog/r2-object-store.ts';
 const bytes=value=>new TextEncoder().encode(value);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 
+test('only the exact content-addressed related map can omit custom headers',async()=>{
+  const body=bytes('related map');
+  const store=createCatalogR2Store({accountId:'a'.repeat(32),bucket:'private-test-bucket',prefix:'hosted-v1',
+    accessKeyId:'SYNTHETIC_ACCESS',secretAccessKey:'SYNTHETIC_SECRET',send:async()=>new Response(body,
+      {headers:{etag:'"'+'a'.repeat(32)+'"'}})});
+  assert.deepEqual((await store.get('public-related/'+hash(body)+'.json')).bytes,body);
+  await assert.rejects(store.get('public-related/'+hash('other')+'.json'),/store_digest/);
+  await assert.rejects(store.get('public-catalog/'+hash(body)+'.json'),/store_metadata/);
+  await assert.rejects(store.get('pointers/last-success.json'),/store_metadata/);
+});
+
 test('journal listing stays in one run prefix, paginates and never writes',async()=>{
   let calls=0;
   const store=createCatalogR2Store({accountId:'a'.repeat(32),bucket:'private-test-bucket',prefix:'hosted-v1',

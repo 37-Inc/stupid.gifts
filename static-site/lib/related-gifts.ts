@@ -1,15 +1,18 @@
 import type { PublicCatalogProduct } from "../../lib/catalog/types";
+import type { Merchandising } from "../../lib/catalog/merchandising";
 import { shortProductName } from "./product-presentation";
 
 const stem = (word: string) => /s$/.test(word) && !/(?:ss|us|is)$/.test(word) ? word.slice(0, -1) : word;
-const generic = new Set("and the for with from your you this that gifts gift funny fun novelty hilarious unique weird quirky gag white elephant men women adults birthday christmas stocking stuffers present set pack inch inches original decor decoration small mini black green pink red blue printed premium holder".split(" ").map(stem));
+const generic = new Set("and the for with from your you this that gifts gift funny fun novelty hilarious unique weird quirky gag white elephant men women adults birthday christmas stocking stuffers present set pack inch inches original decor decoration small mini black green pink red blue printed premium holder wall art framed vintage large cute style office home idea design".split(" ").map(stem));
 const words = (text: string) => new Set((shortProductName(text).toLowerCase().match(/[a-z]{3,}/g) || [])
   .map(stem)
   .filter(word => !generic.has(word)));
 const tags = (product: PublicCatalogProduct) => new Set((product.humorTags || []).filter(tag =>
   !["novelty", "weird", "funny", "gag", "white-elephant", "prank", "party", "quirky-gift"].includes(tag)));
-/** Built once per static snapshot; no database, vectors or per-visitor requests. */
-export function createRelatedGiftSelector(products: readonly PublicCatalogProduct[]) {
+export type RelatedCandidates = ReadonlyMap<string, readonly (readonly [string, number])[]>;
+/** Only this current, displayable snapshot can supply a gift. */
+export function createRelatedGiftSelector(products: readonly PublicCatalogProduct[], signals: Merchandising = {}) {
+  const byId = new Map(products.map((p, rank) => [p.publicId, rank]));
   const byWord = new Map<string, number[]>(), byTag = new Map<string, number[]>();
   function add(index: Map<string, number[]>, values: Set<string>, rank: number) {
     for (const value of values) {
@@ -22,16 +25,30 @@ export function createRelatedGiftSelector(products: readonly PublicCatalogProduc
     add(byWord, words(p.title), rank);
     add(byTag, tags(p), rank);
   });
-  return (product: PublicCatalogProduct, count = 3): PublicCatalogProduct[] => {
+  return (product: PublicCatalogProduct, count = 3, candidates?: RelatedCandidates): PublicCatalogProduct[] => {
+    if (count < 1) return [];
     const scores = new Map<number, number>();
-    function score(index: Map<string, number[]>, values: Set<string>, weight: number) {
-      for (const value of values) for (const rank of index.get(value) ?? [])
-        if (products[rank].id !== product.id) scores.set(rank, (scores.get(rank) ?? 0) + weight);
+    function addScore(rank: number, weight: number) {
+      if (products[rank].id !== product.id) scores.set(rank, (scores.get(rank) ?? 0) + weight);
     }
-    score(byWord, words(product.title), 2);
-    score(byTag, tags(product), 3);
+    for (const word of words(product.title)) for (const rank of byWord.get(word) ?? []) addScore(rank, 2);
+    // A shared tag reinforces a specific match. On its own, "desk" is weak.
+    const sharedWord = new Set(scores.keys());
+    for (const tag of tags(product)) for (const rank of byTag.get(tag) ?? []) addScore(rank, sharedWord.has(rank) ? 3 : 0.3);
+    for (const [id, similarity] of candidates?.get(product.publicId) ?? []) {
+      const rank = byId.get(id);
+      if (rank !== undefined) addScore(rank, (similarity - 0.42) * 4);
+    }
     // Equal scores retain the original browse order, independent of word order.
-    return [...scores].sort(([a, x], [b, y]) => y - x || a - b)
-      .slice(0, count).map(([rank]) => products[rank]);
+    const group = (p: PublicCatalogProduct) => signals[p.id]?.variantGroup ?? p.id;
+    const seen = new Set([group(product)]), titles = new Set([product.title.toLowerCase()]);
+    const result: PublicCatalogProduct[] = [];
+    for (const [rank] of [...scores].sort(([a, x], [b, y]) => y - x || a - b)) {
+      const pick = products[rank], key = group(pick), title = pick.title.toLowerCase();
+      if (seen.has(key) || titles.has(title)) continue;
+      seen.add(key); titles.add(title); result.push(pick);
+      if (result.length === count) break;
+    }
+    return result;
   };
 }

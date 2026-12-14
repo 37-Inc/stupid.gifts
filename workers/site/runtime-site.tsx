@@ -16,7 +16,8 @@ import {productTitleView,readMerchandising} from '../../lib/catalog/merchandisin
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
 import {guides,createGuideSelector,guideSchema} from '../../static-site/lib/guides.ts';
-import {createRelatedGiftSelector} from '../../static-site/lib/related-gifts.ts';
+import {createRelatedGiftSelector,type RelatedCandidates} from '../../static-site/lib/related-gifts.ts';
+import {readRelatedCandidates,relatedKey} from './related-candidates.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
 import {SHOW_PRIORITY_COUNT} from '../../static-site/lib/show-lineup.ts';
 import {buildGiftPageSchema} from '../../lib/gift-page-schema.ts';
@@ -173,7 +174,7 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   const common:DetailCommon={version,poolSize:random.length,photoIndex:photoShard?photoBase+'/photos.json':null};
   return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
     get api(){return api??=buildApi();},
-    get related(){return related??=createRelatedGiftSelector(ranked);}};
+    get related(){return related??=createRelatedGiftSelector(ranked,merchandising);}};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 export async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -192,7 +193,7 @@ function detailMetadata(product:PublicCatalogProduct,path:string,now:()=>number)
   const title=shortProductName(product.title),description=product.description;
   return {title,description,schema:buildGiftPageSchema(product,ORIGIN+path,title,description,ORIGIN,new Date(now()))};
 }
-export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>number){
+export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>number,candidates?:RelatedCandidates){
   const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,...p.common,next:null,
     action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:false,
     disclosures:view.data.disclosures??{},photoSlots:p.photoSlots,eligibleUntil:null};
@@ -220,7 +221,7 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
     if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=guide.intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
-    if(product){props.kind='product';props.products=[product];props.related=p.related(product);
+    if(product){props.kind='product';props.products=[product];props.related=p.related(product,3,candidates);
       props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
       ({title,description,schema}=detailMetadata(product,path,now));}
@@ -281,6 +282,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
   let cached:{view:RuntimeCatalogView;collections:string;prepared:Promise<Prepared>;until:number}|undefined;
   // A new head, staff edit or overlay expiry gives the reader a new view.
   const searches=new WeakMap<RuntimeCatalogView,ReturnType<typeof createCatalogSearch<RuntimeSiteEnv>>>();
+  let related:RelatedCandidates|undefined;
   return{async fetch(request:Request,env:RuntimeSiteEnv,ctx?:RuntimeContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname;
     let catalogRevision:string|undefined;
@@ -399,7 +401,14 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         return finish(json(virtual.value));
       }
       if(path.startsWith('/catalog/')||path.startsWith('/images/')||path.startsWith('/og/')||path.startsWith('/safe/')||path.startsWith('/data/'))return finish(json({error:'Not found'},404));
-      const value=page(path,view,p,now);
+      // A normal cold detail-plan hit never reaches this fallback.
+      if(!related&&path.startsWith('/gifts/')&&p.bySlug.has(path.slice(7))){
+        related=await readRelatedCandidates(async()=>{
+          const object=await env.CATALOG_DATA?.get('catalog-v1/'+relatedKey);
+          return object?new Uint8Array(await object.arrayBuffer()):undefined;
+        })??new Map();
+      }
+      const value=page(path,view,p,now,related);
       if(path==='/random-gift'&&url.searchParams.has('gift')){value.status=404;value.indexable=false;value.props.kind='missing';}
       const og=await pageOg(view,value.props,now());
       if(value.props.kind==='show'&&!url.searchParams.has('ids')&&!url.searchParams.has('q')){

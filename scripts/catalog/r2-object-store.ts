@@ -56,8 +56,9 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
     finally{reader?.releaseLock();}
     return Buffer.concat(parts);
   }
-  async function object(response:Response):Promise<DurableObject>{
-    const etag=response.headers.get('etag')??'',digest=response.headers.get('x-amz-meta-sha256')??'';
+  async function object(response:Response,pinned?:string):Promise<DurableObject>{
+    const etag=response.headers.get('etag')??'',digest=response.headers.get('x-amz-meta-sha256')??pinned??'';
+    if(pinned&&digest!==pinned)fail('digest');
     if(!validEtag(etag)||!/^[a-f0-9]{64}$/.test(digest))fail('metadata');
     const bytes=await responseBytes(response);
     if(hash(bytes)!==digest)fail('digest');return{bytes:new Uint8Array(bytes),etag};
@@ -79,7 +80,12 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
       await wait(delay);
     }
   }
-  const get=async(key:string)=>read(url(key),object);
+  const get=async(key:string)=>{
+    // Optional public neighbor maps are staged via the R2 HTTP API, without
+    // S3 custom headers. Only that namespace can use its pinned SHA instead.
+    const pinned=/^public-related\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
+    return read(url(key),response=>object(response,pinned));
+  };
   async function listJournal(runId:string){
     if(!/^[a-zA-Z0-9._-]{1,100}$/.test(runId))fail('key');
     const root=`${prefix}/runs/${runId}/`,wanted=root+'events/',keys:string[]=[],seen=new Set<string>();let token='';
