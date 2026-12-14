@@ -264,6 +264,37 @@ test('coworker guide renders search metadata and guide-only notes alongside shar
   assert.doesNotMatch(await (await f.request('/gifts/'+product.slug)).text(),/tiny favor/);
 });
 
+test('the weather house has an independent retailer only during a stock hold',async t=>{
+  const f=await runtimeFixture(t),held=f.data.snapshot.heldProducts[0];
+  const id='B0024USJ98',slug='trenkle-black-forest-weather-house',path='/gifts/'+slug;
+  Object.assign(held,{id,slug,path});
+  const load=async()=>{
+    f.head.version++;f.time.now+=6000;await f.publish();
+    return f.request(path+'?utm_medium=qa');
+  };
+  const response=await load(),html=await response.text();
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('X-Robots-Tag'),/noindex/);
+  assert.match(html,/<h1>Trenkle Black Forest weather house<\/h1>/);
+  assert.match(html,/href="https:\/\/www\.cuckooclocks\.com\/[^"]*TU-0814\.asp\?AID=1312&amp;lang=e"/);
+  assert.doesNotMatch(html,/amazon\.com|data-analytics-outbound|application\/ld\+json|Gift currently unavailable/);
+  assert.ok(!(await(await f.request('/sitemap.xml')).text()).includes(path));
+  for(const reason of ['editorial_hold','expired','inactive','duplicate','rights_unverified']){
+    held.reason=reason;
+    assert.doesNotMatch(await(await load()).text(),/cuckooclocks/i);
+  }
+  held.reason='unavailable';
+  f.collections.push({name:'/products/'+held.publicId,revision:1,payload_json:'{"visibility":"unlisted"}'});
+  assert.doesNotMatch(await(await load()).text(),/cuckooclocks/i);
+  f.collections.pop();
+  f.data.snapshot.heldProducts=[];
+  f.products.push({...f.products[1],publicId:held.publicId,id,slug,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  f.data.productOrder.push(held.publicId);
+  const restored=await(await load()).text();
+  assert.match(restored,/amazon\.com\/dp\/B0024USJ98\?tag=goose-gifts-37-20/);
+  assert.doesNotMatch(restored,/cuckooclocks/i);
+});
+
 test('public podcast archive follows exact listings without changing the private filming lineup',async t=>{
   const f=await runtimeFixture(t),path='/howies-picks';
   Object.assign(f.products[0],{id:'B0G9M9XPSX',affiliateUrl:'https://www.amazon.com/dp/B0G9M9XPSX?tag=goose-gifts-37-20'});
