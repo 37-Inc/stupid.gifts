@@ -1,4 +1,5 @@
 import type {PublicCatalogProduct} from '../../lib/catalog/types.ts';
+import type {RetailerNote} from '../../workers/site/retailer-notes.ts';
 import type {CatalogPhoto,PhotoIndex} from '../lib/photo-shard.ts';
 import {SHOW_PRIORITY_COUNT} from '../lib/show-lineup.ts';
 import type {CatalogCard} from '../lib/card-shard.ts';
@@ -27,6 +28,7 @@ export interface RuntimePageProps {
   analytics:boolean;disclosures:Record<string,string>;
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
   initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
+  retailerNote?:RetailerNote;
 }
 function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean}){
   return <>{analytics&&<StaticAnalytics/>}<a className="skip-link" href="#main">Skip to content</a>
@@ -65,6 +67,20 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
     })}</div>
   </section>)}</>;
 }
+function OtherRetailer({note}:{note:RetailerNote}){
+  return <><a className="back-link" href="/">Browse all gifts</a>
+    <article className="page-heading">
+      <p className="eyebrow">Model {note.model}</p>
+      <h1>{note.title}</h1>
+      <p>{note.description}</p>
+      <div id="gift-retailer-primary">
+        <a className="button" href={note.url} target="_blank" rel="noopener noreferrer">
+          View on {note.retailer}<Icon name="external"/><span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        <p className="quiet">Check price, availability and shipping with the retailer.</p>
+      </div>
+    </article></>;
+}
 function Detail({product,related=[],guides}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[];guides:RuntimePageProps['guides']}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
   const episode=episodes.find(e=>e.gifts.some(([id])=>id===product.id));
@@ -99,6 +115,7 @@ export function RuntimeApp(props:RuntimePageProps){
             <a href="/random-gift"><Icon name="dice" className="guide-icon"/>Surprise me<Icon name="chevron"/></a></div></section></>}
     </Search></>;
   else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related} guides={props.guides}/>;
+  else if(props.kind==='held'&&props.retailerNote)content=<OtherRetailer note={props.retailerNote}/>;
   else if(props.kind==='random')content=<><div className="page-heading"><h1>Something stupid, just for you.</h1></div>
     <RandomSelection initial={props.cards[0]} poolSize={props.poolSize} poolPath={`/catalog/${props.version}/random.json`} catalogRevision={props.catalogRevision} version={props.version}/></>;
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>

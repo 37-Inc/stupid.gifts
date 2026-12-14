@@ -2,6 +2,7 @@ import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
+import {retailerNote} from './retailer-notes.ts';
 import {readDetailPlan,type DetailCommon} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
@@ -223,8 +224,16 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
       props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
       ({title,description,schema}=detailMetadata(product,path,now));}
-    else if(p.snapshot.heldProducts.some(item=>item.path===path)||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
-      props.kind='held';title='Gift currently unavailable';description='This gift is not currently available in the curated catalog.';indexable=false;}}
+    else {
+      const held=p.snapshot.heldProducts.find(item=>item.path===path);
+      if(held||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
+        props.kind='held';indexable=false;
+        const note=held&&retailerNote(held,view);
+        if(note)props.retailerNote=note;
+        title=note?.title??'Gift currently unavailable';
+        description=note?.description??'This gift is not currently available in the curated catalog.';
+      }
+    }}
   if(props.kind==='missing'){status=404;indexable=false;}
   // Reuse the server's already-resolved, URL-free lookup for the initial grid.
   // Bound HTML growth; later cards can still fetch the full versioned index.
