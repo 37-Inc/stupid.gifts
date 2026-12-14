@@ -268,6 +268,7 @@ async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptio
     '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+
     (og?'<meta property="og:image" content="'+escape(ORIGIN+og)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(ORIGIN+og)+'">':'')+
     '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="'+escape(options.cssPath)+'">'+(value.schema?'<script type="application/ld+json">'+safeJson(value.schema)+'</script>':'')+
+    (production&&url.pathname==='/'?'<meta name="msvalidate.01" content="28C91015AE6413474F5D0ADD50655CC5" />':'')+
     '</head><body><div id="runtime-app">'+html+'</div><script id="runtime-props" type="application/json">'+safeJson(value.props)+'</script><script type="module" src="'+escape(options.clientPath)+'"></script></body></html>';
   return new Response(document,{status:value.status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',...(indexable?{}:{'X-Robots-Tag':'noindex, follow'})}});
 }

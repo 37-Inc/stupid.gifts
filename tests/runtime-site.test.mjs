@@ -141,6 +141,7 @@ test('data-independent app builds without catalog paths or ambient credentials a
   assert.doesNotMatch(script+client,/OFFLINE_SECRET_MUST_NOT_COMPILE|A cleared offline desk toy|node:crypto|catalog-presentation\.json/);
   assert.equal(f.output.metrics.assetFiles,7);assert.ok(f.output.metrics.assetBytes<500000);assert.ok(f.output.metrics.workerBytes<1000000);
   const response=await f.request('/'),html=await response.text();assert.equal(response.status,200,html);
+  assert.match(html,/<meta name="msvalidate\.01" content="28C91015AE6413474F5D0ADD50655CC5" \/><\/head>/);
   assert.equal((html.match(/data-analytics-card=""/g)??[]).length,24);assert.match(html,/runtime-props/);assert.match(html,/rel="canonical" href="https:\/\/stupid.gifts\/"/);
   assert.match(html,/application\/ld\+json/);assert.equal(response.headers.get('Cache-Control'),'no-store');
   assert.ok(html.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'));
@@ -165,6 +166,7 @@ test('plain links cover the catalog once and serve the same slices as Load more'
     assert.match(html,/name="robots" content="index, follow"/);
     assert.equal(html.match(/rel="prev" href="([^"]+)"/)?.[1],previous);
     if(path==='/')assert.doesNotMatch(html,/href="\/howies-picks"/);
+    else assert.doesNotMatch(html,/msvalidate\.01/);
     const slugs=[...html.matchAll(/<a data-analytics-product-link="" href="\/gifts\/([^"]+)"/g)].map(m=>m[1]);
     assert.equal(slugs.length,Math.min(24,f.products.length-seen.length));
     if(expected)assert.deepEqual(slugs,expected);
