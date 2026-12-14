@@ -39,7 +39,7 @@ test("each published guide has an intentional, accessible line icon instead of a
 
 test("real gift cards have no repeated collection label or Unicode arrow; fixtures stay clearly labeled", () => {
   const { ProductCard } = load("components/ProductCard.tsx", {
-    "./Icon": load("components/Icon.tsx"),
+    "./GiftName": load("components/GiftName.tsx"),
     "./CatalogPhotos": { CatalogCardArt: () => null, CatalogDisclosure: () => null, CatalogDescription: () => null },
     "../lib/selection": { isIllustrative: () => false },
   });
@@ -49,15 +49,16 @@ test("real gift cards have no repeated collection label or Unicode arrow; fixtur
   const html = renderToStaticMarkup(ProductCard({ product }));
   assert.doesNotMatch(html, /The collection|class="eyebrow"|[↗→↓]/);
   assert.match(html, /data-analytics-product-link="" href="\/gifts\/owned-test"/);
-  assert.match(html, /class="card-action"[^>]+href="\/gifts\/owned-test"/);
-  assert.match(html, /View gift <svg[^>]+aria-hidden="true"/);
+  assert.doesNotMatch(html, /card-action|View gift/);
   assert.doesNotMatch(html, /data-analytics-outbound/);
   assert.match(renderToStaticMarkup(ProductCard({ product: { ...product, illustrative: true } })),
     /Illustrative fixture · not for sale/);
   const book = { ...product, title: "The Art of Drawing Optical Illusions: How to draw mind-bending ..." };
   const spin = renderToStaticMarkup(ProductCard({ product: book, lead: true, context: "random_gift" }));
-  assert.match(spin, /<h2><a[^>]*>The Art of Drawing Optical Illusions<\/a><\/h2>/);
+  assert.match(spin, /<h2>The Art of Drawing Optical Illusions<\/h2>/);
   assert.doesNotMatch(spin, /mind-bending/);
+  const frog = renderToStaticMarkup(ProductCard({ product: { ...product, title: "Frog on a penny-farthing" } }));
+  assert.match(frog, /<h2>Frog on a <span class="gift-compound">penny-farthing<\/span><\/h2>/);
 });
 
 test("every initial, load-more and search card renders its image, title and short description", () => {
@@ -67,18 +68,19 @@ test("every initial, load-more and search card renders its image, title and shor
     "../lib/photo-shard": { PHOTO_PLACEHOLDER: "/images/gift-placeholder.svg" },
   });
   const { ProductCard } = load("components/ProductCard.tsx", {
-    "./Icon": load("components/Icon.tsx"),
+    "./GiftName": load("components/GiftName.tsx"),
     "./CatalogPhotos": photos, "../lib/selection": { isIllustrative: () => false },
   });
   const product = { id: "unfeatured", source: "amazon", slug: "unfeatured-object", title: "Unfeatured desk object",
     description: "A small desk object with a useful visual joke.", imageUrl: "/owned.svg", eligibleUntil: null };
   const before = JSON.stringify(product);
-  for (const context of ["home_browse", "catalog_search", "gift_guide:office-prank-gifts"]) {
+  for (const context of ["home_browse", "catalog_search", "gift_guide:office-prank-gifts", "gift_related"]) {
     for (const source of ["amazon", "etsy"]) {
       const html = renderToStaticMarkup(createElement(photos.CatalogPhotos, { indexPath: null },
         createElement(ProductCard, { product: { ...product, source }, context })));
       assert.match(html, /<img[^>]+src="\/owned.svg"[^>]+alt="Unfeatured desk object"/);
-      assert.match(html, /<h2><a[^>]+>Unfeatured desk object<\/a><\/h2>/);
+      assert.equal(html.match(/<a\b/g)?.length, 1);
+      assert.match(html, /<a data-analytics-product-link=""[^>]*aria-label="Unfeatured desk object"[^>]*>.*<img .*<h2>Unfeatured desk object<\/h2>.*card-description.*<\/a>/);
       assert.ok(html.includes(`<p class="card-description">${product.description}</p>`));
       assert.match(html, new RegExp(`data-analytics-context="${context}"`));
     }
@@ -106,7 +108,7 @@ test("photo-free cards are compact at SSR; exact optional slots reserve geometry
   });
   const photoSlots = Array.from({ length: 8 }, (_, i) => `owned-${i}`);
   const cards = Array.from({ length: 2359 }, (_, i) => createElement(photos.CatalogCardArt, {
-    key: i, id: `owned-${i}`, href: `/gifts/owned-${i}`, label: `View owned gift ${i}`,
+    key: i, id: `owned-${i}`,
     imageUrl: "/images/gift-placeholder.svg", alt: `Owned gift ${i}`,
   }));
   const html = renderToStaticMarkup(createElement(photos.CatalogPhotos,
@@ -115,7 +117,7 @@ test("photo-free cards are compact at SSR; exact optional slots reserve geometry
   assert.equal((html.match(/Photo unavailable/g) || []).length, 2351);
   assert.equal((html.match(/<img /g) || []).length, 8);
   assert.equal((html.match(/alt=""/g) || []).length, 8);
-  assert.equal((html.match(/href="\/gifts\/owned-/g) || []).length, 2359);
+  assert.doesNotMatch(html, /<a\b/);
   assert.equal((html.match(/<svg[^>]*aria-hidden="true"/g) || []).length, 2351);
   assert.doesNotMatch(html, /https:|supplier|data-analytics-outbound/);
 });
@@ -136,7 +138,7 @@ test("new site-authored packaging disclosure matches only the exact Amazon ASIN,
     "../lib/photo-shard": { PHOTO_PLACEHOLDER: "/images/gift-placeholder.svg" },
   });
   const { ProductCard } = load("components/ProductCard.tsx", {
-    "./Icon": load("components/Icon.tsx"),
+    "./GiftName": load("components/GiftName.tsx"),
     "./CatalogPhotos": photos, "../lib/selection": { isIllustrative: () => false },
   });
   const product = { id: "B0757WW6KB", source: "amazon", slug: "owned-fixture", title: "Owned identity label",
@@ -164,6 +166,8 @@ test("new site-authored packaging disclosure matches only the exact Amazon ASIN,
     "../../../lib/selection": { isIllustrative: () => false },
     "../../../lib/metadata": { previewMetadata: () => ({}), PREVIEW_ORIGIN: "https://stupid.gifts" },
     "../../../components/ProductCard": { ProductCard: () => null },
+    "../../../components/GiftBackLink": load("components/GiftBackLink.tsx"),
+    "../../../components/GiftName": load("components/GiftName.tsx"),
     "../../../lib/og-data": { og: { cards: [] } },
   });
   const detail = render(await Gift({ params: Promise.resolve({ slug: product.slug }) }));
@@ -173,6 +177,7 @@ test("new site-authored packaging disclosure matches only the exact Amazon ASIN,
   assert.match(bookDetail, /<h1>The Art of Drawing Optical Illusions<\/h1>/);
   assert.doesNotMatch(bookDetail, /Retailer listing name|mind-bending/);
   assert.ok(bookDetail.includes(book.affiliateUrl));
+  assert.match(bookDetail, /<a class="back-link" href="\/">Browse all gifts<\/a>/);
   assert.match(bookDetail, /earn a commission/);
   assert.equal(hash(), before);
   assert.doesNotMatch(fs.readFileSync(new URL("../static-site/components/CatalogPhotos.tsx", import.meta.url), "utf8"), /B0757WW6KB|No fire kit/);
@@ -189,7 +194,7 @@ test("home is the browse destination with the approved heading and no redundant 
 
 test("headings wrap without clipping titles or keyboard focus outlines", () => {
   const css = fs.readFileSync(new URL("../static-site/app/styles.css", import.meta.url), "utf8");
-  assert.doesNotMatch(css, /-webkit-line-clamp|\.product-card h2 a:focus-visible\s*\{\s*outline:\s*none/);
+  assert.doesNotMatch(css, /-webkit-line-clamp|\.card-copy h2[^{]*\{[^}]*min-height|\.card-action/);
   assert.match(css, /\.product-card h2,\s*\.detail-copy h1\s*\{\s*overflow-wrap: anywhere/);
   assert.match(css, /a:focus-visible,[^{]+\{\s*outline: 2px solid/);
 });

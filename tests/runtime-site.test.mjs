@@ -108,6 +108,7 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   const {props}=await check();
   assert.deepEqual(props.photoSlots,[base,...props.related].map(p=>p.id));
   assert.ok(props.photoSlots.length<=4);
+  assert.equal((html.match(/data-analytics-context="gift_related"/g)??[]).length,props.related.length);
   // Both unversioned and newer plans must fall back to the normal renderer.
   await db.exec("UPDATE catalog_detail_plan SET common_json=json_remove(common_json,'$.format')");
   assert.equal(await check(),undefined);
@@ -164,7 +165,7 @@ test('plain links cover the catalog once and serve the same slices as Load more'
     assert.match(html,/name="robots" content="index, follow"/);
     assert.equal(html.match(/rel="prev" href="([^"]+)"/)?.[1],previous);
     if(path==='/')assert.doesNotMatch(html,/href="\/howies-picks"/);
-    const slugs=[...html.matchAll(/<h2><a data-analytics-product-link="" href="\/gifts\/([^"]+)"/g)].map(m=>m[1]);
+    const slugs=[...html.matchAll(/<a data-analytics-product-link="" href="\/gifts\/([^"]+)"/g)].map(m=>m[1]);
     assert.equal(slugs.length,Math.min(24,f.products.length-seen.length));
     if(expected)assert.deepEqual(slugs,expected);
     seen.push(...slugs);
@@ -315,7 +316,7 @@ test('public podcast archive follows exact listings without changing the private
   assert.match(visible,/Arnold Schwarzenegger.*Howie offered Jeff Dunham’s puppet/);
   assert.match(html,/href="\/gifts\/offline-desk-toy-1"/);
   assert.match(html,/data-analytics-context="howies-picks:trisha-paytas"/);
-  assert.match(html,/href="\/gifts\/offline-desk-toy-1">Raw chicken vase<\/a>/);
+  assert.match(html,/href="\/gifts\/offline-desk-toy-1" aria-label="Raw chicken vase"/);
   assert.match(html,/Inflatable girlfriend.*Not currently listed/s);
   assert.doesNotMatch(html,/href="\/gifts\/offline-desk-toy-2"/);
   const detail=async p=>(await f.request('/gifts/'+p.slug)).text();
@@ -348,14 +349,14 @@ test('Matan shows a labeled alternative only while the actual pick is unlisted',
   };
   f.collections.push(hide(original));
   const fallback=await episode();
-  assert.match(fallback,/href="\/gifts\/offline-desk-toy-2">Alternative: Dorothy<\/a>/);
+  assert.match(fallback,/href="\/gifts\/offline-desk-toy-2" aria-label="Alternative: Dorothy"/);
   assert.doesNotMatch(fallback,/offline-desk-toy-1"/);
   assert.doesNotMatch(await(await f.request('/gifts/'+alternative.slug)).text(),/howies-picks#matan-even/);
   f.collections.push(hide(alternative));
   assert.match(await episode(),/Inflatable girlfriend.*Not currently listed/s);
   f.collections.length=0;
   const restored=await episode();
-  assert.match(restored,/href="\/gifts\/offline-desk-toy-1">Inflatable girlfriend<\/a>/);
+  assert.match(restored,/href="\/gifts\/offline-desk-toy-1" aria-label="Inflatable girlfriend"/);
   assert.doesNotMatch(restored,/Alternative:|offline-desk-toy-2"/);
 });
 
@@ -462,6 +463,22 @@ test('one runtime correction reaches cards, detail, real keyword search and show
   assert.doesNotMatch(await(await f.request('/sitemap.xml')).text(),new RegExp('/gifts/'+p.slug+'<'));
   assert.doesNotMatch(await(await f.request('/h')).text(),/Corrected pineapple handset/);
   assert.equal(f.data.snapshot.products.length,60,'Source catalog is not modified');
+});
+
+test('related gifts refill from eligible matches after an unlisting',async t=>{
+  const f=await runtimeFixture(t),path='/gifts/'+f.products[0].slug;
+  const suggestions=async()=>{
+    const html=await (await f.request(path)).text();
+    return JSON.parse(html.match(/id="runtime-props" type="application\/json">([^<]+)</)[1]).related.map(p=>p.publicId);
+  };
+  const before=await suggestions();
+  assert.equal(before.length,3);
+  f.collections.push({name:'/products/'+before[0],revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
+  f.head.version++;f.time.now+=6000;
+  const after=await suggestions();
+  assert.equal(new Set(after).size,3);
+  assert.ok(!after.includes(before[0]));
+  assert.ok(!after.includes(f.products[0].publicId));
 });
 
 test('runtime assets only read accepted digest-bound public keys and fail closed on expiry/corruption',async t=>{

@@ -65,14 +65,13 @@ export function CatalogDisclosure({ source, id }: { source: string; id: string }
 
 /** Slot IDs reserve the original photo geometry, not rights or supplier URLs.
  * A missing/expired overlay never expands a compact card after hydration. */
-export function CatalogCardArt({ href, label, illustrative = false, ...props }: React.ComponentProps<typeof CatalogImage>
-  & { href: string; label: string; illustrative?: boolean }) {
+export function CatalogCardArt({ illustrative = false, ...props }: React.ComponentProps<typeof CatalogImage>
+  & { illustrative?: boolean }) {
   const { photoSlots } = useContext(PhotoContext);
   const compact = props.imageUrl === PHOTO_PLACEHOLDER && !photoSlots.includes(props.id);
-  return <a data-analytics-product-link="" className={`product-art${illustrative ? "" : " retailer-art"}${compact ? " photo-unavailable" : ""}`}
-    href={href} aria-label={label}>
+  return <div className={`product-art${illustrative ? "" : " retailer-art"}${compact ? " photo-unavailable" : ""}`}>
     {compact ? <><Icon name="gift" /><span>Photo unavailable</span></> : <CatalogImage {...props} />}
-  </a>;
+  </div>;
 }
 
 export function CatalogImage({ id, ...props }: React.ComponentProps<typeof ProductImage> & { id: string }) {

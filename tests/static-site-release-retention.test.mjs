@@ -163,6 +163,9 @@ test("exported build and verifier use the explicit clean runtime root, not the t
   const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Build fixture",
     "-c", "user.email=build-fixture@example.invalid", ...args], { cwd: root, encoding: "utf8" }).trim();
   const input = snapshot("explicit-runtime-root");
+  // The child process validates this synthetic catalog against its real clock.
+  const deadline = new Date(Date.now() + 86_400_000).toISOString();
+  for (const product of input.products) product.eligibleUntil = deadline;
   await fs.mkdir(path.join(root, "static-site/fixtures"), { recursive: true });
   await fs.writeFile(path.join(root, ".gitignore"), "node_modules/\nbuild/\nstatic-site/out/\n");
   await fs.writeFile(path.join(root, "source.txt"), "reviewed runtime source\n");
