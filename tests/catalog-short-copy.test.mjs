@@ -3,7 +3,7 @@ import test from 'node:test';
 import amazonCreators from '../lib/amazon-creators.js';
 import { enrichProducts, executeCatalog, parseArgs } from '../scripts/ops/prefetch-catalog.mjs';
 import { createUsageLedger } from '../scripts/ops/catalog-telemetry.mjs';
-import { GIFT_NAME_RULES, editorialSourceHash, hasCurrentApprovedCopy, resolveShortDescriptionAttempt,
+import { GIFT_NAME_RULES, SUBTITLE_RULES, editorialSourceHash, hasCurrentApprovedCopy, resolveShortDescriptionAttempt,
   validateEditorialDraft, validateShortDescription } from '../scripts/ops/catalog-editorial-core.mjs';
 
 const short = 'A brass lobster desk bell for a small tabletop.';
@@ -41,7 +41,10 @@ function mockModels(t, { reject = false, rejectIds = [], long = false, draftVeto
       assert.equal('reasoning_effort' in body, false);
     }
     const reviewing = body.messages[0].content.includes('skeptical');
-    if(!long)assert.ok(body.messages[1].content.includes(GIFT_NAME_RULES));
+    if(!long){
+      assert.ok(body.messages[1].content.includes(GIFT_NAME_RULES));
+      assert.ok(body.messages[1].content.includes(SUBTITLE_RULES));
+    }
     const inputs = JSON.parse(body.messages[1].content.split(reviewing ? 'Drafts:\n' : 'Products:\n')[1]);
     (reviewing ? calls.reviewed : calls.drafted).push(...inputs.map(p => p.id));
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ products: inputs.map(p => reviewing

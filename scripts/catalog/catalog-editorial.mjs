@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {APIConnectionError,APIConnectionTimeoutError,APIError} from 'openai/core/error';
-import {editorialSourceHash,GIFT_NAME_RULES,normalizedSourceSnapshot} from '../ops/catalog-editorial-core.mjs';
+import {editorialSourceHash,GIFT_NAME_RULES,SUBTITLE_RULES,isSubtitleUpgrade,normalizedSourceSnapshot} from '../ops/catalog-editorial-core.mjs';
 import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {pacificCatalogCalendar} from '../ops/catalog-daily.mjs';
 import {validDisplayTitle} from '../../lib/catalog/merchandising.ts';
@@ -169,23 +169,33 @@ export function createCatalogEditorial({complete,stages,onUsage=()=>{}}){
   }
   return{
     async repairTitles(products){
+      const subtitles=products.some(p=>p.repairSubtitle);
+      const fields={id:{type:'string'},title:{type:['string','null']}};
+      if(subtitles)fields.description={type:['string','null']};
       const titleSchema={type:'object',additionalProperties:false,properties:{products:{type:'array',items:{
-        type:'object',additionalProperties:false,properties:{id:{type:'string'},title:{type:['string','null']}},
-        required:['id','title']}}},required:['products']};
+        type:'object',additionalProperties:false,properties:fields,required:Object.keys(fields)}}},required:['products']};
+      const subtitleBrief=subtitles?'\nOnly rewrite description for rows with repairSubtitle=true. Otherwise return null for description. Never change keepTitle. Return null if there is no useful supported rewrite. '+SUBTITLE_RULES:'';
       const drafted=await ask('title-draft',products,titleSchema,[{type:'text',text:
-        GIFT_NAME_RULES+'\nUse only the supplied title and description. Keep an already good name verbatim. Return null if the object is ambiguous.\n'+json(products)}],4000);
+        GIFT_NAME_RULES+subtitleBrief+'\nUse only the supplied title and description. Keep an already good name verbatim. Return null if the object is ambiguous.\n'+json(products)}],4000);
       if(!exact(drafted,'products')||!Array.isArray(drafted.products)||drafted.products.length!==products.length
         ||new Set(drafted.products.map(p=>p.id)).size!==products.length
-        ||drafted.products.some(p=>!exact(p,'id,title')||!products.some(v=>v.id===p.id)))
+        ||drafted.products.some(p=>!exact(p,subtitles?'description,id,title':'id,title')||!products.some(v=>v.id===p.id)))
         throw Error('editorial_title_invalid');
-      const candidates=products.flatMap(p=>{const title=drafted.products.find(v=>v.id===p.id).title;
-        return validDisplayTitle(title)?[{id:p.id,sourceTitle:p.title,sourceDescription:p.description,displayTitle:title}]:[];});
+      const candidates=products.flatMap(p=>{
+        const draft=drafted.products.find(v=>v.id===p.id);
+        const displayTitle=p.keepTitle??draft.title,copy=draft.description;
+        if(!validDisplayTitle(displayTitle))return[];
+        const rewrite=p.repairSubtitle&&isSubtitleUpgrade(p,displayTitle,copy);
+        if(p.keepTitle&&!rewrite)return[];
+        return [{id:p.id,sourceTitle:p.title,sourceDescription:p.description,displayTitle,...(rewrite?{displayDescription:copy}:{})}];
+      });
       if(!candidates.length)return[];
       const reviewSchema={type:'object',additionalProperties:false,properties:{products:{type:'array',items:{
         type:'object',additionalProperties:false,properties:{id:{type:'string'},approved:{type:'boolean'}},
         required:['id','approved']}}},required:['products']};
       const reviewed=await ask('title-review',candidates,reviewSchema,[{type:'text',text:
-        GIFT_NAME_RULES+'\nIndependently check each displayTitle against ONLY sourceTitle and sourceDescription. Approve only if it follows these rules, identifies the same object and preserves essential qualifiers. Reject ambiguous or unsupported names.\n'+json(candidates)}],1800);
+        GIFT_NAME_RULES+'\nIndependently check each displayTitle against ONLY sourceTitle and sourceDescription. Approve only if it follows these rules, identifies the same object and preserves essential qualifiers. Reject ambiguous or unsupported names.'
+        +(subtitles?'\nIf displayDescription is present, reject the pair unless every claim follows from the same sources and the rewrite is a clear improvement. '+SUBTITLE_RULES:'')+'\n'+json(candidates)}],1800);
       if(!exact(reviewed,'products')||!Array.isArray(reviewed.products)||reviewed.products.length!==candidates.length
         ||new Set(reviewed.products.map(p=>p.id)).size!==candidates.length
         ||reviewed.products.some(p=>!exact(p,'approved,id')||typeof p.approved!=='boolean'||!candidates.some(v=>v.id===p.id)))

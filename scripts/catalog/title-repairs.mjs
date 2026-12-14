@@ -2,8 +2,8 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {productPresentation} from '../../lib/catalog/presentation.ts';
 import {persistentPublicProduct} from '../../lib/catalog/display.ts';
-import {merchandisingForProduct,validDisplayTitle} from '../../lib/catalog/merchandising.ts';
-import {SHORT_COPY_PROMPT_VERSION} from '../ops/catalog-editorial-core.mjs';
+import {merchandisingForProduct,validDisplayTitle,validDisplayDescription} from '../../lib/catalog/merchandising.ts';
+import {SHORT_COPY_PROMPT_VERSION,needsSubtitle} from '../ops/catalog-editorial-core.mjs';
 import {SHOW_PICK_SLUGS} from '../../static-site/lib/show-rehearsal.ts';
 
 const hash=p=>createHash('sha256').update(JSON.stringify([p.title,p.description])).digest('hex');
@@ -16,13 +16,17 @@ const file=runtime=>path.join(runtime.care,'title-repairs/current.json');
 const optional=async read=>{try{return await read();}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 export function readTitleRepairs(value){
   if(!value||value.schemaVersion!==1||!value.reviews||typeof value.reviews!=='object'||Array.isArray(value.reviews)
-    ||!value.attempts||typeof value.attempts!=='object'||Array.isArray(value.attempts)
-    ||Object.keys(value).sort().join(',')!=='attempts,reviews,schemaVersion'
-    ||Object.keys(value.reviews).length>10000||Object.keys(value.attempts).length>10000)throw Error('title_reviews_invalid');
+    ||!value.attempts||value.subtitleAttempts===null
+    ||Object.keys(value).some(k=>!['attempts','reviews','schemaVersion','subtitleAttempts'].includes(k))
+    ||Object.keys(value.reviews).length>10000)throw Error('title_reviews_invalid');
   for(const [id,p] of Object.entries(value.reviews))if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)
     ||!p||typeof p.sourceTitle!=='string'||typeof p.sourceDescription!=='string'||!validDisplayTitle(p.displayTitle)
-    ||Object.keys(p).sort().join(',')!=='displayTitle,sourceDescription,sourceTitle')throw Error('title_reviews_invalid');
-  for(const [id,digest] of Object.entries(value.attempts))if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||!/^[a-f0-9]{64}$/.test(digest))throw Error('title_reviews_invalid');
+    ||p.displayDescription!==undefined&&!validDisplayDescription(p.displayDescription)
+    ||Object.keys(p).some(k=>!['displayTitle','displayDescription','sourceDescription','sourceTitle'].includes(k)))throw Error('title_reviews_invalid');
+  for(const attempts of [value.attempts,value.subtitleAttempts??{}]){
+    if(typeof attempts!=='object'||Array.isArray(attempts)||Object.keys(attempts).length>10000)throw Error('title_reviews_invalid');
+    for(const [id,digest] of Object.entries(attempts))if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||!/^[a-f0-9]{64}$/.test(digest))throw Error('title_reviews_invalid');
+  }
   return value;
 }
 export async function savedTitleRepairs(runtime){
@@ -38,29 +42,33 @@ const reviewed=(p,state)=>merchandisingForProduct(p,state.reviews);
 // campaign signals, but never attach a stale repair to a different source.
 export function applyTitleReviews(signals,reviews){
   for(const [id,review] of Object.entries(reviews)){
-    if(review.displayTitle===review.sourceTitle)continue;
+    if(review.displayTitle===review.sourceTitle&&!review.displayDescription)continue;
     const old=signals[id];
-    const matches=old?.sourceDescription===review.sourceDescription
+    const matches=old&&(old.sourceDescription===review.sourceDescription||old.sourceDescription===review.displayDescription)
       &&(old.sourceTitle===review.sourceTitle||old.sourceTitle===review.displayTitle);
     if(old&&!matches&&!old.displayTitle)continue;
-    signals[id]={...(matches?old:{}),...review};
+    const signal={...(matches?old:{}),...review};
+    if(!review.displayDescription)delete signal.displayDescription;
+    signals[id]=signal;
   }
 }
 /** One pass per exact source. A stock/photo refresh raises priority, never invalidates a review. */
-export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=dailyLimit}={}){
-  const visible=new Set(exposedIds),shown=p=>visible.has(p.id)||SHOW_PICK_SLUGS.includes(p.slug);
+function byPriority(exposedIds,priorityIds){
+  const visible=new Set(exposedIds),shown=p=>visible.has(p.id)||visible.has(p.publicId)||SHOW_PICK_SLUGS.includes(p.slug);
   const ranked=new Map((Array.isArray(priorityIds)?priorityIds:[]).map((id,i)=>[id,i]));
-  return products.filter(p=>state.attempts[p.id]!==hash(p)&&!reviewed(p,state))
-    .sort((a,b)=>Number(shown(b))-Number(shown(a))
+  return (a,b)=>Number(shown(b))-Number(shown(a))
       ||(ranked.get(a.id)??Infinity)-(ranked.get(b.id)??Infinity)
       ||Number(clipped(b))-Number(clipped(a))
-      ||(b.checkedAt??'').localeCompare(a.checkedAt??'')||b.title.length-a.title.length||a.id.localeCompare(b.id))
-    .slice(0,limit);
+      ||(b.checkedAt??'').localeCompare(a.checkedAt??'')||b.title.length-a.title.length||a.id.localeCompare(b.id);
+}
+export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=dailyLimit}={}){
+  return products.filter(p=>state.attempts[p.id]!==hash(p)&&!reviewed(p,state))
+    .sort(byPriority(exposedIds,priorityIds)).slice(0,limit);
 }
 // Read only the name provenance from the original admission. Never send supplier
 // records, embeddings, staff edits or the rest of the catalog to the editor.
 export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[],reconsider}){
-  const products=[];let after='';
+  const products=[],subtitles=[];let after='';
   for(;;){
     const rows=(await db.prepare(`SELECT c.public_id,c.public_display_json,date(p.last_verified_at) checked_day,
       CASE WHEN json_extract(p.source_record_json,'$.product.editorialPromptVersion')=?
@@ -77,9 +85,16 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
       if(!base)continue;
       const p=productPresentation(base);
       const intake=row.intake_copy&&JSON.parse(row.intake_copy);
-      if(intake&&p.title===intake[0]&&p.description===intake[1])continue;
       if(p.title!==base.title&&!clipped(p))continue;
-      products.push({id:p.id,slug:p.slug,title:p.title,description:p.description,checkedAt:row.checked_day});
+      const item={id:p.id,publicId:row.public_id,slug:p.slug,title:p.title,description:p.description,checkedAt:row.checked_day};
+      const current=intake&&p.title===intake[0]&&p.description===intake[1];
+      if(!current)products.push(item);
+      const prior=reviewed(p,state);
+      if(!prior?.displayDescription&&needsSubtitle(prior?.displayTitle??p.title,p.description)
+        &&state.subtitleAttempts?.[p.id]!==hash(p)){
+        const keepTitle=prior?.displayTitle??(current?p.title:null);
+        if(keepTitle||state.attempts[p.id]!==hash(p))subtitles.push({...item,repairSubtitle:true,...(keepTitle?{keepTitle}:{})});
+      }
     }
     if(rows.length<128)break;
   }
@@ -96,9 +111,15 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
     }
   }
   const eligible=selectTitleRepairs(products,next,{exposedIds,priorityIds,limit:products.length});
+  // Reserve at most ten of the existing 100 slots. A gift needing both
+  // edits takes one slot, and a previously approved title stays locked.
+  const selected=subtitles.sort(byPriority(exposedIds,priorityIds)).slice(0,10);
+  const ids=new Set(selected.map(p=>p.id));
+  const queue=[...selected,...eligible.filter(p=>!ids.has(p.id))].slice(0,dailyLimit);
   return {state:next,reopened,...(reconsider&&!reopened?{attention:'title_reconsider_scope_changed'}:{}),
-    remaining:Math.max(0,eligible.length-dailyLimit),deferred:deferred.length-reopened,
-    products:eligible.slice(0,dailyLimit).map(({id,title,description})=>({id,title,description}))};
+    remaining:new Set([...eligible,...subtitles].map(p=>p.id)).size-queue.length,deferred:deferred.length-reopened,
+    products:queue.map(({id,title,description,repairSubtitle,keepTitle})=>
+      ({id,title,description,...(repairSubtitle?{repairSubtitle}:{}),...(keepTitle?{keepTitle}:{})}))};
 }
 export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exposedIds=[],priorityIds=[]}){
   const directory=path.join(runtime.care,'title-repairs',day);
@@ -126,14 +147,22 @@ export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exp
   let approved=0,attention=plan.attention;
   for(let offset=0;offset<plan.products.length;offset+=batchSize){
     const products=plan.products.slice(offset,offset+batchSize);
-    for(const p of products)state.attempts[p.id]=hash(p);
+    for(const p of products){
+      if(!p.keepTitle)state.attempts[p.id]=hash(p);
+      if(p.repairSubtitle)(state.subtitleAttempts??={})[p.id]=hash(p);
+    }
     try{
       const reviews=await editor.repairTitles(products);
       if(!Array.isArray(reviews)||new Set(reviews.map(p=>p.id)).size!==reviews.length
         ||reviews.some(p=>!validDisplayTitle(p.displayTitle)
-          ||!products.some(v=>v.id===p.id&&v.title===p.sourceTitle&&v.description===p.sourceDescription)))
+          ||!products.some(v=>v.id===p.id&&v.title===p.sourceTitle&&v.description===p.sourceDescription
+            &&(!v.keepTitle||p.displayTitle===v.keepTitle)
+            &&(p.displayDescription===undefined?!v.keepTitle:v.repairSubtitle&&validDisplayDescription(p.displayDescription)))))
         throw Error('title_review_scope');
-      for(const p of reviews)state.reviews[p.id]={sourceTitle:p.sourceTitle,sourceDescription:p.sourceDescription,displayTitle:p.displayTitle};
+      for(const {id,sourceTitle,sourceDescription,displayTitle,displayDescription} of reviews){
+        const prior=reviewed({id,title:sourceTitle,description:sourceDescription},state);
+        state.reviews[id]={sourceTitle:prior?.sourceTitle??sourceTitle,sourceDescription,displayTitle,...(displayDescription?{displayDescription}:{})};
+      }
       approved+=reviews.length;
       batches.push({selected:products.length,approved:reviews.length});
     }catch(error){

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {validDisplayTitle as completeProductName} from '../../lib/catalog/merchandising.ts';
+import {validDisplayTitle as completeProductName,validDisplayDescription} from '../../lib/catalog/merchandising.ts';
 import {canonicalDescriptionEmbeddingInput} from '../../lib/catalog/presentation.ts';
 export {completeProductName};
 
@@ -12,6 +12,10 @@ Use the shortest natural, complete name with the everyday words someone would se
 Keep a recognizable character, real work title, quoted joke, brand, quantity, size or compatibility when needed to identify the exact gift or distinguish a variant.
 For example, prefer "Lobster claw gloves" to "Valentoria Red Latex Lobster Claw Gloves, 1 Pair" and "Eat Sleep Game Repeat mug" to "Funny gifts for gamers" when the wording is supported.
 Never invent the joke, fill in missing facts, add a pun or end with an ellipsis.`;
+export const SUBTITLE_RULES = `Write one plain-text paragraph, 6-35 words and no more than 220 characters. Aim for one dry sentence of 8-16 words.
+Pair the subtitle with the name: give one concrete, supported detail about what arrives, what it does or what makes it absurd. Don't just repeat the name.
+Let the detail carry the joke. No "add whimsy", "bring a touch of", generic gift pitches, invented reactions, forced puns or calls to buy.
+If there's no extra fact, describe the object plainly. Never invent a detail to make it funnier.`;
 export const EDITORIAL_READY_STATUSES = new Set(['short_ready', 'generated_ready', 'manual_locked']);
 export const PURCHASABLE_AVAILABILITY = new Set([
   'IN_STOCK',
@@ -42,6 +46,23 @@ const MUTABLE_CLAIM_PATTERNS = [
   /\bonly \$\d/i,
   /\b(?:free|two-day|same-day) shipping\b/i,
 ];
+
+// A routing hint for the daily editor, not grounds to hide an existing listing.
+export function needsSubtitle(title,description) {
+  const plain=text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  return /\b(?:adds? (?:some |a (?:touch|dash|splash|bit) of )?(?:whimsy|humor|fun|charm)|(?:add|bring|give) a (?:touch|dash|splash|bit) of)\b/i.test(description)
+    || /\b(?:perfect (?:gift|for)|sure to (?:make|bring)|get ready to|unleash your|elevate your|spice up your|look no further|make a statement|turn heads|must[- ]have for)\b/i.test(description)
+    || plain(title)===plain(description);
+}
+
+// A repair has two approved text fields, not a new supplier observation.
+export function isSubtitleUpgrade(source,displayTitle,copy) {
+  if(!validDisplayDescription(copy)||copy===source.description||needsSubtitle(displayTitle,copy)
+    || /[$£€]|\b(?:shipping|in stock|on sale)\b/i.test(copy)
+    || GENERIC_PHRASES.some(phrase=>copy.toLowerCase().includes(phrase)))return false;
+  const written=new Set(copy.toLowerCase().match(/[a-z0-9]+/g));
+  return evidenceTerms(source.title+' '+source.description,3).filter(term=>written.has(term)).length>=2;
+}
 
 function stableValue(value) {
   if (Array.isArray(value)) return value.map(stableValue);
@@ -113,7 +134,11 @@ export function editorialSimilarity(first, second) {
 }
 
 function listingEvidenceTerms(product, minimumLength = 5) {
-  const factText = JSON.stringify(normalizedSourceSnapshot(product))
+  return evidenceTerms(JSON.stringify(normalizedSourceSnapshot(product)), minimumLength);
+}
+
+function evidenceTerms(text, minimumLength) {
+  const factText = text
     .toLowerCase()
     .replace(/https?:[^"\s]+/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ');
