@@ -337,6 +337,20 @@ test('public podcast archive follows exact listings without changing the private
   assert.match(await(await f.request(path)).text(),/href="\/gifts\/offline-desk-toy-1"/);
 });
 
+test('Rick Glassman’s pick links both ways and shows the hour in the YouTube timestamp',async t=>{
+  const f=await runtimeFixture(t),wig=f.products[1];
+  Object.assign(wig,{id:'B09TFCMMLB',affiliateUrl:'https://www.amazon.com/dp/B09TFCMMLB?tag=goose-gifts-37-20'});
+  f.head.version++;await f.publish();
+  const html=await(await f.request('/howies-picks')).text();
+  assert.match(html,/href="#rick-glassman">Rick Glassman/);
+  const section=html.split('<section id="rick-glassman"')[1].split('</section>')[0];
+  assert.match(section,/December 15, 2026/);
+  assert.match(section,/href="\/gifts\/offline-desk-toy-2" aria-label="Black-and-brown dog wig"/);
+  assert.match(section,/watch\?v=429tXvV-kQM&amp;t=3679s/);
+  assert.match(section.replaceAll('<!-- -->',''),/Watch on YouTube at 1:01:19/);
+  assert.match(await(await f.request('/gifts/'+wig.slug)).text(),/href="\/howies-picks#rick-glassman"/);
+});
+
 test('Matan shows a labeled alternative only while the actual pick is unlisted',async t=>{
   const f=await runtimeFixture(t);
   const [original,alternative]=f.products;

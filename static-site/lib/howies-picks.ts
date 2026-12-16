@@ -7,6 +7,12 @@ export const alternatives = new Map([
 // Newest first. Keep anchors stable for show notes.
 export const episodes = [
   {
+    anchor:'rick-glassman', guest:'Rick Glassman', date:'December 15, 2026',
+    video:'429tXvV-kQM', start:3679,
+    story:'Howie offered Rick a black-and-brown wig for his dog. Rick thought it was cute. He was less sure the dog would agree.',
+    gifts:[['B09TFCMMLB','Black-and-brown dog wig']],
+  },
+  {
     anchor:'jeff-dunham', guest:'Jeff Dunham & Walter', date:'December 1, 2026',
     video:'V0cFFQx7bW4', start:3330,
     story:'Arnold Schwarzenegger was there, but the gifts were for Walter. Howie offered Jeff Dunham’s puppet a butt plug set, a butt tape dispenser or a shart survival kit.',

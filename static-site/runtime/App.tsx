@@ -48,6 +48,10 @@ function Grid({products,show=false,context=show?'show-curated':'catalog',notes}:
   return <div className="catalog-grid" aria-label="Gifts">{products.map((p,index)=><ProductCard key={p.publicId} product={p}
     lead={show&&index===0} eager={show&&index<SHOW_PRIORITY_COUNT} context={context} guideNote={notes?.[p.id]}/>)}</div>;
 }
+function episodeTime(seconds:number){
+  const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
+  return (hours?hours+':'+String(minutes).padStart(2,'0'):minutes)+':'+String(seconds%60).padStart(2,'0');
+}
 function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
   return <><a className="back-link" href="/gift-guides">← Gift guides</a>
   <div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
@@ -57,7 +61,7 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
   {episodes.map(e=><section key={e.anchor} id={e.anchor} className="podcast-pick">
     <p className="eyebrow">{e.date}</p><h2>{e.guest}</h2><p>{e.story}</p>
     <a className="text-action" href={`https://www.youtube.com/watch?v=${e.video}&t=${e.start}s`}>
-      <span>Watch on YouTube at {Math.floor(e.start/60)}:{String(e.start%60).padStart(2,'0')}<span className="sr-only">: {e.guest}</span></span>
+      <span>Watch on YouTube at {episodeTime(e.start)}<span className="sr-only">: {e.guest}</span></span>
       <Icon name="arrow"/>
     </a>
     <div className="catalog-grid">{e.gifts.map(([id,name])=>{
