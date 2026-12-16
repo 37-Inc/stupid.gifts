@@ -209,7 +209,7 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   else if(path==='/howie'){props.kind='howie';title='From the show';description='Find the gifts from the podcast.';indexable=false;}
   else if(path==='/howies-picks'){
     props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
-    description='Find the gifts from Howie Mandel Does Stuff, from Trisha Paytas’s raw chicken vase to the choices for Jeff Dunham’s Walter. Watch each exchange by timestamp.';
+    description='Find Rick Glassman’s dog wig, Trisha Paytas’s raw chicken vase and the gifts Howie offered Jeff Dunham’s Walter. Jump to each moment on YouTube.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
     for(const alternative of alternatives.values())ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
