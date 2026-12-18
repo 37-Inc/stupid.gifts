@@ -272,10 +272,10 @@ export async function readOrdered<T>(ws:RunWorkspace,ref:ArtifactRef):Promise<T>
   return JSON.parse(typeof value==='string'?value:new TextDecoder('utf-8',{fatal:true}).decode(await ws.readBlob(ref))) as T;
 }
 /** Reproduce the old content address without saving or renewing its body. */
-export function orderedArtifactRef(value:unknown):ArtifactRef{
-  const text=JSON.stringify(value),bytes=Buffer.from(text);
+export function orderedArtifactRef(value:unknown,raw?:Buffer):ArtifactRef{
+  const text=JSON.stringify(value),bytes=raw??Buffer.from(text);
   let body:unknown=text;
-  if(Buffer.byteLength(canonicalJson(text))>WORKSPACE_BLOB_LIMITS.artifactBytes){
+  if(bytes.length>WORKSPACE_BLOB_LIMITS.artifactBytes||Buffer.byteLength(canonicalJson(text))>WORKSPACE_BLOB_LIMITS.artifactBytes){
     const digest=createHash('sha256').update(bytes).digest('hex'),count=Math.ceil(bytes.length/WORKSPACE_BLOB_LIMITS.chunkBytes),parts=[];
     for(let index=0;index<count;index++){
       const part=bytes.subarray(index*WORKSPACE_BLOB_LIMITS.chunkBytes,(index+1)*WORKSPACE_BLOB_LIMITS.chunkBytes);
@@ -305,6 +305,35 @@ export async function scopedProviders<T>(values:Awaited<ReturnType<typeof provid
   try{for(const [key,value]of Object.entries(values)){if(value===undefined)delete process.env[key];else process.env[key]=value;}amazonCreators.clearToken();return await action();}
   finally{amazonCreators.clearToken();for(const [key,value]of Object.entries(old)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 }
+// Reproduce the pinned authority from the original operation order, never
+// from whichever products happen to be currently visible. A different
+// membership, order, owner or run cannot satisfy the saved digest.
+export async function expiredDeltaAuthority(db:CatalogD1,config:CloudflareWeeklyConfig,configSha256:string,cp:WorkspaceCheckpoint){
+  const automation=config.cadence?.automation;
+  if(!automation||!cp.pins.automationAuthority||!cp.pins.automationJournal||cp.owner?.phase!=='writing')
+    throw Error('weekly_recovery_approval');
+  const byId=new Map<string,{id:string;publicId:string}>();
+  for(let offset=0;offset<=10000;offset+=1000){
+    const rows=(await db.prepare(`SELECT p.id,p.public_id publicId FROM catalog_maintenance_operations o,
+      json_each(o.changes_json) c JOIN products p ON p.id=json_extract(c.value,'$.productId')
+      WHERE o.run_id=? ORDER BY o.next_epoch,o.operation_id,c.key LIMIT 1000 OFFSET ?`)
+      .bind(config.runId,offset).all<{id:string;publicId:string}>()).results;
+    if(offset+rows.length>10000)throw Error('weekly_recovery_approval');
+    for(const p of rows)byId.set(p.id,p);
+    if(rows.length<1000)break;
+  }
+  const changed=[...byId.values()],products=[];
+  // Original authority was captured in 30-item batches, sorted within each batch.
+  for(let i=0;i<changed.length;i+=30)products.push(...changed.slice(i,i+30).sort((a,b)=>a.id.localeCompare(b.id)));
+  const refresh=new Set(automation.refreshIds);
+  const authority:AutomationCohortAuthority={schemaVersion:1,runId:config.runId,configSha256,
+    journalSha256:cp.pins.automationJournal.sha256,writerGeneration:cp.owner.generation,
+    refreshIds:automation.refreshIds,admittedIds:changed.map(p=>p.id).filter(id=>!refresh.has(id)),products,
+    ...(config.cadence?.photosOnly?{photosOnly:true as const}:{})};
+  if(sha256(canonicalJson(authority))!==cp.pins.automationAuthority.sha256)throw Error('weekly_recovery_approval');
+  return authority;
+}
+
 async function releaseExact(db:CatalogD1,owner:MutationOwner){
   try{await releaseMutationOwnership(db,owner);}catch{
     const rows=(await db.prepare(`SELECT 1 FROM catalog_mutation_scopes WHERE environment=? AND index_name=? AND phase='idle'
@@ -661,7 +690,9 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
     }
     const reviewedPreparation=Boolean(config.cadence?.automation||config.cadence?.admitAsins&&!config.inputs.savedAdmission
       &&(cp.phase==='created'||cp.pins.productPreparation));
-    if(reviewedPreparation&&(!config.publication.runtimeCatalog||['created','phases_running','phases_complete'].includes(cp.phase))){
+    const lateDelta=cp.phase==='phases_complete'&&config.publication.runtimeCatalog?.mode==='public-delta'
+      &&Boolean(cp.pins.automationAuthority)&&Date.parse(now())>=Date.parse(config.retention.rules.phase.notAfter);
+    if(reviewedPreparation&&!lateDelta&&(!config.publication.runtimeCatalog||['created','phases_running','phases_complete'].includes(cp.phase))){
       const journalRef=cp.pins.automationJournal??state().automationJournal as ArtifactRef|undefined;
       const initial=journalRef?await readOrdered(ws,journalRef):undefined;
       // Each pre-dispatch journal commit already writes a checkpoint. Include the
@@ -897,12 +928,21 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
         if(!options.approval)return{state:'pending',phase:cp.phase,reason:'awaiting_reviewed_approval',budget:await ws.budget()};
         const approval=await reviewed(options.approval.path,options.approval.sha256,repo);
         if(approval.runId!==config.runId||approval.catalogRevision!==config.catalogRevision)throw Error('weekly_approval_run');
-        if(config.cadence?.automation)validateAutomationCohort(await ws.readArtifact(cp.pins.automationAuthority) as unknown as AutomationCohortAuthority,approval);
-        const pin=await ws.putArtifact(approval,{kind:'publication',observedAt:now()});await write({pins:{...cp.pins,approval:pin}});
+        if(config.cadence?.automation)validateAutomationCohort(lateDelta
+          ?await expiredDeltaAuthority(db,config,options.configSha256,cp)
+          :await ws.readArtifact(cp.pins.automationAuthority) as unknown as AutomationCohortAuthority,approval);
+        const pin=await ws.putPublicationControl('delta-approval',approval);await write({pins:{...cp.pins,approval:pin}});
       }else if(options.approval&&sha256(canonicalJson(await reviewed(options.approval.path,options.approval.sha256,repo)))!==cp.pins.approval.sha256)
         throw Error('weekly_approval_rewrite');
       if(!options.durable||!cp.owner||cp.owner.phase!=='writing')throw Error('runtime_delta_owner_invalid');
-      const prior=await readOrdered<CatalogSuccessor>(ws,cp.pins.previous);catalogSuccessorBytes(prior);
+      let prior:CatalogSuccessor;
+      if(lateDelta){
+        const ref=original.inputs.previous,raw=await reviewedBytes(ref.path,ref.sha256,repo,WORKSPACE_BLOB_LIMITS.bytes);
+        prior=JSON.parse(raw.toString('utf8'));
+        if(prior.kind!=='runtime-delta-seal'||orderedArtifactRef(prior,raw).sha256!==cp.pins.previous.sha256)
+          throw Error('weekly_recovery_request');
+      }else prior=await readOrdered<CatalogSuccessor>(ws,cp.pins.previous);
+      catalogSuccessorBytes(prior);
       const history=prior.kind==='runtime-delta-seal'?null:catalogSuccessorBytes(prior);
       const nativeHistorySha256=prior.kind==='runtime-delta-seal'?prior.nativeHistorySha256:sha256(history!.toString('utf8'));
       if(history)await options.durable.putImmutable('catalog-history/'+nativeHistorySha256+'.json',history);

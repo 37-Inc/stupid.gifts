@@ -430,7 +430,7 @@ async function setup(t,{noPrior=false,at=NOW,permanent=0,held=0,discovered=0,rea
       const store={async get(key){return objects.get(key)??null;},async putImmutable(key,bytes){
         const old=objects.get(key);if(old)assert.deepEqual(old.bytes,bytes);else objects.set(key,{bytes:Buffer.from(bytes),etag:'"'+(++serial)+'"'});return objects.get(key);},
         async compareAndSwap(key,etag,bytes){assert.equal(objects.get(key)?.etag??null,etag);const value={bytes:Buffer.from(bytes),etag:'"'+(++serial)+'"'};objects.set(key,value);return value;},
-        async remove(){throw Error('fixture removal forbidden');}};
+        async remove(key,etag){assert.match(key,/^runs\/[^/]+\/objects\/[a-f0-9]{64}\.json$/);assert.equal(objects.get(key)?.etag,etag);objects.delete(key);}};
       const exported=await exportRuntimeCatalog({snapshot:previous,releaseId:'runtime-prior',sourceCodeSha:codeSha,store,now:()=>Date.parse(clock),registerFinite:async()=>{}});
       const receipt={release_id:'runtime-prior',catalog_revision:previous.catalogRevision,code_sha:codeSha,completed_at:clock,
         manifest_json:encodePublicationIntent({releaseId:'runtime-prior',codeSha,catalogRevision:previous.catalogRevision,
@@ -519,7 +519,7 @@ test('COMPOSED runtime driver publishes a manual staff listing from its saved pr
   assert.ok(f.sql.prepare('SELECT 1 FROM catalog_public_products WHERE catalog_revision=? AND product_id=?').get(catalog_revision,asin));
 });
 
-test('COMPOSED runtime driver prepares owner-free then publishes the same saved cohort without providers or index waits',async t=>{
+for(const late of [false,true])test('COMPOSED runtime driver prepares owner-free then publishes the same saved cohort without providers or index waits'+(late?' after expiry':''),async t=>{
   const f=await setup(t,{permanent:2,held:1}),runtime=await f.enableRuntimeDelta();
   f.config.publication.releaseId=f.config.runId;
   f.config.cadence={day:'2026-10-20',featuredIds:[],runKey:f.config.runId,automation:{schemaVersion:1,refreshIds:[ID],discovery:false}};
@@ -534,8 +534,16 @@ test('COMPOSED runtime driver prepares owner-free then publishes the same saved 
   assert.equal(f.calls.getItems,paid.getItems);assert.equal(f.calls.chat+f.calls.embedding,0);
   const applied=await f.run('resume',undefined,{publicationOnly:true});assert.equal(applied.reason,'awaiting_reviewed_approval',JSON.stringify(applied));
   assert.equal(f.calls.getItems,paid.getItems);const approval=await f.approve();
+  if(late){
+    f.advance(25*3600000);
+    f.tamper((q,rows)=>{if(q.sql.includes('json_each(o.changes_json)'))rows.length=0;});
+    await assert.rejects(f.run('resume',approval,{publicationOnly:true}),/weekly_recovery_approval/);
+    assert.equal(f.sql.prepare('SELECT release_id FROM catalog_runtime_head').get().release_id,'runtime-prior');
+    f.tamper(undefined);
+  }
   const result=await f.run('resume',approval,{publicationOnly:true});assert.equal(result.state,'finalized',JSON.stringify(result));
   assert.equal(result.catalogSeal.kind,'runtime-delta-seal');assert.equal(result.catalogSeal.nativeHistorySha256,runtime.seal.nativeHistorySha256);
+  assert.equal(f.calls.getItems,paid.getItems);assert.equal(f.calls.chat+f.calls.embedding+f.calls.search,0);
   const events=[...runtime.objects].filter(([key])=>key.includes('/events/')).map(([,object])=>JSON.parse(object.bytes).event);
   assert.ok(events.some(event=>event.type==='reserve'&&event.previousUsage));
   assert.ok(events.some(event=>event.type==='publication-checkpoint'&&event.phaseJournal
