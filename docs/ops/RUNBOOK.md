@@ -268,7 +268,7 @@ env -i HOME="$HOME" PATH="/Users/cameronehrlich/.nvm/versions/node/v26.13.1/bin:
 ```
 
 Morning: optional `catalog:homepage preview`/`select` first, following
-[HOMEPAGE_EDITOR.md](HOMEPAGE_EDITOR.md): six weekly anchors plus eighteen daily
+[HOMEPAGE_EDITOR.md](HOMEPAGE_EDITOR.md): four weekly anchors plus twenty daily
 discoveries from actual accepted photos/copy, no keyword/category quotas. Failure
 reuses the last good edition. Preparation pins the edition/config.
 

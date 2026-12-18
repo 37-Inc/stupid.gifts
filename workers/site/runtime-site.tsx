@@ -11,7 +11,7 @@ import {d1SearchAdapters} from './d1-search.ts';
 import type {SiteEnv} from './bindings.ts';
 import type {CatalogSnapshot,PublicCatalogProduct,SiteAssetManifest} from '../../lib/catalog/types.ts';
 import {catalogDeadline,persistentPublicProduct,resolvePublicProduct,earliestCatalogExpiry} from '../../lib/catalog/display.ts';
-import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
+import {homepageOpening,readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {productTitleView,readMerchandising} from '../../lib/catalog/merchandising.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
@@ -70,8 +70,7 @@ async function browseProducts(products:PublicCatalogProduct[],snapshot:CatalogSn
   const edition=readHomepageEdition(editionInput);if(!edition)return ranked;
   const byId=new Map(ranked.flatMap(p=>[[p.id,p],[p.publicId,p]] as const)),used=new Set<string>();
   const picks=(ids:string[])=>ids.flatMap(id=>{const p=byId.get(id);if(!p||used.has(p.id))return[];used.add(p.id);return[p];});
-  const anchors=picks(edition.anchors),rotation=picks(edition.rotation),opening:PublicCatalogProduct[]=[];
-  for(let i=0;i<24;i++){const p=[0,1,4,8,13,19].includes(i)?anchors.shift()??rotation.shift():rotation.shift()??anchors.shift();if(p)opening.push(p);}
+  const opening=homepageOpening(edition,picks);
   return [...opening,...ranked.filter(p=>!used.has(p.id))];
 }
 /** A photo lapse changes a homepage slot, never a product or the saved edition. */

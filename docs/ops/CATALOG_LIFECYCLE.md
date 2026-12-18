@@ -7,7 +7,7 @@
   Cloudflare catalog publication. Urgent finite photos first; then one
   weekly-due unavailable-stock recheck; ordinarily four featured/six other gifts
   with sparse-lane backfill. All remain within10, not10 per lane.
-- Homepage: six weekly highlights plus eighteen daily rediscoveries from the
+- Homepage: four weekly highlights plus twenty daily picks from the
   accepted catalog. Rotation is not new-product ingestion. No keyword/category
   gates or paid per-visitor curation.
 - Monday only: six search themes, up to60 raw results; catalog/family dedup

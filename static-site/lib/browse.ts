@@ -6,7 +6,7 @@ import { isCatalogDisplayEligibleProduct, limitProductTypeDiversity,
 } from "../../lib/db/product-scoring";
 import homepage from "../../content/homepage.json";
 import defaultEdition from "../../content/homepage-edition.json";
-import { readHomepageEdition } from "../../lib/catalog/homepage-edition";
+import { homepageOpening, readHomepageEdition } from "../../lib/catalog/homepage-edition";
 import { projectCard } from "./card-shard";
 import type { CardShard } from "./card-shard";
 import { earliestCatalogExpiry } from "../../lib/catalog/display";
@@ -65,13 +65,7 @@ export function merchandisedBrowseProducts(snapshot: CatalogSnapshot, generatedA
     if (!product || selected.has(id)) return [];
     selected.add(id); return [product];
   });
-  const anchors = picks(edition.anchors), rotations = picks(edition.rotation);
-  const opening: typeof base = [];
-  const slots = new Set([0, 1, 4, 8, 13, 19]);
-  for (let index = 0; index < INITIAL_BROWSE_COUNT; index++) {
-    const product = slots.has(index) ? anchors.shift() || rotations.shift() : rotations.shift() || anchors.shift();
-    if (product) opening.push(product);
-  }
+  const opening = homepageOpening(edition, picks);
   return [...opening, ...base.filter(product => !selected.has(product.id))];
 }
 

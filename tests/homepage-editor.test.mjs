@@ -69,7 +69,7 @@ test('five mock mornings: comic merit, verified bonus, then published frequency;
     assert.equal(input.candidates.length,33);
     assert.ok(input.candidates.every(p=>!('lanes' in p)&&!('commissionPriority' in p)&&!('daysFeatured' in p)));
     const peers=Array.from({length:25},(_,i)=>'p'+(i+7));
-    return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:edition.anchors,rotationTiers:[['p6'],peers,['p32']],anchorReplacements:[]})}}]};
+    return{choices:[{finish_reason:'stop',message:{content:JSON.stringify({anchors:edition.anchors.slice(0,4),rotationTiers:[['p6'],peers,['p32']],anchorReplacements:[]})}}]};
   }});
   for(let i=0;i<5;i++){
     const day='2026-11-'+String(9+i).padStart(2,'0'),at=day+'T18:00:00.000Z';
@@ -83,7 +83,8 @@ test('five mock mornings: comic merit, verified bonus, then published frequency;
     assert.equal(Boolean(merchandising.p31),i<3);assert.ok(merchandising.p32);
     const result=await automatedHomepage({db,revision:'accepted',prior,day,now:Date.parse(at),merchandising,editor,save:async ed=>publish(sql,ed,at,i+1)});
     assert.equal(result.state,'curated');prior=result.edition;editions.push(prior.rotation);repeats.push(result.mix.priorRotationRepeats);
-    assert.equal(result.mix.historyDays,i);assert.deepEqual(prior.anchors,edition.anchors);
+    assert.equal(result.mix.historyDays,i);assert.deepEqual(prior.anchors,edition.anchors.slice(0,4));
+    assert.equal(prior.rotation.length,20);
     assert.equal(prior.rotation[0],'p6');assert.ok(!prior.rotation.includes('p32'));
     if(i<3)assert.equal(prior.rotation[1],'p31');
   }

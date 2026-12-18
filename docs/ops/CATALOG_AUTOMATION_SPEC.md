@@ -55,7 +55,7 @@ the previous live release rather than exposing a partially applied catalog.
 | --- | --- | --- |
 | Discovery | Collect leads, deduplicate, judge, then enrich admitted gifts | Candidates, decisions and approved product changes |
 | Maintenance | Check due availability/photos and reconcile real changes | Observations and product changes with original evidence |
-| Homepage | Choose six weekly highlights and eighteen daily discoveries | Existing date-bound, ID-only edition |
+| Homepage | Choose four weekly highlights and twenty daily picks | Existing date-bound, ID-only edition |
 | Publisher | Validate, deliver index changes, build, activate and verify | Existing release, catalog receipt and accepted successor |
 
 Homepage selection continues to use the last accepted public catalog. New gifts
@@ -142,7 +142,7 @@ to resolve an asset failure. A failed refresh does not rewrite good copy.
 
 ## Homepage and campaign preference
 
-Keep six weekly highlights plus eighteen daily discoveries. Review a bounded
+Keep four weekly highlights plus twenty daily picks. Review a bounded
 candidate pool using actual photos, canonical copy, prior exposure and saved
 appeal/campaign facts. Preserve variety without category quotas or keyword gates.
 The separately approved `/h` assortment and submit-only search remain unchanged.

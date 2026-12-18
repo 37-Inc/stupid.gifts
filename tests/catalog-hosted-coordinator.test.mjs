@@ -43,6 +43,8 @@ test('publication progress streams split lines before exit and never echoes raw 
   assert.deepEqual(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4}),
     {step:'homepage',outcome:'curated',historyDays:7,priorRotationRepeats:8,sweepOnlyPicks:4});
   assert.equal(home({outcome:'curated',attention:null,historyDays:8,priorRotationRepeats:8,sweepOnlyPicks:4}),undefined);
+  assert.equal(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:20,sweepOnlyPicks:0}).priorRotationRepeats,20);
+  assert.equal(home({outcome:'curated',attention:null,historyDays:7,priorRotationRepeats:21,sweepOnlyPicks:0}),undefined);
   assert.deepEqual(home({outcome:'last_good',attention:'private supplier body'}),{step:'homepage',outcome:'last_good',attention:'homepage_editor_unavailable'});
   assert.equal(home({outcome:'last_good',attention:'homepage_save_failed'}).attention,'homepage_save_failed');
   const value={state:'publication_progress',phase:'package',completedBytes:1024,completedFiles:1,totalFiles:4,blocks:1,elapsedMs:17};

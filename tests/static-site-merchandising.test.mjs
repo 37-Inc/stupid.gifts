@@ -41,6 +41,23 @@ test("same edition stays stable; the editor changes daily discoveries while keep
   assert.notDeepEqual(ids(updated),ids(opening(edition)));
 });
 
+test("four weekly favorites move daily, not on a rebuild, with no permanent lead pair",()=>{
+  const input=snapshot(),anchors=edition.anchors.slice(0,4),rotation=[...edition.rotation,"other1","other2"];
+  const indices=new Set();
+  for(let day=10;day<16;day++){
+    const next={...edition,day:"2026-11-"+day,anchors,rotation};
+    assert.deepEqual(readHomepageEdition(next),next);
+    const opening=at=>ids(merchandisedBrowseProducts(input,at,next).slice(0,24));
+    const list=opening("2026-11-10T18:00:00.000Z");
+    assert.deepEqual(opening("2026-11-12T18:00:00.000Z"),list);
+    const first=list.indexOf(anchors[0]);indices.add(first);
+    assert.deepEqual(anchors.map(id=>list.indexOf(id)),[first,first+6,first+12,first+18]);
+    assert.deepEqual(list.filter(id=>!anchors.includes(id)),rotation);
+  }
+  assert.equal(indices.size,6);
+  assert.equal(readHomepageEdition({...edition,anchors}),null);
+});
+
 test("missing/invalid optional editions and unavailable picks never drop catalog identities",()=>{
   const input=snapshot(),before=JSON.stringify(input);
   input.products=input.products.filter(p=>p.id!=="anchor0");

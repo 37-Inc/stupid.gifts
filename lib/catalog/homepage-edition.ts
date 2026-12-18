@@ -28,10 +28,24 @@ export function readHomepageEdition(value: unknown): HomepageEdition | null {
   if (Object.keys(v).sort().join(',') !== 'anchors,day,rotation,schemaVersion'
     || v.schemaVersion !== 1 || typeof v.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.day)
     || !Number.isFinite(Date.parse(v.day)) || new Date(v.day).toISOString().slice(0, 10) !== v.day
-    || !Array.isArray(v.anchors) || v.anchors.length !== 6
-    || !Array.isArray(v.rotation) || v.rotation.length !== 18) return null;
+    || !Array.isArray(v.anchors) || ![4, 6].includes(v.anchors.length)
+    || !Array.isArray(v.rotation) || v.rotation.length + v.anchors.length !== 24) return null;
   const ids = [...v.anchors, ...v.rotation];
   if (ids.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9._-]{1,100}$/.test(id))
     || new Set(ids).size !== ids.length) return null;
   return { schemaVersion: 1, day: v.day, anchors: [...v.anchors], rotation: [...v.rotation] };
+}
+
+/** Preserve existing six-anchor editions exactly. New editions move the four
+ * weekly favorites one slot per Pacific edition, not per visit or rebuild. */
+export function homepageOpening<T>(edition: HomepageEdition, picks: (ids: string[]) => T[]): T[] {
+  const anchors = picks(edition.anchors), rotation = picks(edition.rotation);
+  const offset = Math.floor(Date.parse(edition.day) / 86400000) % 6;
+  const opening: T[] = [];
+  for (let i = 0; i < 24; i++) {
+    const favorite = edition.anchors.length === 6 ? [0, 1, 4, 8, 13, 19].includes(i) : i % 6 === offset;
+    const item = favorite ? anchors.shift() ?? rotation.shift() : rotation.shift() ?? anchors.shift();
+    if (item !== undefined) opening.push(item);
+  }
+  return opening;
 }
