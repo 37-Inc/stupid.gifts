@@ -489,10 +489,13 @@ export async function coordinateHostedCatalog({mode='shadow',canaryId,admitAsins
     else if(status.phase==='phases_complete'&&!status.approvalPin){
       const review=record.source!==source?await deps.invoke(ROOT,['recover',status.configSha256,'--run',record.runKey]):await invoke('review'),
         file=runtime.care+'/runs/'+record.runKey+'/reviewed-proposal.json';
-      if(review.state!=='requires_agent_review'||review.proposalPath!==file)fail('review_output');
-      const checked=validateHostedProposal({bytes:await runtime.state.bytes(file),sha256:review.proposalSha256,
-        runId:status.config.runId,catalogRevision:status.config.catalogRevision,summary:review.summary});
-      result=await publish(status,checked.sha256);
+      if(['attention','pending'].includes(review.state))result=review;
+      else{
+        if(review.state!=='requires_agent_review'||review.proposalPath!==file)fail('review_output');
+        const checked=validateHostedProposal({bytes:await runtime.state.bytes(file),sha256:review.proposalSha256,
+          runId:status.config.runId,catalogRevision:status.config.catalogRevision,summary:review.summary});
+        result=await publish(status,checked.sha256);
+      }
     }else if(status.approvalPin){
       const checked=await savedApproval(status);
       result=await publish(status,checked.sha256);

@@ -130,6 +130,15 @@ function fixture(){
   return f;
 }
 
+test('failed review preserves the diagnostic and pending run without publishing',async()=>{
+  const f=fixture();f.prepared=true;f.phase='phases_complete';
+  const result=await f.run({},{invoke:async(_,args)=>{
+    assert.equal(args[0],'review');
+    return {state:'attention',errorCode:'catalog_d1_result_unknown'};
+  }});
+  assert.equal(result.errorCode,'catalog_d1_result_unknown');
+  assert.ok(f.pointer());assert.equal(f.approvalPin,undefined);
+});
 test('provider preparation uses the same immutable intent without taking the publisher pointer',async()=>{
   const f=fixture();f.config.publication.runtimeCatalog={mode:'public-delta'};
   const options={mode:'full',source:SOURCE,day:DAY,runtime:f.runtime};

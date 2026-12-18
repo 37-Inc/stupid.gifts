@@ -347,13 +347,36 @@ export function routineReviewProduct(p,display=JSON.parse(p.public_display_json?
     description:display?.description,imageUrl:display?.imageUrl,publicAffiliateUrl:display?.affiliateUrl,
     persistent:display?.eligibleUntil===null||Boolean(display?.persistent),sourceFactsHash:p.source_facts_hash};
 }
+// The run is immutable between the two owner checks in review. Page receipts
+// in mutation order so the last change still wins across page boundaries.
+export async function reviewOperations(db,runId,owner){
+  const latest=new Map();
+  let epoch=-1,id='',limit=200;
+  for(;;){
+    let rows;
+    try{
+      rows=(await db.prepare(`SELECT operation_id,input_sha256,changes_json,next_epoch,generation,environment,index_name
+        FROM catalog_maintenance_operations WHERE run_id=? AND (next_epoch,operation_id)>(?,?)
+        ORDER BY next_epoch,operation_id LIMIT ?`).bind(runId,epoch,id,limit).all()).results;
+    }catch(error){
+      // Only retry an oversized, read-only page. Never replay a mutation.
+      if(limit===1||catalogD1FailureDetail(error)?.reason!=='response_bytes')throw error;
+      limit=Math.floor(limit/2);continue;
+    }
+    for(const op of rows){
+      if(op.generation>owner.generation||op.environment!==SCOPE.environment||op.index_name!==SCOPE.indexName)refuse('operation_scope');
+      for(const change of JSON.parse(op.changes_json))latest.set(change.productId,{op,change});
+      epoch=op.next_epoch;id=op.operation_id;
+    }
+    if(rows.length<limit)return latest;
+  }
+}
 async function review(entry,config,directory){
   const w=await openRunWorkspace(entry.workspace);
   try{const cp=await w.readCheckpoint(),owner=cp?.checkpoint.owner;if(cp?.checkpoint.phase!=='phases_complete'||!owner||owner.phase!=='writing')refuse('review_phase');
     const token=await RUNTIME.token(),db=await createCatalogD1ReadOnlyRest({accountId:SCOPE.accountId,databaseId:SCOPE.databaseId,databaseName:SCOPE.databaseName,token,limits:config.limits,requestLimit:'observe',accounting:{scope:{accountId:SCOPE.accountId,databaseId:SCOPE.databaseId,databaseName:SCOPE.databaseName},initial:await w.budget(),reserve:r=>w.reserveBudget(r),settle:(id,s)=>w.settleBudget(id,s)}});
     await mutationAssertion(db,owner,['writing']).all();
-    const ops=(await db.prepare('SELECT operation_id,input_sha256,changes_json,next_epoch,generation,environment,index_name FROM catalog_maintenance_operations WHERE run_id=? ORDER BY next_epoch').bind(config.runId).all()).results;
-    const latest=new Map();for(const op of ops){if(op.generation>owner.generation||op.environment!==SCOPE.environment||op.index_name!==SCOPE.indexName)refuse('operation_scope');for(const change of JSON.parse(op.changes_json))latest.set(change.productId,{op,change});}
+    const latest=await reviewOperations(db,config.runId,owner);
     // Automated mutations are bounded by their exact saved phase receipts and
     // admission decisions, not a second unrelated truncation of approved work.
     if(!config.cadence.automation&&latest.size>10+(pacificCatalogCalendar(config.cadence.day+'T12:00:00Z').monday?20:0))refuse('review_bound');
