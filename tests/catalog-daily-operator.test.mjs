@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { headroom, observeHeadroom, currentD1Plan, routineLimits, routineSearchPolicy, routineServingPrior, assertNoUnsealedMaintenance, operatorInvocation, cleanupAcceptedPublication,
-  routineAutomationPolicy,materializeRoutinePreparation,routineFreshnessPool,hydrateRoutineInputs,routineHostedPending,routineRecoveryPhase,routineUnstartedRecovery } from '../scripts/catalog/daily-operator.mjs';
+  routineAutomationPolicy,materializeRoutinePreparation,routineFreshnessPool,hydrateRoutineInputs,routineHostedPending,routineRecoveryPhase,routineUnstartedRecovery,reviewOperations } from '../scripts/catalog/daily-operator.mjs';
 import {sha256,canonicalJson} from '../scripts/catalog/migration.ts';
 import {derivedFixture} from './helpers/derived-search-fixture.mjs';
 import {automationRuntime} from '../scripts/catalog/automation-runtime.mjs';
@@ -181,6 +181,37 @@ const usage = (rowsRead, rowsWritten) => async url => {
   assert.equal(url, 'https://api.cloudflare.com/client/v4/graphql');
   return Response.json({data:{viewer:{accounts:[{d1AnalyticsAdaptiveGroups:[{sum:{rowsRead,rowsWritten}}]}]}}});
 };
+test('review pages a large saved run in order, retaining the latest change and checking every scope',async()=>{
+  const sql=new DatabaseSync(':memory:');
+  try{
+    sql.exec('CREATE TABLE catalog_maintenance_operations(run_id,operation_id,input_sha256,changes_json,next_epoch,generation,environment,index_name)');
+    const insert=sql.prepare('INSERT INTO catalog_maintenance_operations VALUES(?,?,?,?,?,4,?,?)');
+    for(let i=0;i<821;i++)insert.run('run',String(i),'a'.repeat(64),
+      JSON.stringify([{productId:String(i%820),value:i,pad:'x'.repeat(500)}]),i,'production','stupid-gifts-production');
+    insert.run('other','unused','','invalid',713,'test','other');
+    const sizes=[],db={prepare(query){return {bind(...args){return {all(){
+      const results=sql.prepare(query).all(...args);sizes.push(results.length);
+      assert.ok(Buffer.byteLength(JSON.stringify(results))<524288);
+      return {results};
+    }};}};}};
+    const result=await reviewOperations(db,'run',{generation:4});
+    assert.deepEqual(sizes,[200,200,200,200,21]);
+    assert.equal(result.size,820);assert.equal(result.get('0').change.value,820);
+    assert.equal(result.get('200').op.next_epoch,200);
+    insert.run('run','late','','[]',821,'production','wrong-index');
+    await assert.rejects(reviewOperations(db,'run',{generation:4}),/operation_scope/);
+  }finally{sql.close();}
+});
+test('review halves only oversized reads and propagates other failures',async()=>{
+  const limits=[],db={prepare(){return {bind(...args){return {all(){
+    const limit=args.at(-1);limits.push(limit);
+    if(limit>100)throw Object.assign(Error('oversize'),{catalogDiagnostic:{stage:'response',reason:'response_bytes',
+      dispatched:true,statementCount:1,requestBytes:100,requestSha256:'a'.repeat(64)}});
+    throw Error('transport');
+  }};}};}};
+  await assert.rejects(reviewOperations(db,'run',{}),/transport/);
+  assert.deepEqual(limits,[200,100]);
+});
 test('unpublished maintenance is detected before the next merchant batch',async()=>{
   let args;const rows=[];const db={prepare(sql){assert.match(sql,/catalog_maintenance_operations/);assert.match(sql,/generation>\?/);
     return {bind(...values){args=values;return {async all(){return {results:rows};}};}};}};
