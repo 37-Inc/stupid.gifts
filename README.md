@@ -16,7 +16,7 @@ flowchart TD
 
 **What runs automatically?** All times are Pacific.
 
-- **8:30 a.m. — Full care:** looks for new gifts, refreshes existing listings and picks the [homepage mix](docs/ops/HOMEPAGE_EDITOR.md) from published gifts: six weekly highlights and 18 daily picks. A verified Creator Connections bonus can break a tie between good gifts; it never guarantees a spot.
+- **8:30 a.m. — Full care:** looks for new gifts, refreshes existing listings and picks the [homepage mix](docs/ops/HOMEPAGE_EDITOR.md) from published gifts: four moving weekly favorites and 20 daily picks. A verified Creator Connections bonus can break a tie between good gifts; it never guarantees a spot.
 - **8:30 p.m. — Photo care:** refreshes photos that are due; skips if they're current. The [clock](lib/catalog/clock-slot.mjs) gives each job a second chance two hours later without starting a duplicate batch.
 - **Daily — Traffic and sales report:** reads GA4 for visitors, GA4 and PostHog for outbound clicks, and Amazon Associates for items ordered and commissions. It doesn't change the site.
 

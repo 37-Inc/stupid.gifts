@@ -185,7 +185,7 @@ test('plain links cover the catalog once and serve the same slices as Load more'
 
 test('a new day preserves deep page order when the opening stays the same',async t=>{
   const f=await runtimeFixture(t),ids=f.products.map(p=>p.id);
-  f.data.homepage={schemaVersion:1,day:'2026-11-13',anchors:ids.slice(0,6),rotation:ids.slice(6,24)};
+  f.data.homepage={schemaVersion:1,day:'2026-11-13',anchors:ids.slice(0,4),rotation:ids.slice(4,24)};
   await f.publish();
   const read=async()=>JSON.parse((await (await f.request('/page/2')).text()).match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
   const before=await read();

@@ -296,7 +296,7 @@ and supplier stages are not refetched on restart. Publication membership is the
 exact pinned cohort, not an enlarged arbitrary count cap. Original native and
 derived serving indexes update in the same pipeline.
 
-Homepage editing is optional: six weekly anchors plus eighteen daily discoveries
+Homepage editing is optional: four weekly anchors plus twenty daily picks
 from the accepted catalog, using actual photos/canonical copy. Failure reuses the
 last good edition. The separate `/h` assortment is unchanged. Campaign intake
 remains optional and account-scoped; unknown/unjoined/stale/unfulfilled offers get

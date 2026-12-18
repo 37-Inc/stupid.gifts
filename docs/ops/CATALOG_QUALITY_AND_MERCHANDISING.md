@@ -12,7 +12,7 @@ is merged, deployed and ingestion-verified; allow observations to accumulate.
 
 - **A focused refactor, not another service:** one reviewed product presentation, one small merchandising record, and one pure search-ranking function. Reuse the current catalog care, homepage editor and publication/index pipeline.
 - **Match the request first; prefer better gag gifts next; use verified commission last.** Commission cannot make an irrelevant product relevant or make an ordinary item funny. No influencer-video/sales/payback calculator, category quotas, keyword admission gates or model call for every visitor.
-- Keep the existing six weekly highlights, eighteen daily discoveries and whole-catalog load-more. Do not reserve sponsored slots: campaign products compete on merit. Leave `/h` exactly as approved.
+- Keep four moving weekly highlights, twenty daily picks and whole-catalog load-more. Do not reserve sponsored slots: campaign products compete on merit. Leave `/h` exactly as approved.
 
 ## What is actually wrong
 

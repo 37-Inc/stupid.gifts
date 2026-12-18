@@ -122,15 +122,15 @@ test('journal read failure is explicit storage uncertainty, not permission to ma
 function homepage(){
   const candidates=Array.from({length:30},(_,i)=>({id:`p${i}`,title:`Gift ${i}`,description:'An original visual gag.',
     imageUrl:`https://example.invalid/${i}.jpg`,lanes:['rediscovery'],merchandising:{}}));
-  return{day:'2026-11-06',previous:{schemaVersion:1,day:'2026-11-05',anchors:candidates.slice(0,6).map(p=>p.id),rotation:candidates.slice(6,24).map(p=>p.id)},candidates};
+  return{day:'2026-11-06',previous:{schemaVersion:1,day:'2026-11-05',anchors:candidates.slice(0,4).map(p=>p.id),rotation:candidates.slice(4,24).map(p=>p.id)},candidates};
 }
 test('homepage selects only accepted candidate IDs and preserves weekly anchors absent a concrete replacement',async()=>{
-  const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.candidates.slice(12,30).map(p=>p.id)],anchorReplacements:[]};
+  const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.candidates.slice(10,30).map(p=>p.id)],anchorReplacements:[]};
   const f=editor(async request=>{
     assert.equal(request.messages[1].content.filter(c=>c.type==='image_url').length,30);
     assert.deepEqual(new Set(request.response_format.json_schema.schema.$defs.candidate.enum),new Set(brief.candidates.map(p=>p.id)));
     const {anchors}=request.response_format.json_schema.schema.properties;
-    assert.equal(anchors.minItems,6);assert.equal(anchors.maxItems,6);
+    assert.equal(anchors.minItems,4);assert.equal(anchors.maxItems,4);
     return completion(choice);
   });
   const chosen=await f.editor.selectHomepage(brief);assert.deepEqual(chosen.anchors,brief.previous.anchors);
@@ -139,8 +139,10 @@ test('homepage selects only accepted candidate IDs and preserves weekly anchors 
   const replacement={...choice,anchors:['p6',...choice.anchors.slice(1)]};
   assert.deepEqual(validateHomepageDecision(replacement,brief),chosen);
   assert.equal(validateHomepageDecision({...replacement,anchorReplacements:[{id:'p0',reason:'The photograph shows a confusing promotional overlay.'}]},brief).anchors[0],'p6');
-  const moved={...choice,anchors:['p12',...choice.anchors.slice(1)],rotationTiers:[[choice.anchors[0],...choice.rotationTiers[0].slice(1)]]};
-  assert.deepEqual(validateHomepageDecision(moved,brief).rotation,[...choice.rotationTiers[0].slice(1),'p12']);
+  const moved={...choice,anchors:['p10',...choice.anchors.slice(1)],rotationTiers:[[choice.anchors[0],...choice.rotationTiers[0].slice(1)]]};
+  const movedRotation=validateHomepageDecision(moved,brief).rotation;
+  assert.deepEqual(new Set(movedRotation),new Set(chosen.rotation));
+  assert.equal(movedRotation.at(-1),'p10');
   assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[['foreign',...choice.rotationTiers[0].slice(1)]]},brief),/homepage_too_few_picks/);
   assert.throws(()=>validateHomepageDecision({...choice,rotationTiers:[[...choice.anchors,...choice.rotationTiers[0].slice(6)]]},brief),/homepage_too_few_picks/);
   const padded={...choice,rotationTiers:[['unknown',choice.anchors[0]],choice.rotationTiers[0],[choice.rotationTiers[0][0]]]};
@@ -148,12 +150,28 @@ test('homepage selects only accepted candidate IDs and preserves weekly anchors 
   assert.throws(()=>validateHomepageDecision({...padded,anchors:['unknown',...choice.anchors.slice(1)]},brief),/homepage_anchors_invalid/);
   assert.throws(()=>validateHomepageDecision({...choice,anchorReplacements:[{id:'p0',reason:'Bad photo.'}]},brief),/homepage_replacements_invalid/);
 });
+test('a legacy week can move to four anchors and 12 new peers, with four in the first six rotations',()=>{
+  const brief=homepage(),{anchors,rotation}=brief.previous;
+  const fresh=Array.from({length:12},(_,i)=>'new'+i);
+  brief.candidates.push(...fresh.map(id=>({id})));
+  brief.previous={...brief.previous,anchors:[...anchors,...rotation.slice(0,2)],rotation:rotation.slice(2)};
+  const choose=rotationTiers=>validateHomepageDecision({anchors,rotationTiers,anchorReplacements:[]},brief);
+  const result=choose([rotation.slice(0,14).concat(fresh)]);
+  assert.deepEqual(result.anchors,anchors);
+  assert.equal(result.rotation.filter(id=>fresh.includes(id)).length,12);
+  assert.equal(result.rotation.slice(0,6).filter(id=>fresh.includes(id)).length,4);
+  // Only the final two slots are contested: stronger jokes are never evicted for novelty.
+  const scarce=choose([rotation.slice(0,18),[...rotation.slice(18),...fresh]]);
+  assert.equal(scarce.rotation.length,20);
+  assert.equal(scarce.rotation.filter(id=>fresh.includes(id)).length,2);
+  assert.deepEqual(choose([rotation,fresh]).rotation,rotation);
+});
 test('an empty tier or a surplus nomination cannot discard a complete judged edition',()=>{
   const brief=homepage(),ids=brief.previous.rotation;
   const pick=rotationTiers=>validateHomepageDecision({anchors:brief.previous.anchors,rotationTiers,anchorReplacements:[]},brief);
   assert.deepEqual(pick([[],ids]).rotation,ids);
   assert.deepEqual(pick([ids,ids.slice(0,13)]).rotation,ids);
-  assert.throws(()=>pick([[],ids.slice(0,17)]),/homepage_too_few_picks/);
+  assert.throws(()=>pick([[],ids.slice(0,19)]),/homepage_too_few_picks/);
   assert.throws(()=>pick([ids,null]),/homepage_invalid/);
 });
 test('optional automated homepage failure preserves the prior edition without writing it',async()=>{
@@ -165,11 +183,11 @@ test('optional automated homepage failure preserves the prior edition without wr
 test('homepage rejects only explicitly reviewed repeated designs, not categories or keywords',()=>{
   const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.previous.rotation],anchorReplacements:[]};
   brief.candidates[0].merchandising.variantGroup='reviewed-lobster-claw-mitts';
-  brief.candidates[6].merchandising.variantGroup='reviewed-lobster-claw-mitts';
+  brief.candidates[4].merchandising.variantGroup='reviewed-lobster-claw-mitts';
   assert.throws(()=>validateHomepageDecision(choice,brief),/repeated_design/);
   const spare={...choice,rotationTiers:[...choice.rotationTiers,['p24']]};
-  assert.deepEqual(validateHomepageDecision(spare,brief).rotation,[...brief.previous.rotation.slice(1),'p24']);
-  delete brief.candidates[6].merchandising.variantGroup;
-  brief.candidates[6].title=brief.candidates[0].title;
+  assert.deepEqual(new Set(validateHomepageDecision(spare,brief).rotation),new Set([...brief.previous.rotation.slice(1),'p24']));
+  delete brief.candidates[4].merchandising.variantGroup;
+  brief.candidates[4].title=brief.candidates[0].title;
   assert.deepEqual(validateHomepageDecision(choice,brief).anchors,choice.anchors);
 });

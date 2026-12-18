@@ -122,7 +122,7 @@ export function hostedPublicationProgress(line){
   if(value?.notice==='homepage_editor'){
     const {outcome,attention,historyDays,priorRotationRepeats,sweepOnlyPicks}=value;
     if(outcome==='curated'&&attention===null&&[historyDays,priorRotationRepeats,sweepOnlyPicks].every((n,i)=>
-      Number.isInteger(n)&&n>=0&&n<=[7,18,18][i]))return{step:'homepage',outcome,historyDays,priorRotationRepeats,sweepOnlyPicks};
+      Number.isInteger(n)&&n>=0&&n<=[7,20,20][i]))return{step:'homepage',outcome,historyDays,priorRotationRepeats,sweepOnlyPicks};
     if(outcome==='already_curated')return{step:'homepage',outcome};
     if(outcome==='last_good')return{step:'homepage',outcome,attention:homepageFallbackReason(attention)};
     return;

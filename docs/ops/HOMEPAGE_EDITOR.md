@@ -27,11 +27,12 @@ catalog over successive days. Verified campaign gifts and up to 20 source-matche
 previously reviewed standouts also get direct consideration; none are guaranteed
 placement. Unknown creation dates are not labelled new.
 
-**Daily mix rule (roadmap-lbbz1.43): funny first, earnings on close calls,
-freshness last.** The existing photo editor chooses six weekly anchors and
-nominates 18–30 different daily jokes (aim for 24) in groups of equal comic merit, strongest
-group first. It sees photos, canonical copy and prior anchors, not money or
-exposure. Code fills 18 slots in group order. Within each group it prefers:
+**Daily mix rule: funny first.** The photo editor sees the previous 24 picks,
+photos and copy, not money. It chooses four weekly favorites and nominates
+20–30 daily jokes in groups of equal comic merit. Fill 20 places strongest
+group first. If the last group has spares, aim for 12 daily picks absent
+from the previous 24, never reaching into a weaker group for novelty.
+Within these constraints, prefer:
 
 1. Higher currently verified Creator Connections priority (not an estimate of dollars).
 2. Fewer appearances in the last seven Pacific end-of-day lineups.
@@ -39,11 +40,17 @@ exposure. Code fills 18 slots in group order. Within each group it prefers:
 
 The judge chooses from the actual candidate IDs. A repeated or unknown spare
 is skipped, never guessed. Empty groups or surplus nominations alone do not
-invalidate a complete selection. During the week, eligible anchors keep their slots
+invalidate a complete selection. During the week, eligible favorites stay
 unless the editor reports a presentation problem; moving an anchor into the
 daily nominations does not remove it. If that leaves too few rotations, other
 gifts the judge nominated as anchors are the last spares. Without 24 distinct
 eligible picks, keep the last good edition.
+
+One weekly favorite per six cards moves one place per edition day. Arrange
+the selected 20 so four of the first six rotations are different from the
+previous 24 when possible. That puts at least four fresh picks in the first
+eight cards. Reloads do not shuffle. Existing six-favorite editions keep
+their original positions until the next successful selection.
 
 History comes from applied collection revisions, not drafts: one closing lineup
 per day, including carryovers, excluding today. Missing history is not a measured
@@ -69,14 +76,14 @@ homepage-only copy override. Save specific appeal/design judgments through
 `catalog:campaigns review`. Among comparably worthwhile gifts, prefer higher
 reviewed commission potential (see CAMPAIGN_DIGEST.md); unrelated or ordinary gifts cannot buy prominence.
 
-Choose six strong highlights for the Pacific week and eighteen daily discoveries.
-Keep the six highlights during that week unless one has a concrete presentation
+Choose four strong highlights for the Pacific week and twenty daily picks.
+Keep the four highlights during that week unless one has a concrete presentation
 problem. On Monday reassess them, rather than cycling a permanent favorite list.
 Prefer a clean, coherent assortment of genuinely funny, surprising, useful-absurd
 objects worth giving. Include good new arrivals and older underexposed finds,
 but do not force bad products merely because they are new. Avoid near-identical
 designs, repetitive jokes, generic commodities, unreadable promotional-image
-overlays, missing photos and needless repetition of yesterday's eighteen.
+overlays, missing photos and needless repetition of yesterday's lineup.
 No category quotas: books, mitts, art and plural titles are neither automatic
 admissions nor automatic exclusions. Keep the broadcast-facing assortment
 free of sexual-assault/explicit-sex jokes; do not modify the separate approved
@@ -86,7 +93,7 @@ Save the choice using:
 
 `npm run catalog:homepage -- select '<JSON>'`
 
-The JSON is exactly `{"schemaVersion":1,"day":"YYYY-MM-DD","anchors":[six IDs],"rotation":[eighteen IDs]}`.
+The JSON is exactly `{"schemaVersion":1,"day":"YYYY-MM-DD","anchors":[four IDs],"rotation":[twenty IDs]}`.
 The helper validates membership/photos against the accepted public revision
 and atomically saves an ID-only private draft. Preparation then pins its value;
 editing the draft cannot change an already-prepared run. No owner approval is needed

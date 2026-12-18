@@ -21,7 +21,7 @@ async function fixture(t){
   const db={prepare(query){return{bind(){return this;},async all(){return{results:query.includes('AS intake_copy')?[]:
     query.includes('SELECT public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
     async batch(){return[{results:rows},{results:[]},{results:[]},{results:[]},{results:[]}];},metrics(){return{};}};
-  const prior={schemaVersion:1,day,anchors:products.slice(0,6).map(p=>p.id),rotation:products.slice(6).map(p=>p.id)};
+  const prior={schemaVersion:1,day,anchors:products.slice(0,4).map(p=>p.id),rotation:products.slice(4).map(p=>p.id)};
   const runtime={base,care:path.join(base,'care'),workspace:path.join(base,'workspace'),state:createOperatorStateStore(base)};
   return{runtime,db,seal:{projectionReceipt:{catalog_revision:'test-only'}},prior,day,repository,source};
 }
