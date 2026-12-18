@@ -6,7 +6,7 @@ import {validatePermanentCatalogSeal} from './permanent-catalog-seal.ts';
 import {mutationFenceQuery} from '../../lib/catalog/mutation-fence.ts';
 import type {MutationOwner} from '../../lib/catalog/mutation-fence.ts';
 
-export const PUBLICATION_CONTROL_KINDS=['request','revision','summary','appeals','search-delta','publication-result','phase-journal'] as const;
+export const PUBLICATION_CONTROL_KINDS=['request','revision','summary','appeals','search-delta','publication-result','phase-journal','delta-approval'] as const;
 export type PublicationControlKind=typeof PUBLICATION_CONTROL_KINDS[number];
 export interface DurablePublicationArtifact {schemaVersion:1;kind:PublicationControlKind;value:unknown}
 const exact=(v:unknown,keys:string[])=>Boolean(v&&typeof v==='object'&&!Array.isArray(v)
@@ -77,7 +77,12 @@ export function validatePublicationControlArtifact(input:DurablePublicationArtif
   }
   const v=input.value as Record<string,unknown>&{request?:Record<string,unknown>;revision?:Record<string,unknown>};
   if(input.kind==='summary'){activatedPermanentSummary(v);return input;}
-  if(input.kind==='request'){
+  if(input.kind==='delta-approval'){
+    if(!exact(v,['schemaVersion','runId','catalogRevision','changes'])||v.schemaVersion!==1
+      ||typeof v.runId!=='string'||typeof v.catalogRevision!=='string'||!Array.isArray(v.changes)||v.changes.length>10000
+      ||v.changes.some(c=>!exact(c,['publicId','operationId','inputSha256','productSha256','displaySha256'])
+        ||!uuid(c.publicId)||![c.operationId,c.inputSha256,c.productSha256,c.displaySha256].every(hash)))fail();
+  }else if(input.kind==='request'){
     if(!exact(v,['schemaVersion','kind','request','previous','requestSha256'])||v.schemaVersion!==1||v.kind!=='approved-request-control'
       ||!hash(v.requestSha256)||!v.request||!hash(v.request.approvalSha256)
       ||sha256(canonicalJson(v.request.approval))!==v.request.approvalSha256)fail();
