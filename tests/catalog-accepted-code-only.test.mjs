@@ -81,7 +81,7 @@ async function fixture(t,{codeSha='8'.repeat(40),mixed=false}={}){
     globalVectorWatermark:f.sql.prepare('SELECT coalesce(max(sequence),0) n FROM vector_sync_outbox').get().n,
     publicationReceiptWatermark:f.sql.prepare('SELECT max(rowid) n FROM publication_receipts').get().n,identityCount:32};
   const owner=await claimMutationOwnership(f.db,scope,{phase:'freezing',ownerReference:'code-only',operationKey:acceptedCodeOnlyOperationKey(authority)});
-  const read=(writer=owner)=>readAcceptedCodeOnlyCatalog({db:f.db,owner:writer,seal,authority,runReference:'code-only',adapters:f.adapters});
+  const read=acceptedReader(f,owner,seal,authority);
   const input=await read(),products=canonicalJson(f.sql.prepare('SELECT * FROM products ORDER BY id').all()),
     native=canonicalJson([...f.index]),journals=canonicalJson(f.sql.prepare('SELECT * FROM catalog_vector_deliveries ORDER BY delivery_id').all()),
     receipts=canonicalJson(f.sql.prepare('SELECT * FROM publication_receipts ORDER BY release_id').all()),pointer=canonicalJson(seal);
@@ -219,6 +219,26 @@ test('same-invocation accepted proof skips full public rows but retains fresh sc
   assert.equal(projectionReads(f.queryText.slice(unprotectedStart)),2,'Missing schema protection must retain full-read compatibility, not introduce a new stop');
 });
 
+function acceptedReader({db,adapters},owner,seal,authority){
+  return (writer=owner)=>readAcceptedCodeOnlyCatalog({db,owner:writer,seal,authority,runReference:'code-only',adapters});
+}
+
+// The fault matrices run serially. Publish both 32-identity revisions once per
+// matrix, then restore the database (including triggers) and clock for each case.
+// Always re-authenticate on a new D1 client so no case can inherit a prior proof.
+async function faultFixtures(t){
+  const seed=await fixture(t),snapshot=seed.sql.serialize(),start=seed.now();
+  return async()=>{
+    seed.sql.deserialize(snapshot);
+    seed.advance(start-seed.now());
+    seed.unchanged();
+    const db=await seed.makeDb();
+    const {owner,seal,authority}=structuredClone({owner:seed.owner,seal:seed.seal,authority:seed.authority});
+    const read=acceptedReader({db,adapters:seed.adapters},owner,seal,authority);
+    return {...seed,db,owner,seal,authority,read,input:await read()};
+  };
+}
+
 test('same-invocation proof cannot mask source, owner, schema, receipt, pending or native drift',async t=>{
   const cases={
     'caller packet mutation':f=>{f.input.revision.packet.rows[0].description='changed';},
@@ -235,15 +255,17 @@ test('same-invocation proof cannot mask source, owner, schema, receipt, pending 
     'same-name ineffective trigger with changed public field':f=>{f.sql.exec('DROP TRIGGER catalog_public_immutable; CREATE TRIGGER catalog_public_immutable BEFORE UPDATE ON catalog_public_products BEGIN SELECT 1; END');f.sql.prepare("UPDATE catalog_public_products SET description='changed' WHERE catalog_revision=? AND public_id=?").run(f.authority.request.sourceRevision,uuid(1));},
     'deleted public row':f=>{f.sql.prepare('DELETE FROM catalog_public_products WHERE catalog_revision=? AND public_id=?').run(f.authority.request.sourceRevision,uuid(1));},
   };
-  for(const [name,change]of Object.entries(cases))await t.test(name,async t=>{
-    const f=await fixture(t);change(f);
+  const restore=await faultFixtures(t);
+  for(const [name,change]of Object.entries(cases))await t.test(name,async()=>{
+    const f=await restore();change(f);
     await assert.rejects(recheckAcceptedCodeOnlyCatalog({db:f.db,owner:f.owner,input:f.input,runReference:'code-only'}));
   });
 });
 
 test('observed serving reconciliation retains expired original claims and rejects identity or accepted-state drift',async t=>{
-  for(const fault of [null,'version','marker','public','receipt','native','owner','late-owner','token','callback-code','callback-private','timeout'])await t.test(fault??'exact already-live target',async t=>{
-    const f=await fixture(t),r=f.input.revision,queued=await enqueueBuildRequest(f.db,f.authority.request),
+  const restore=await faultFixtures(t);
+  for(const fault of [null,'version','marker','public','receipt','native','owner','late-owner','token','callback-code','callback-private','timeout'])await t.test(fault??'exact already-live target',async()=>{
+    const f=await restore(),r=f.input.revision,queued=await enqueueBuildRequest(f.db,f.authority.request),
       build=await claimBuildRequest(f.db,queued.requestId,'observed-serving',f.now()),version=uuid(430),marker='catalog-observed-activate',
       intent={releaseId:'observed-serving',catalogRevision:r.snapshot.catalogRevision,codeSha:f.authority.request.codeSha,
         catalogSnapshotSha256:f.seal.snapshotSha256,manifestSha256:'b'.repeat(64),vectorSyncWatermark:r.vectorSyncWatermark,

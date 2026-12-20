@@ -8,22 +8,25 @@ on:
       - '.github/workflows/catalog-core.yml'
       - 'scripts/catalog/**'
       - 'scripts/ops/**'
+      - 'scripts/staging/**'
+      - '.github/catalog-bwrap.apparmor'
+      - 'eslint.config.mjs'
       - 'lib/catalog/**'
       - 'lib/search-demand.ts'
-      - 'workers/site/content-admin*.ts'
-      - 'workers/site/runtime-*.ts*'
-      - 'workers/site/detail-plan.ts'
-      - 'static-site/lib/related-gifts.ts'
-      - 'workers/site/admin-state.ts'
+      - 'workers/site/**'
+      - 'static-site/components/**'
+      - 'static-site/lib/**'
       - 'static-site/runtime/**'
       - '.github/workflows/app-deploy.yml'
-      - 'migrations/d1/001[89]*.sql'
-      - 'migrations/d1/0020*.sql'
-      - 'migrations/d1/0021*.sql'
-      - 'migrations/d1/0022*.sql'
+      - 'migrations/d1/**'
       - '.github/workflows/catalog-manual.yml'
       - 'workers/catalog-clock.mjs'
       - 'wrangler.catalog-clock.jsonc'
+      - 'tests/helpers/**'
+      - 'tests/fixtures/upload-isolation.Dockerfile'
+      - 'tests/homepage-editor.test.mjs'
+      - 'tests/static-site-merchandising.test.mjs'
+      - 'tests/static-site-search-demand*.test.mjs'
       - 'tests/runtime-*.test.mjs'
       - 'tests/catalog-*.test.mjs'
       - 'package*.json'
@@ -46,6 +49,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: '.nvmrc'
+          cache: npm
+          cache-dependency-path: package-lock.json
       - name: Install the reviewed isolated uploader runtime
         run: |
           sudo apt-get update
@@ -53,25 +58,55 @@ jobs:
           sudo apparmor_parser -r .github/catalog-bwrap.apparmor
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/node-runtime.test.mjs
-      - run: npm run test:catalog-automation
       - run: node --experimental-strip-types --test tests/catalog-content-admin.test.mjs tests/catalog-content-admin-dispatch.test.mjs
-      - run: node --import tsx --test tests/catalog-admin-admissions.test.mjs tests/catalog-admin-state.test.mjs tests/catalog-staff-preparation.test.mjs
-      - run: node --import tsx --test tests/catalog-campaign*.test.mjs tests/catalog-hybrid-ranking.test.mjs
-      - run: node --import tsx --test tests/runtime-*.test.mjs
-      - run: node --import tsx --test tests/catalog-runtime-delta.test.mjs tests/catalog-hosted-index-delivery.test.mjs tests/catalog-compact-d1.test.mjs
-      - run: node --import tsx --test --test-name-pattern="COMPOSED runtime driver" tests/catalog-cloudflare-weekly.test.mjs
-      - run: node --import tsx --test tests/catalog-title-repairs.test.mjs tests/catalog-short-copy.test.mjs tests/catalog-provider-evidence.test.mjs
-      - run: node --import tsx --test tests/catalog-semantic-delta.test.mjs tests/catalog-photo-vector-reuse.test.mjs tests/catalog-publication-read-fetch.test.mjs
-      - run: node --import tsx --test tests/catalog-clock.test.mjs tests/catalog-dispatch-workerd.test.mjs tests/catalog-runtime-native-history.test.mjs tests/catalog-vectorize-rest.test.mjs tests/catalog-publication-read-pages.test.mjs
-      - run: node --import tsx --test --test-name-pattern="publication progress|legacy expired control|ordered recovery address|sealed permanent publication" tests/catalog-workspace-durability.test.mjs tests/catalog-run-workspace.test.mjs tests/catalog-permanent-native-reader.test.mjs
-      - run: node --import tsx --test --test-name-pattern="unchanged projection rows|cohort failure preserves|native batch|batch intent|eight-product|unchanged source|source counter" tests/catalog-approved-cohort.test.mjs tests/catalog-permanent-native-reader.test.mjs
-      - run: node --import tsx --test tests/catalog-editorial-equivalence.test.mjs
-      - run: node --import tsx --test --test-name-pattern="body-free published bulk seal" tests/catalog-permanent-freeze.test.mjs
-      - run: node --import tsx --test --test-name-pattern="acknowledged indexing waits in the same driver|prepared freezing revision reuses|prepared config|config keeps its metadata bound|atomic multi-product receipt|Monday discovery publishes through a real permanent predecessor|automation driver resumes|exact staff admission shares|automation prepared before midnight" tests/catalog-cloudflare-weekly.test.mjs tests/catalog-approved-cohort.test.mjs
-      - run: node --import tsx --test tests/catalog-d1-write-rest.test.mjs tests/catalog-maintenance-d1.test.mjs tests/catalog-product-rows.test.mjs tests/catalog-daily-operator.test.mjs tests/catalog-publication-recovery-budget.test.mjs tests/catalog-telemetry-d1.test.mjs tests/catalog-exact-admission.test.mjs tests/catalog-workspace-successor.test.mjs
-      - run: node --import tsx --test --test-name-pattern="run enumeration|killed process" tests/catalog-purge-workspaces.test.mjs tests/catalog-run-workspace.test.mjs
-      - run: node --import tsx --test --test-name-pattern="routine activated permanent|routine metadata completion|routine permanent completion|routine completion finishes|routine completion retains|routine permanent successor|authentic permanent successor.*12 identities|saved admission recovery keeps|telemetry commit and idle|completed telemetry with drifted|permanent summary accepts" tests/catalog-run-workspace.test.mjs tests/catalog-permanent-freeze.test.mjs tests/catalog-activated-permanent-settlement.test.mjs
-      - run: node --import tsx --test --test-name-pattern="routine background publication|background activation requires" tests/catalog-publish-release.test.mjs
+      - name: Check catalog, runtime and publication recovery
+        shell: bash
+        run: |
+          # Two groups of two test processes on one runner. The automation
+          # script already covers hosted index delivery and workspace durability.
+          npm run test:catalog-automation -- \
+            tests/catalog-admin-admissions.test.mjs tests/catalog-admin-state.test.mjs \
+            tests/catalog-staff-preparation.test.mjs tests/catalog-campaign*.test.mjs \
+            tests/catalog-hybrid-ranking.test.mjs tests/runtime-*.test.mjs tests/catalog-runtime-delta.test.mjs \
+            tests/catalog-compact-d1.test.mjs tests/catalog-title-repairs.test.mjs tests/catalog-short-copy.test.mjs \
+            tests/catalog-provider-evidence.test.mjs tests/catalog-semantic-delta.test.mjs \
+            tests/catalog-photo-vector-reuse.test.mjs tests/catalog-publication-read-fetch.test.mjs \
+            tests/catalog-clock.test.mjs tests/catalog-dispatch-workerd.test.mjs \
+            tests/catalog-runtime-native-history.test.mjs tests/catalog-vectorize-rest.test.mjs \
+            tests/catalog-publication-read-pages.test.mjs tests/catalog-editorial-equivalence.test.mjs \
+            tests/catalog-d1-write-rest.test.mjs tests/catalog-maintenance-d1.test.mjs tests/catalog-product-rows.test.mjs \
+            tests/catalog-daily-operator.test.mjs tests/catalog-publication-recovery-budget.test.mjs \
+            tests/catalog-telemetry-d1.test.mjs tests/catalog-exact-admission.test.mjs \
+            tests/catalog-workspace-successor.test.mjs &
+          full=$!
+
+          node --import tsx --test --test-concurrency=2 \
+            --test-name-pattern='COMPOSED runtime driver' \
+            --test-name-pattern='publication progress|legacy expired control|ordered recovery address|sealed permanent publication' \
+            --test-name-pattern='unchanged projection rows|cohort failure preserves|native batch|batch intent|eight-product' \
+            --test-name-pattern='unchanged source|source counter' \
+            --test-name-pattern='body-free published bulk seal' \
+            --test-name-pattern='acknowledged indexing waits in the same driver|prepared freezing revision reuses|prepared config' \
+            --test-name-pattern='config keeps its metadata bound|atomic multi-product receipt' \
+            --test-name-pattern='Monday discovery publishes through a real permanent predecessor|automation driver resumes' \
+            --test-name-pattern='exact staff admission shares|automation prepared before midnight' \
+            --test-name-pattern='run enumeration|killed process' \
+            --test-name-pattern='routine activated permanent|routine metadata completion|routine permanent completion' \
+            --test-name-pattern='routine completion finishes|routine completion retains|routine permanent successor' \
+            --test-name-pattern='authentic permanent successor.*12 identities|saved admission recovery keeps' \
+            --test-name-pattern='telemetry commit and idle|completed telemetry with drifted|permanent summary accepts' \
+            --test-name-pattern='routine background publication|background activation requires' \
+            tests/catalog-cloudflare-weekly.test.mjs tests/catalog-run-workspace.test.mjs \
+            tests/catalog-permanent-native-reader.test.mjs tests/catalog-approved-cohort.test.mjs \
+            tests/catalog-permanent-freeze.test.mjs tests/catalog-purge-workspaces.test.mjs \
+            tests/catalog-activated-permanent-settlement.test.mjs tests/catalog-publish-release.test.mjs &
+          focused=$!
+
+          # Join both even if one fails. A failed group always fails this job.
+          failed=0
+          wait "$full" || failed=1
+          wait "$focused" || failed=1
+          exit "$failed"
       - run: npm run test:catalog-availability
       - run: npm run test:homepage
       - run: npm run test:search-demand

@@ -319,7 +319,8 @@ test('timeout covers fetch and body, oversize body cancels; all outcomes remain 
     const start=f.calls.length;await assert.rejects(f.db.prepare('SELECT 1').all(),/result_unknown/);
     assert.equal(f.calls.length,start+1);assert.equal(aborted,true);if(body)assert.equal(cancelled,true);
   }
-  const f=await fixture(t);let cancelled=false;
+  // The final 403 stream never closes. Exercise cancellation without waiting for the production deadline.
+  const f=await fixture(t,{timeoutMs:100});let cancelled=false;
   f.change(()=>new Response(new ReadableStream({pull(c){c.enqueue(new Uint8Array(256*1024));},cancel(){cancelled=true;}})));
   await assert.rejects(f.db.prepare('SELECT 1').all(),error=>{
     assert.match(error.message,/result_unknown/);const detail=catalogD1FailureDetail(error);
