@@ -100,6 +100,29 @@ requires a genuine positive observation. Expiry falls back to cleared content.
 - Remove superseded active-path whole-private-catalog/native sealing calls once
   new-mode coverage passes; retain historical compatibility, not duplicate paths.
 
+## Applying adjacent refreshes
+
+During routine public-delta application the writer can finish a product's
+transaction with a primary SELECT for the next pinned refresh in the same
+phase. This reads its row, private state, pending index IDs and database clock
+at the new owner epoch only if its exact receipt is absent. The observation
+lives in memory for one operation. The next write still requires its own
+durable intent and reservation, owner and source checks, receipt and epoch.
+Charges cover every statement in the actual request. An unknown response
+stays charged and requires the usual receipt lookup.
+
+An admission, changed intent, unavailable observation, oversized row or tight
+request limit uses the ordinary preflight. A local ten-refresh comparison in
+`catalog-maintenance-d1.test.mjs` measured 20 → 11 REST requests and
+reservations, with identical state and receipts, 132 statements and ten
+transactions in each run. Compare `catalog_application_profile` requests,
+reserve time and elapsed time on the next scheduled run of similar size.
+No separate catch-up or benchmark publication is needed.
+
+To roll back, revert the optimization and resume the original run through
+normal receipt reconciliation. Saved inputs, journals, ownership and receipt
+formats stay compatible. Never replay providers or take over a held owner.
+
 ## Acceptance
 
 - Composed 3,000+ gift fixture: new addition and normal refresh preserve all

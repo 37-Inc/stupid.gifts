@@ -199,9 +199,12 @@ export async function prepareReviewedPhase({ key, journal, execute, options, sto
 
 export async function applyReviewedPhase({ key, journal, prepared, store, telemetryStore, runId, withIntent }) {
   if (await journal.read(`${key}-applied`)) return;
-  for (const mutation of prepared.mutations) {
+  for (const [index, mutation] of prepared.mutations.entries()) {
     const args = copy(mutation.args);
     if (mutation.nativeBase64) args[0].embedding = decodePgvectorSendBase64(mutation.nativeBase64);
+    // Read-only hint, outside the saved arguments, intent and receipt hash.
+    const next = prepared.mutations[index + 1];
+    if (mutation.method === 'upsertProduct' && args.length === 2 && next?.method === 'upsertProduct' && !next.nativeBase64) args.push(next);
     if (!['upsertProduct', 'recordEditorialEvent', 'markConfirmedMissingUnavailable'].includes(mutation.method)) throw Error('reviewed_preparation_invalid');
     try{await withIntent(mutation.intent, () => store[mutation.method](...args));}
     catch(error){

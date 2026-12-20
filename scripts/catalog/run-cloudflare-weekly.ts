@@ -44,7 +44,6 @@ import type { CatalogD1 } from '../../lib/catalog/storage/d1.ts';
 import { canonicalTime } from '../../lib/catalog/snapshot.ts';
 import {repairApprovedNewSlugs} from './new-product-slug-repair.ts';
 import {syncApprovedSearchDelta} from './sync-semantic-delta.ts';
-import {maintenanceDigest} from './maintenance-state.ts';
 import {productPresentation} from '../../lib/catalog/presentation.ts';
 import type {Merchandising,GagAppeal} from '../../lib/catalog/merchandising.ts';
 import {prepareCatalogProducts} from './prepare-products.mjs';
@@ -236,8 +235,8 @@ export function pairApplicationUsage(ws:Pick<RunWorkspace,'reserveBudget'|'settl
     if(last)await ws.settleBudget(last.id,{status:'known',usage:last.usage});
   };
   return {
-    // Apply is serial. Both maintenance and telemetry start with an accounted
-    // D1 preflight. Commit its reservation with the intent BEFORE sending it.
+    // Apply is serial. Commit the intent with the first request BEFORE sending
+    // it, including when the prior response already supplied the observation.
     beforeRequest(commit:(charge:RequestCharge)=>Promise<boolean>){
       if(intent)throw Error('application_intent_pending');
       intent=commit;
@@ -778,12 +777,11 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           try{await journal.beforeMutation(input);}finally{intentJournalMs+=performance.now()-started;}
         };
         const maintenance=createD1CatalogMaintenanceStore({db,owner,ownerCursor:cursor,runId:config.runId,catalogRevision:config.catalogRevision,preservePermanentListings:true,
-          intent:async(method,args)=>{
+          fitsApplicationBatch:paired?db.fitsApplicationBatch:undefined,
+          beforeMutation,
+          intent:()=>{
             if(!capturedIntent)throw new Error('reviewed_preparation_required');
-            const intent=capturedIntent as ReturnType<typeof evidence.intent>;
-            const inputSha256=maintenanceDigest({method,args,intent,runId:config.runId,catalogRevision:config.catalogRevision,
-              environment:owner.environment,indexName:owner.indexName,listingPolicy:'permanent-base-v1'});
-            await beforeMutation({operationId:sha256(`${config.runId}:${inputSha256}`),inputSha256,owner:cursor.current});return intent;
+            return capturedIntent as ReturnType<typeof evidence.intent>;
           }});
         const telemetry=createD1CatalogTelemetryStore({db,owner,ownerCursor:cursor,runId:config.runId,catalogRevision:config.catalogRevision,
           beforeMutation});
