@@ -87,6 +87,56 @@ assets, not a promise of end-to-end GitHub/provider latency. Measure the first
 actual scheduled data publication separately; local tests are not billing or
 unattended-cycle acceptance.
 
+### Checking a missing photo
+
+First distinguish a held page from a listed gift with a missing image.
+A confirmed stockout withholds shopping surfaces; an expired image does not
+prove a stockout, and a missing retailer response proves neither. Don't
+re-admit the product or extend a deadline to make it appear.
+
+For a listed gift, check for an approved permanent image or a finite photo
+slot. The initial product object may intentionally contain a placeholder.
+For a slot, match the **same product ID and version** in the page's photo
+index and referenced shard; verify both deadlines and then actual image
+loading. A warm metadata cache, a successful page response or valid photo
+record alone does not prove the image loaded. A stale version can explain
+a mismatch after publication. See [photo delivery](../../workers/site/runtime-site.tsx)
+and [photo overrides](CONTENT_ADMIN.md#change-a-product-photo).
+
+If merchant photo rights expired mid-recovery, check the next normal
+due-photo selection, its accepted result and the affected pages before
+proposing extra work. Preserve the supplier deadlines even when a saved
+publication is recoverable.
+
+## Evaluating search and storage
+
+**Search, related gifts and publication are different checks.** Keyword
+retrieval can serve while semantic delivery catches up. The native 1,536 and
+derived 1,024 representations reuse one saved embedding; the derived index
+is not a second generation. A topic-ranking change or an offline benchmark
+does not switch the production dimension. Verify the deployed policy, not
+just which indexes exist. Detail-page neighbors are a separate display
+problem: the [related-gifts selector](../../static-site/lib/related-gifts.ts)
+matches distinctive words and tags within the snapshot, without a vector
+query per view. It can also use [saved neighbors](#related-gifts).
+Test relevance and unavailable-item replacements separately.
+
+1. Count distinct **currently displayable** gifts with a matching vector for
+   their resolved name, description and recipe. Historic versions inflate
+   index counts. Check after a normal editorial change: a valid old vector
+   may no longer describe the public text. Prove replacement works before
+   a bulk repair; reuse identical inputs, never relabel mismatches.
+2. Compare the same complete catalog, queries and ranking policy. Judge
+   literal and topical matches, intent, variety and empty results, not just
+   overlap with yesterday's results. Measure latency, usage and storage.
+   Prefer one serving dimension unless a second stage earns its complexity.
+3. Compact editions reuse unchanged bodies while keeping membership and
+   receipts for each edition. Fewer database bytes alone cannot justify a
+   plan downgrade: check peak normal-day writes, Worker CPU, account-wide
+   vector storage including other projects, billing and rollback headroom.
+   Rehearsal, cutover and retirement are separate decisions. Do not repeat a
+   historical drop or prune vectors, receipts or backups on capacity estimates.
+
 ## Storefront page data
 
 Send guide links only where they appear. The home page needs two. A guide

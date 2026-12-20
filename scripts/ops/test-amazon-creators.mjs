@@ -11,7 +11,7 @@ hydrateLocalAmazonCreatorsEnv();
 async function main() {
   if (!amazonCreators.isConfigured()) {
     throw new Error(
-      'Missing Amazon Creators API configuration. Required: AMAZON_CREATORS_CREDENTIAL_ID, AMAZON_CREATORS_CREDENTIAL_SECRET, AMAZON_CREATORS_CREDENTIAL_VERSION, AMAZON_ASSOCIATE_TAG.'
+      'Amazon Creators unavailable. Check the shared-us iCloud Keychain entries on macOS or provide the complete configuration in the hosted environment.'
     );
   }
 

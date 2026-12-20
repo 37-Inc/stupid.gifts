@@ -558,10 +558,9 @@ Inventory Amazon, OpenAI, analytics public keys/hosts, Pinterest OAuth
 refresh, publication auth, and provider credentials by name and consumer.
 Never put personal API tokens, exports or secrets in build output or Git.
 Use project-scoped runtime credentials and isolate preview from production.
-Replace the catalog heartbeat's `pull-env.sh` dependency only when the new
-bootstrap has been exercised. Keep the Pinterest cohort measurement-only
-until separately authorized; update URL/credential configuration without
-publishing new Pins.
+Use the current D1 operator for the catalog heartbeat. Keep the Pinterest
+cohort measurement-only until separately authorized. Update URL and credential
+configuration without publishing new Pins.
 
 ### Stage 4  Move hosting, optionally together with the new brand
 

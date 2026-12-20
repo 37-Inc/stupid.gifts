@@ -189,3 +189,25 @@ every mutation still awaits the original durable checkpoint and accounting.
 This avoids registering each recovery-metadata snapshot as expiring merchant
 content. An identical ten-mutation fixture uses55 versus77 durable writes,
 with unchanged recovered state. This is not a live wall-time saving claim.
+
+## Diagnosing a stalled publication
+
+Start with the [runbook](RUNBOOK.md#publication-recovery-and-acceptance) and
+[hosted coordinator](HOSTED_CATALOG.md). This is a decision guide, not a
+dispatch command. Check for an active writer and the original pending key,
+source, config, owner, phase and review identity before considering recovery.
+When there is a mismatch, stop. Do not clear a lock, change the slot, delete
+the journal or start another ingestion.
+
+| Observation | Interpretation and next check |
+| --- | --- |
+| Preparation saved; nothing new on the site | A saved selection, completed provider phases or an admission acknowledgement is not a release. Identify the last committed phase. Distinguish a failed review from a failed editor. |
+| Review hits D1 `response_bytes` | Since [#514](https://github.com/37-Inc/stupid.gifts/pull/514), `reviewOperations` in `scripts/catalog/daily-operator.mjs` reads up to 200 receipts at a time in epoch/operation order. It halves only an oversized **read**. The last change for each product wins across pages. Never retry a mutation to shrink the response. |
+| Automatic public delta at `phases_complete`, temporary phase inputs expired | [#516](https://github.com/37-Inc/stupid.gifts/pull/516) allows a compatible reader to reconstruct the original ordered approval from committed operations. It must match the pinned authority digest, original owner, journal, config and predecessor. See `expiredDeltaAuthority` and `lateDelta` in `scripts/catalog/run-cloudflare-weekly.ts`. No new supplier/model calls, fabricated approval or extension of photo rights. This is **not** a general solution for incomplete phases or missing pins. |
+| Head changed; workflow still running | Check the genuine receipt and resolved build, finalized run, idle owner, cleared pending pointer and matching hosted successor. Verify the public release and data digest. Inspect derived-index delivery and expired cleanup separately; their progress is not a reason to publish again. |
+
+Record a supervised recovery against its original slot, not as another
+discovery batch or unattended success. See [incident history](CHANGELOG.md).
+A later photo-only publication can supersede the release without selecting a new
+homepage. Compare **applied** collection revisions and the actual first 24
+cards; unavailable picks can be replaced at render time.

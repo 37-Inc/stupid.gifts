@@ -62,7 +62,7 @@ Keep entries short; heavy operational detail belongs in `JOURNAL.md`.
   do not fetch legacy credentials to validate a Cloudflare-only change.
 - Normal daily care is enabled only through the maintained D1 operator and its
   explicit credential/limit contract in the current runbook. A source merge alone
-  does not publish Cloudflare. `./scripts/ops/pull-env.sh` is legacy Vercel
-  seeding/rollback tooling, not an execution fallback. Do not retry unattended
-  Keychain access, change ACLs or substitute ambient credentials. Retained Neon
+  does not publish Cloudflare. The legacy Vercel environment pull has been
+  retired. Do not retry unattended Keychain access, change ACLs or substitute
+  ambient credentials. Retained Neon
   access uses HTTPS (`@vercel/postgres`), never raw TCP 5432.

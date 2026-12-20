@@ -21,7 +21,6 @@ test('catalog operators, engines and CI follow the repository runtime', () => {
       yaml.match(/actions\/setup-node@/g)?.length??0,file);
     assert.doesNotMatch(yaml,/node-version:/);
   }
-  assert.doesNotMatch(read('scripts/ops/pull-env.sh'), /\/node\/v22\./);
   assert.match(read('tests/fixtures/upload-isolation.Dockerfile'), new RegExp(`^FROM node:${version.replaceAll('.', '\\.')}\\b`));
   assert.doesNotMatch(read('tests/fixtures/upload-isolation.Dockerfile'), /experimental-transform-types/);
   assert.doesNotMatch(read('.github/workflows/catalog-hosted-proof.yml'), /experimental-transform-types/);

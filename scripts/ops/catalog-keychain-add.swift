@@ -5,8 +5,6 @@ import Security
 
 let account = "goose.gifts"
 let allowed = Set([
-    "goose.gifts.AMAZON_CREATORS_CREDENTIAL_ID",
-    "goose.gifts.AMAZON_CREATORS_CREDENTIAL_SECRET",
     "goose.gifts.OPENAI_API_KEY",
     "goose.gifts.STAGING_AUTH_SECRET",
     "goose.gifts.CONTENT_ADMIN_ACCESS",
@@ -31,7 +29,7 @@ do {
 guard let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
       exact(payload, ["schemaVersion", "entries"]),
       let version = payload["schemaVersion"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(), version == 1,
-      let entries = payload["entries"] as? [[String: Any]], !entries.isEmpty, entries.count <= 4 else { finish("keychain_input") }
+      let entries = payload["entries"] as? [[String: Any]], !entries.isEmpty, entries.count <= 2 else { finish("keychain_input") }
 var values: [(String, Data)] = []
 for entry in entries {
     guard exact(entry, ["service", "value"]), let service = entry["service"] as? String, allowed.contains(service),

@@ -54,12 +54,9 @@ run time and this prompt:
 > repository and execute today's run exactly as it describes.
 
 Requirements for the schedule's execution environment:
-- **Full network access** (it must reach the Vercel API, Neon database over
-  HTTPS, OpenAI, Google Custom Search, Etsy, and the live site).
-- The environment variable **`VERCEL_TOKEN`** must be set (Cameron will
-  provide it). Everything else self-bootstraps: `./scripts/ops/pull-env.sh`
-  pulls all production env vars from Vercel into `.env.local` (runbook
-  step 0).
+- Use the current D1 operator and its scoped runtime settings for scheduled work.
+  The legacy Vercel environment pull has been retired. Do not download production
+  environment files as part of a local bootstrap.
 - Permission to push branches and merge PRs on `37-Inc/goose.gifts`.
 
 Known pitfall: creating routines via claude.ai's web form was failing with
@@ -109,14 +106,11 @@ want a GitHub Actions-based scheduler.
 - **Technical facts learned the hard way**:
   - Cloud sandboxes block raw TCP 5432 — use the HTTPS driver
     (`@vercel/postgres`, already a dependency), never `postgres`/psql.
-  - The Vercel env **list** API returns values encrypted; `pull-env.sh`
-    already handles per-var decryption. Don't rewrite it, just run it.
   - pgvector is enabled in Neon; product embeddings use 1536 dimensions.
     Homepage rotation uses catalog quality and daily seeded exploration.
   - Prod env gaps: no `AWIN_*` vars exist (Etsy affiliate revenue likely
     never wired). Amazon product data uses the Creators API OAuth variables
-    (`AMAZON_CREATORS_CREDENTIAL_ID`, `_SECRET`, and `_VERSION`) plus
-    `AMAZON_ASSOCIATE_TAG`; Google CSE is discovery-only fallback data.
+    (on macOS use the configured iCloud Keychain entries); Google CSE is discovery-only fallback data.
 - **Admin dashboard** and detailed click writes are retired. Historical schema
   and records remain for rollback. Use GA4/PostHog for current product actions,
   `analytics:snapshot` for catalog/aggregate search diagnostics, and catalog

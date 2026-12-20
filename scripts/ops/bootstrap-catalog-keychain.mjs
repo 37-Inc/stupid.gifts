@@ -10,13 +10,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { timingSafeEqual } from 'node:crypto';
 import { parse } from 'dotenv';
-import { parseCsvRows, isUsableCredentialValue } from './amazon-creators-env.mjs';
+import { readAmazonField, isUsableCredentialValue } from './amazon-creators-env.mjs';
 import { resolveReadToken } from '../catalog/check-cloudflare-runner.ts';
 
 export const CATALOG_KEYCHAIN_ACCOUNT = 'goose.gifts';
 export const CATALOG_KEYCHAIN_SERVICES = Object.freeze([
-  'goose.gifts.AMAZON_CREATORS_CREDENTIAL_ID',
-  'goose.gifts.AMAZON_CREATORS_CREDENTIAL_SECRET',
   'goose.gifts.OPENAI_API_KEY',
   'goose.gifts.STAGING_AUTH_SECRET',
 ]);
@@ -60,40 +58,34 @@ export async function readProtectedSource(path, maxBytes = 32768) {
 }
 
 /** Read selected values without evaluating shell content or using process.env.
- * Reuse the existing dotenv/CSV parsers. Reject shell quote-concatenation rather
+ * Read Amazon only from the synced account. Reject shell quote-concatenation rather
  * than accidentally seeding its literal encoding as a password.
  */
-export async function loadCatalogKeychainSources(read = readProtectedSource, home = homedir()) {
+export async function loadCatalogKeychainSources(read = readProtectedSource, home = homedir(), amazon = readAmazonField) {
   const sourceRoot = join(home, '.codex/worktrees/goose-migration-integration/goose.gifts');
   const raw = await read(join(sourceRoot, '.env.local'));
   const env = parse(raw);
-  for (const name of ['AMAZON_ASSOCIATE_TAG', 'OPENAI_API_KEY', 'AMAZON_CREATORS_CREDENTIAL_ID',
-    'AMAZON_CREATORS_CREDENTIAL_SECRET', 'AMAZON_CREATORS_CREDENTIAL_VERSION']) {
+  for (const name of ['AMAZON_ASSOCIATE_TAG', 'OPENAI_API_KEY']) {
     if (raw.split(/\r?\n/).some(line => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`).test(line) && line.includes("'\\''"))) fail('source_encoding');
   }
   if (typeof env.AMAZON_ASSOCIATE_TAG !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(env.AMAZON_ASSOCIATE_TAG)) fail('associate_tag');
   if (env.AMAZON_MARKETPLACE && env.AMAZON_MARKETPLACE !== 'www.amazon.com') fail('marketplace');
-  const amazonKeys = ['AMAZON_CREATORS_CREDENTIAL_ID', 'AMAZON_CREATORS_CREDENTIAL_SECRET', 'AMAZON_CREATORS_CREDENTIAL_VERSION'];
-  if (!amazonKeys.every(key => usable(env[key]))) {
-    const rows = parseCsvRows(await read(join(home, '.codex/secrets/goose.gifts/amazon-creators-api-credentials.csv'), 16384));
-    if (rows.length !== 2 || rows[0].length !== rows[1].length || new Set(rows[0].map(key => key.trim())).size !== rows[0].length) fail('amazon_csv');
-    const record = Object.fromEntries(rows[0].map((key, index) => [key.trim(), rows[1][index]?.trim()]));
-    const fallback = [record['Credential Id'], record.Secret, record.Version];
-    for (const [index, key] of amazonKeys.entries()) {
-      if (usable(env[key]) && env[key] !== fallback[index]) fail('amazon_source_conflict');
-      if (!usable(env[key])) env[key] = fallback[index];
-    }
-  }
-  if (!['2.1', '2.2', '2.3', '3.1', '3.2', '3.3'].includes(env.AMAZON_CREATORS_CREDENTIAL_VERSION)) fail('amazon_version');
+  // Validate synced access but never seed these credentials back into login Keychain.
+  let amazonVersion;
+  try {
+    if (!usable(amazon('credential-id')) || !usable(amazon('credential-secret'))) fail('amazon_unavailable');
+    amazonVersion = amazon('version');
+  } catch { fail('amazon_unavailable'); }
+  if (!['2.1', '2.2', '2.3', '3.1', '3.2', '3.3'].includes(amazonVersion)) fail('amazon_version');
   let staging;
   try { staging = JSON.parse(await read(join(home, '.codex/private/goose-gifts-migration/staging-secrets.json'))); }
   catch { fail('staging_source'); }
   if (!exact(staging, 'STAGING_AUTH_SECRET')) fail('staging_source');
-  const values = [env.AMAZON_CREATORS_CREDENTIAL_ID, env.AMAZON_CREATORS_CREDENTIAL_SECRET, env.OPENAI_API_KEY, staging.STAGING_AUTH_SECRET];
+  const values = [env.OPENAI_API_KEY, staging.STAGING_AUTH_SECRET];
   if (!values.every(usable)) fail('source_value');
   return {
     catalog: { associateTag: env.AMAZON_ASSOCIATE_TAG, marketplace: 'www.amazon.com' },
-    amazonVersion: env.AMAZON_CREATORS_CREDENTIAL_VERSION,
+    amazonVersion,
     entries: CATALOG_KEYCHAIN_SERVICES.map((service, index) => ({ service, value: values[index] })),
   };
 }
