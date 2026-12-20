@@ -216,7 +216,9 @@ async function reviewedRefresh(t,count,{limits,wide=false}={}){
     if(!body)return Response.json({success:true,result:{uuid:scope.databaseId,name:scope.databaseName,read_replication:{mode:'disabled'}}});
     const receipt=batch.find(q=>q.sql.includes('INSERT INTO catalog_maintenance_operations'));
     if(receipt){
-      assert.equal(saved.mutations[receipt.params[0]].owner.epoch,f.epoch());
+      const entry=saved.mutations[receipt.params[0]];
+      assert.equal(entry.owner.epoch,f.epoch());
+      assert.equal(entry.inputSha256,receipt.params[1]);
       f.setClock(new Date(Date.parse(NOW)+(f.epoch()+1)*1000).toISOString());
     }
     f.sqlite.exec('BEGIN');
@@ -237,15 +239,14 @@ async function reviewedRefresh(t,count,{limits,wide=false}={}){
       runId:f.options.runId,catalogRevision:f.options.catalogRevision});
     const cursor={current:owner};let intent;
     const store=createD1CatalogMaintenanceStore({...f.options,db,owner,ownerCursor:cursor,preservePermanentListings:true,
-      fitsApplicationBatch:ahead?db.fitsApplicationBatch:undefined,intent:async(method,args)=>{
-        const inputSha256=sha256(canonicalJson({method,args,intent,runId:f.options.runId,catalogRevision:f.options.catalogRevision,
-          environment:owner.environment,indexName:owner.indexName,listingPolicy:'permanent-base-v1'}));
-        const operationId=sha256(f.options.runId+':'+inputSha256);
-        usage.beforeRequest(charge=>journal.beforeMutation({operationId,inputSha256,owner:cursor.current},async value=>{
+      fitsApplicationBatch:ahead?db.fitsApplicationBatch:undefined,intent:()=>intent,
+      beforeMutation:async input=>{
+        assert.equal(input.owner.epoch,cursor.current.epoch);
+        assert.equal(input.operationId,sha256(f.options.runId+':'+input.inputSha256));
+        usage.beforeRequest(charge=>journal.beforeMutation(input,async value=>{
           if(cursor.current.epoch===refuseEpoch)throw Error('run_workspace_budget_reservation');
           await reserveBudget(charge.reservation,charge.previousUsage);saved=value;
         }));
-        return intent;
       }});
     try{await applyReviewedPhase({key:'phase-0',journal,prepared,store,runId:f.options.runId,
       withIntent:(value,action)=>{intent=value;return action();}});}

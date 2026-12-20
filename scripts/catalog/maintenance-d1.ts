@@ -38,6 +38,8 @@ export interface MaintenanceD1Options {
   newPublicId?: () => string;
   /** D1 daily only. Retailer eligibility cannot revoke existing cleared curation. */
   preservePermanentListings?: boolean;
+  /** Journal the exact identity used by the receipt before the first request. */
+  beforeMutation?: (input: {operationId:string; inputSha256:string; owner:MutationOwner}) => Promise<void>;
   /** Opt-in for the routine reviewed writer with a bounded primary REST batch. */
   fitsApplicationBatch?: (statements: D1Statement[]) => boolean;
 }
@@ -267,7 +269,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
       const id=product.id;
       if(typeof id!=='string'||!KEY.test(id)||id===current.id||product.embedding!=null
         ||!HASH.test(intent.expectedSourceById?.[id]??''))return;
-      const {operationId}=identity('upsertProduct',copy([upsertInput(product),sourceHash]),intent);
+      const {operationId}=identity('upsertProduct',[upsertInput(product),sourceHash??null],intent);
       const fence=mutationFenceQuery(next);
       // Same p.* and private columns as this observation. Even six bytes of
       // JSON escaping per input byte leave 128 KiB for keys, ACKs and metadata.
@@ -289,6 +291,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
     const priorObservation=observed;observed=undefined;
     const args = copy(rawArgs); const intent = copy(await options.intent?.(method, copy(args)) || {});
     const {inputHash,operationId}=identity(method,args,intent);
+    await options.beforeMutation?.({operationId,inputSha256:inputHash,owner:{...owner}});
     const fence=mutationFenceQuery(owner);
     // One primary observation supplies the prior receipt and fenced clock.
     // A stale owner can still recover its genuine already-committed receipt;
