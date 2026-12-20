@@ -28,7 +28,7 @@ export function Search({ children, action = "/", autoSearch = true }: {
     products: [],
   });
   const controller = useRef<AbortController | null>(null);
-  const sequence = useRef(0);
+  const runSearch = useRef<((trigger: "auto" | "submit") => void) | null>(null);
   const debounce = useRef<number | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
   const demand = useRef<ReturnType<typeof createBrowserSearchDemand> | null>(null);
@@ -53,25 +53,22 @@ export function Search({ children, action = "/", autoSearch = true }: {
       window.history[replace && hadQuery ? "replaceState" : "pushState"](null, "", `${url.pathname}${url.search}`);
     if (q.length < 2) {
       controller.current?.abort();
-      sequence.current++;
       setState({ status: "idle", products: [] });
       return;
     }
-    window.dispatchEvent(new CustomEvent("catalog-search", { detail: replace ? "auto" : "submit" }));
+    runSearch.current?.(replace ? "auto" : "submit");
   }
 
   useEffect(() => {
-    let active = true;
     demand.current = createBrowserSearchDemand();
     let automatic: { query: string; until: number } | undefined;
-    const search = async (event?: Event) => {
+    const search = async (trigger?: "auto" | "submit") => {
       if (debounce.current !== null) window.clearTimeout(debounce.current);
       debounce.current = null;
       const q = (new URLSearchParams(window.location.search).get("q") || "")
         .trim()
         .slice(0, 200);
       setQuery(q);
-      const trigger = event instanceof CustomEvent ? event.detail : null;
       if (q.length >= 2) {
         // Reveal results on submit and history navigation, including on mobile.
         document.getElementById("catalog-search")?.scrollIntoView({ behavior: "instant", block: "start" });
@@ -82,7 +79,6 @@ export function Search({ children, action = "/", autoSearch = true }: {
       }
       automatic = undefined;
       controller.current?.abort();
-      const request = ++sequence.current;
       if (q.length < 2) {
         demand.current?.edit();
         setState({ status: "idle", products: [] });
@@ -115,31 +111,31 @@ export function Search({ children, action = "/", autoSearch = true }: {
             return resolved ? [resolved] : [];
           } catch { return []; }
         });
-        if (active && !abort.signal.aborted && request === sequence.current) {
+        if (!abort.signal.aborted) {
           if (automatic) automatic.until = Math.min(automatic.until, ...products.map(product => catalogDeadline(product.eligibleUntil)));
           setState({ status: "ready", products });
           captureStaticSearch(products.length);
           demand.current?.complete(products.length);
         }
       } catch {
-        if (active && !abort.signal.aborted && request === sequence.current) {
+        if (!abort.signal.aborted) {
           automatic = undefined;
           setState({ status: "unavailable", products: [] });
           demand.current?.complete(null);
         }
       }
     };
-    void search();
-    window.addEventListener("popstate", search);
-    window.addEventListener("catalog-search", search);
+    runSearch.current = search;
+    const restore = () => search();
+    void restore();
+    window.addEventListener("popstate", restore);
     return () => {
-      active = false;
+      runSearch.current = null;
       controller.current?.abort();
       demand.current?.dispose();
       demand.current = null;
       if (debounce.current !== null) window.clearTimeout(debounce.current);
-      window.removeEventListener("popstate", search);
-      window.removeEventListener("catalog-search", search);
+      window.removeEventListener("popstate", restore);
     };
   }, []);
 
@@ -204,7 +200,6 @@ export function Search({ children, action = "/", autoSearch = true }: {
             const value = event.target.value;
             setQuery(value);
             controller.current?.abort();
-            sequence.current++;
             if (debounce.current !== null) window.clearTimeout(debounce.current);
             if (autoSearch) debounce.current = window.setTimeout(() => navigate(value, true), 400);
           }}

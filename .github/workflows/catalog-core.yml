@@ -15,6 +15,7 @@ on:
       - 'eslint.config.mjs'
       - 'lib/catalog/**'
       - 'lib/search-demand.ts'
+      - 'lib/search-demand-tracker.ts'
       - 'workers/site/**'
       - 'static-site/components/**'
       - 'static-site/lib/**'
@@ -28,7 +29,7 @@ on:
       - 'tests/fixtures/upload-isolation.Dockerfile'
       - 'tests/homepage-editor.test.mjs'
       - 'tests/static-site-merchandising.test.mjs'
-      - 'tests/static-site-search-demand*.test.mjs'
+      - 'tests/static-site-search*.test.mjs'
       - 'tests/runtime-*.test.mjs'
       - 'tests/catalog-*.test.mjs'
       - 'package*.json'
@@ -109,6 +110,6 @@ jobs:
           exit "$failed"
       - run: npm run test:catalog-availability
       - run: npm run test:homepage
-      - run: npm run test:search-demand
+      - run: npm run test:search-demand -- tests/static-site-search.test.mjs
       - run: npx tsc -p scripts/staging/tsconfig.json && npx tsc -p workers/site/tsconfig.json
       - run: npm run lint

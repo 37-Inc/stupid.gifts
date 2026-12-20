@@ -87,6 +87,16 @@ assets, not a promise of end-to-end GitHub/provider latency. Measure the first
 actual scheduled data publication separately; local tests are not billing or
 unattended-cycle acceptance.
 
+## Storefront page data
+
+Send guide links only where they appear. The home page needs two. A guide
+shows up to eight other guides. Only the directory needs every subtitle.
+Photo slot IDs reserve space before the versioned index loads. Home and
+show search can display any gift, so keep all relevant slots there. Later
+browse pages need only their page and the rest of the feed. Other pages
+use the cards they can show, including the full random selection pool.
+Check later browse and search images as well as the first grid on rollout.
+
 ## Related gifts
 
 Only current, displayable gifts can supply a card. The selector scores

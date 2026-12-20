@@ -11,7 +11,6 @@ function search(href, query = "desk", resultState, fetchOverride) {
   const events = new Map();
   const pushed = [];
   const requests = [];
-  const dispatched = [];
   const telemetry = [];
   const searches = [];
   const timers = new Map();
@@ -30,7 +29,7 @@ function search(href, query = "desk", resultState, fetchOverride) {
   } });
   const commonJs = { exports: {} };
   vm.runInNewContext(outputText, {
-    module: commonJs, exports: commonJs.exports, URL, URLSearchParams, AbortController, CustomEvent,
+    module: commonJs, exports: commonJs.exports, URL, URLSearchParams, AbortController,
     Date: class extends Date { static now() { return clock; } },
     require(name) {
       if (name === "react") return {
@@ -56,14 +55,13 @@ function search(href, query = "desk", resultState, fetchOverride) {
       setTimeout: (fn) => { timers.set(++nextTimer, fn); return nextTimer; },
       clearTimeout: (id) => timers.delete(id),
       history: { pushState: remember, replaceState: remember },
-      dispatchEvent: (event) => { dispatched.push(event.type); events.get(event.type)?.(event); },
       addEventListener: (name, listener) => events.set(name, listener),
       removeEventListener: (name) => events.delete(name),
     },
   });
   const view = commonJs.exports.Search({ children: "NORMAL BROWSE" });
   const form = view.props.children[0];
-  return { view, effects, events, pushed, requests, dispatched, timers, location, telemetry, searches,
+  return { view, effects, events, pushed, requests, timers, location, telemetry, searches,
     scrolls: () => scrolls, advance(ms) { clock += ms; },
     auto() {
       form.props.children[1].props.onChange({ target: { value: query } });
@@ -89,6 +87,21 @@ test('Enter promotes a matching pending or completed auto-search without a secon
     assert.deepEqual(ui.telemetry.slice(-3), [['begin', 'desk', false], ...events]);
     cleanup();
   }
+});
+
+test('unmount aborts an automatic search confirmed with Enter even if a late response arrives', async () => {
+  let finish;
+  const ui = search('https://example.invalid/', 'mug', undefined, () => new Promise(resolve => { finish = resolve; }));
+  const cleanup = ui.effects[0]();
+  ui.auto();
+  ui.submit();
+  cleanup();
+  assert.equal(ui.requests.length, 1);
+  assert.ok(ui.requests[0].signal.aborted);
+  finish({ ok: true, json: async () => ({ results: [] }) });
+  await new Promise(setImmediate);
+  assert.deepEqual(ui.searches, []);
+  assert.equal(ui.telemetry.at(-1)[0], 'dispose');
 });
 
 test('Enter does not reuse an automatic result across a product deadline', async () => {
@@ -195,6 +208,7 @@ test("short input can be cleared and loading skeleton is decorative", () => {
 test("empty and unavailable searches expose browse recovery; retry preserves query", () => {
   for (const status of ["ready", "unavailable"]) {
     const ui = search("https://example.invalid/?q=mug", "mug", { status, products: [] });
+    const cleanup = ui.effects[0]();
     const recovery = ui.view.props.children.find(child => child?.props?.className === "search-recovery");
     const [retry, browse] = recovery.props.children;
     assert.equal(browse.props.children, "Browse all gifts");
@@ -203,10 +217,12 @@ test("empty and unavailable searches expose browse recovery; retry preserves que
       retry.props.onClick();
       assert.equal(ui.location.search, "?q=mug");
       assert.deepEqual(ui.pushed, [], "Retry keeps the current search history entry");
-      assert.deepEqual(ui.dispatched, ["catalog-search"], "Retry actually starts another search");
+      assert.equal(ui.requests.length, 2, "Retry actually starts another search");
+      assert.ok(ui.requests[0].signal.aborted);
     }
     browse.props.onClick();
     assert.deepEqual(ui.pushed, ["/"]);
+    cleanup();
   }
 });
 
