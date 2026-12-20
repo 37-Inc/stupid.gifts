@@ -103,7 +103,7 @@ type RestOptions={
 };
 type RestClient=CatalogD1 & { providerIdentity:string;metrics:()=>{
   requests:number;statements:number;reportedRowsRead:number|null;reportedRowsWritten:number|null;unconfirmedRequests:number;
-};queryTimings:()=>QueryTimings };
+};queryTimings:()=>QueryTimings; fitsApplicationBatch:(values:D1Statement[])=>boolean };
 type QueryTimings={reserveMs:number;requestMs:number;settleMs:number;engineMs:number;engineStatements:number;requests:number};
 export function createCatalogD1Rest(options:RestOptions):Promise<RestClient>{return createRest(options);}
 
@@ -420,6 +420,12 @@ async function createRest(options:RestOptions,migrationAssert?:()=>void,beforeBa
     });bindings.set(value,{sql,params});return value;
   }
   const client=Object.freeze({providerIdentity:`cloudflare:${accountId}:${databaseId}`,
+    // Optional observation on a routine application write only. Check the
+    // actual encoded request before choosing it. query() still enforces and
+    // reserves the complete selected batch exactly once.
+    fitsApplicationBatch:(values:D1Statement[])=>!enforceRequests&&!readOnly&&limits.responseBytes===CATALOG_D1_REST_LIMITS.responseBytes
+      &&values.length<=limits.batchStatements&&values.every(value=>bindings.has(value))
+      &&Buffer.byteLength(JSON.stringify({batch:values.map(value=>bindings.get(value))}))<=limits.requestBytes,
     metrics:()=>({requests,statements,reportedRowsRead:unconfirmedRequests?null:rowsRead,
       reportedRowsWritten:unconfirmedRequests?null:rowsWritten,unconfirmedRequests}),
     queryTimings:()=>({...timings,requests}),

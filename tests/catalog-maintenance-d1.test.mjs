@@ -18,7 +18,9 @@ import { executeCatalog, parseArgs } from '../scripts/ops/prefetch-catalog.mjs';
 import {manualAdmission} from '../scripts/catalog/manual-admission.mjs';
 import {prepareCatalogProducts} from '../scripts/catalog/prepare-products.mjs';
 import {createCatalogProviderEvidence} from '../scripts/catalog/provider-evidence.ts';
-import {applyReviewedPhase} from '../scripts/catalog/reviewed-provider-phases.mjs';
+import {applyReviewedPhase,createReviewedPhaseJournal,reconcileReviewedPhaseOwner} from '../scripts/catalog/reviewed-provider-phases.mjs';
+import {createCatalogD1Rest} from '../scripts/catalog/d1-write-rest.ts';
+import {pairApplicationUsage} from '../scripts/catalog/run-cloudflare-weekly.ts';
 import {exactProductAdmissionPhase} from '../scripts/ops/catalog-daily.mjs';
 import {maintenanceRow} from '../scripts/catalog/maintenance-state.ts';
 
@@ -181,6 +183,145 @@ test('ten existing prepared upserts need one primary read and one atomic write e
     t.diagnostic(JSON.stringify({scope:'local existing-product apply only',reads:after.queries-before.queries,writes:after.batches-before.batches,
       stateSha256:sha256(canonicalJson({rows,operations}))}));
   }finally{f.close();}
+});
+
+// Real REST encoder and paired reservation path over local, transactional SQLite.
+async function reviewedRefresh(t,count,{limits,wide=false}={}){
+  const products=Array.from({length:count},(_,i)=>rawProduct(i+1,wide&&i===1?{editorialWriteup:'x'.repeat(65536)}:{}));
+  const f=await setup({products});t.after(f.close);
+  for(let n=3;n<=count;n+=3)f.sqlite.prepare('INSERT INTO catalog_maintenance_products VALUES(?,7,?,1,?,?)')
+    .run(id(n),canonicalJson(maintenanceState(f.row(n))),encodePgvectorSendBase64(vectors),'{"input":"unverified"}');
+  const sources=await f.store.getProductSourceVersions(products.map(p=>p.id));
+  const prepared={items:[],mutations:products.map(({id},i)=>{
+    const p=input(i+1);
+    return {method:'upsertProduct',args:[p,editorialSourceHash(p)],intent:{reviewedDeleteReference:'test/reviewed',expectedSourceById:{[id]:sources[id]}}};
+  })};
+  const scope={accountId:'a'.repeat(32),databaseId:uuid(44),databaseName:'test-only'},files=new Map(),charges=[],calls=[];
+  let saved,afterCommit,refuseEpoch;
+  const reserveBudget=async(r,previous)=>{
+    if(previous)charges.at(-1).status='known';
+    charges.push({...r});
+  };
+  const usage=pairApplicationUsage({reserveBudget,async settleBudget(id,{status}){
+    assert.equal(id,charges.at(-1).id);charges.at(-1).status=status;
+  }});
+  const db=await createCatalogD1Rest({...scope,token:'test-only',limits,requestLimit:'observe',accounting:{scope,
+    initial:{httpRequests:0,sqlStatements:0,knownRowsRead:0,knownRowsWritten:0,unconfirmedRequests:0},
+    reserve:usage.reserveBudget,settle:usage.settleBudget},fetch:async(_url,{body})=>{
+    const batch=body?JSON.parse(body).batch:[];
+    const charge=charges.at(-1);
+    assert.equal(charge.requestSha256,sha256(JSON.stringify({accountId:scope.accountId,databaseId:scope.databaseId,body:body??null})));
+    assert.equal(charge.units.sqlStatements,batch.length);
+    calls.push(batch);assert.equal(calls.length,charges.length);
+    if(!body)return Response.json({success:true,result:{uuid:scope.databaseId,name:scope.databaseName,read_replication:{mode:'disabled'}}});
+    const receipt=batch.find(q=>q.sql.includes('INSERT INTO catalog_maintenance_operations'));
+    if(receipt){
+      assert.equal(saved.mutations[receipt.params[0]].owner.epoch,f.epoch());
+      f.setClock(new Date(Date.parse(NOW)+(f.epoch()+1)*1000).toISOString());
+    }
+    f.sqlite.exec('BEGIN');
+    let result;
+    try{
+      result=batch.map(({sql,params})=>({success:true,results:f.sqlite.prepare(sql).all(...params),
+        meta:{served_by_primary:true,rows_read:1,rows_written:0}}));
+      f.sqlite.exec('COMMIT');
+    }catch(error){f.sqlite.exec('ROLLBACK');throw error;}
+    if(receipt)afterCommit?.(f.epoch(),result);
+    return Response.json({success:true,result});
+  }});
+  await usage.flush();charges.length=calls.length=0;
+  async function run(ahead=true){
+    const journal=createReviewedPhaseJournal({initial:saved,save:value=>{saved=value;},read:ref=>files.get(ref.sha256),
+      put:value=>{const hash=sha256(canonicalJson(value));files.set(hash,value);return{sha256:hash,reference:hash};}});
+    const owner=await reconcileReviewedPhaseOwner({db:f.db,owner:f.owner,actual:await readMutationOwner(f.db,f.owner),journal,
+      runId:f.options.runId,catalogRevision:f.options.catalogRevision});
+    const cursor={current:owner};let intent;
+    const store=createD1CatalogMaintenanceStore({...f.options,db,owner,ownerCursor:cursor,preservePermanentListings:true,
+      fitsApplicationBatch:ahead?db.fitsApplicationBatch:undefined,intent:async(method,args)=>{
+        const inputSha256=sha256(canonicalJson({method,args,intent,runId:f.options.runId,catalogRevision:f.options.catalogRevision,
+          environment:owner.environment,indexName:owner.indexName,listingPolicy:'permanent-base-v1'}));
+        const operationId=sha256(f.options.runId+':'+inputSha256);
+        usage.beforeRequest(charge=>journal.beforeMutation({operationId,inputSha256,owner:cursor.current},async value=>{
+          if(cursor.current.epoch===refuseEpoch)throw Error('run_workspace_budget_reservation');
+          await reserveBudget(charge.reservation,charge.previousUsage);saved=value;
+        }));
+        return intent;
+      }});
+    try{await applyReviewedPhase({key:'phase-0',journal,prepared,store,runId:f.options.runId,
+      withIntent:(value,action)=>{intent=value;return action();}});}
+    finally{await usage.flush();}
+  }
+  return {...f,prepared,charges,calls,run,after(fn){afterCommit=fn;},refuse(n){refuseEpoch=n;},stateDigest:()=>sha256(canonicalJson(
+    ['products','catalog_maintenance_products','catalog_maintenance_operations','vector_sync_outbox'].map(table=>f.sqlite.prepare('SELECT * FROM '+table+' ORDER BY 1').all())))};
+}
+
+test('ten reviewed refreshes keep ten independent commits with identical rows, receipts, SQL charges and fewer reservations',async t=>{
+  const reports=[];
+  for(const ahead of [false,true]){
+    const f=await reviewedRefresh(t,10);await f.run(ahead);
+    assert.equal(f.epoch(),10);assert.equal(f.calls.filter(batch=>batch.length>1).length,10);
+    assert.equal(f.sqlite.prepare('SELECT count(DISTINCT database_time) n FROM catalog_maintenance_operations').get().n,10);
+    assert.equal(f.state(3).embedding_native_base64,encodePgvectorSendBase64(vectors));
+    assert.ok(f.charges.every(r=>r.status==='known'));
+    reports.push({requests:f.calls.length,reservations:f.charges.length,statements:f.charges.reduce((n,r)=>n+r.units.sqlStatements,0),digest:f.stateDigest()});
+  }
+  t.diagnostic(JSON.stringify(reports));
+  assert.deepEqual(reports.map(r=>[r.requests,r.reservations]),[[20,20],[11,11]]);
+  assert.deepEqual(reports[1],{...reports[0],requests:11,reservations:11});
+});
+
+test('lost combined ACK recovers only the committed operation, charges unknown and reads the next product afresh',async t=>{
+  const f=await reviewedRefresh(t,2);
+  f.after(epoch=>{if(epoch===1)throw Error('lost_ack');});
+  await f.run();
+  assert.equal(f.epoch(),2);
+  assert.deepEqual(f.charges.map(c=>c.status),['known','unknown','known','known','known','known']);
+  assert.match(f.calls[2][0].sql,/catalog_maintenance_operations/);
+  assert.match(f.calls[3][0].sql,/catalog_mutation_scopes/);
+  assert.match(f.calls[4][0].sql,/maintenance_receipt/);
+});
+
+test('a refused second reservation dispatches no second write and both application versions can resume the same journal',async t=>{
+  for(const ahead of [false,true]){
+    const f=await reviewedRefresh(t,3);f.refuse(1);
+    await assert.rejects(f.run(ahead),/run_workspace_budget_reservation/);
+    assert.equal(f.epoch(),1);assert.equal(f.state(2),null);
+    assert.equal(f.calls.filter(batch=>batch.length>1).length,1);
+    assert.ok(f.charges.every(r=>r.status==='known'));
+    f.refuse(undefined);await f.run(!ahead);
+    assert.equal(f.epoch(),3);assert.equal(f.calls.filter(batch=>batch.length>1).length,3);
+    const requests=f.calls.length;await f.run(ahead);assert.equal(f.calls.length,requests);
+  }
+});
+
+test('owner, source and pending outbox changes after observation still fence the second transaction',async t=>{
+  for(const change of [
+    "UPDATE catalog_mutation_scopes SET owner_token='another-writer'",
+    "UPDATE products SET title='different' WHERE id='"+id(2)+"'",
+    "INSERT INTO vector_sync_outbox(public_id,source_revision,embedding_text_hash,operation,created_at) VALUES('"+uuid(2)+"','r-archive','"+'a'.repeat(64)+"','upsert','"+NOW+"')",
+  ]){
+    const f=await reviewedRefresh(t,2);
+    f.after(epoch=>{if(epoch===1)f.sqlite.exec(change);});
+    await assert.rejects(f.run(),/catalog_d1_result_unknown/);
+    assert.equal(f.epoch(),1);assert.equal(f.state(2),null);
+    assert.equal(f.sqlite.prepare('SELECT count(*) n FROM catalog_maintenance_operations').get().n,1);
+  }
+});
+
+test('invalid, changed or oversized hints cannot change the preceding write or bypass ordinary preflight',async t=>{
+  const invalid=await reviewedRefresh(t,2);invalid.prepared.mutations[1].args[0].humorTags=null;
+  await assert.rejects(invalid.run(),/maintenance_tag_array/);
+  assert.equal(invalid.epoch(),1);
+  const requestBytes=Buffer.byteLength(JSON.stringify({batch:invalid.calls[1]}));
+  for(const options of [{wide:true},{limits:{requestBytes}},{limits:{responseBytes:511*1024}},{changeIntent:true},{partial:true}]){
+    const f=await reviewedRefresh(t,2,options);
+    if(options.changeIntent)f.after(epoch=>{if(epoch===1)f.prepared.mutations[1].intent.reviewedDeleteReference='test/new-intent';});
+    if(options.partial)f.after((epoch,result)=>{if(epoch===1)delete result.at(-1).results[0].maintenance_native;});
+    await f.run();
+    assert.equal(f.epoch(),2);assert.equal(f.calls.length,4);
+    assert.match(f.calls[2][0].sql,/maintenance_receipt/);
+    assert.ok(f.charges.every(c=>c.status==='known'));
+  }
 });
 
 // Local display-membership fixtures, not provider/publication evidence.

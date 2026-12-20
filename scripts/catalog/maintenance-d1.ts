@@ -38,7 +38,10 @@ export interface MaintenanceD1Options {
   newPublicId?: () => string;
   /** D1 daily only. Retailer eligibility cannot revoke existing cleared curation. */
   preservePermanentListings?: boolean;
+  /** Opt-in for the routine reviewed writer with a bounded primary REST batch. */
+  fitsApplicationBatch?: (statements: D1Statement[]) => boolean;
 }
+type FollowingUpsert = { args: [Row, string | null]; intent: MaintenanceIntent };
 type Loaded = { row: Row; product: SemanticProduct; version: number; present: boolean | null; native: string | null; provenance: Row;
   privateState: unknown[]; pending: number[] | null };
 type Receipt = { input_sha256: string; result_json: string; environment: string; index_name: string; generation: number; prior_epoch: number; next_epoch: number };
@@ -53,6 +56,8 @@ const UPSERT_INPUT = ['id','title','price','currency','imageUrl','affiliateUrl',
   'editorialSourceHash','availabilityStatus','editorialStatus','editorialQualityScore','editorialModel','editorialPromptVersion',
   'editorialGeneratedAt','editorialBlockReason','duplicateOfProductId'];
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const upsertInput = (values: Row) => copy(Object.fromEntries(UPSERT_INPUT.filter(key => values[key] !== undefined).map(key => [key,
+  key === 'humorTags' ? (values.humorTags as unknown[]).map(String) : values[key]])));
 const compare = (a: unknown, b: unknown): number => String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
 const idsInput = (ids: string[]) => {
   if (!Array.isArray(ids) || ids.length > 50 || ids.some(id => typeof id !== 'string' || !id || id.length > 255)) throw new Error('maintenance_id_bound');
@@ -246,19 +251,51 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
     if (options.ownerCursor) options.ownerCursor.current=owner;
     return { result: JSON.parse(receipt.result_json) };
   };
-  async function write<T>(method: string, rawArgs: unknown[], build: (args: unknown[], intent: MaintenanceIntent, now: string,
-    statements: D1Statement[], operationId: string, changes: Row[], initial?:Loaded|null) => Promise<T>): Promise<T> {
-    if (!owner) throw new Error('maintenance_read_only');
-    const args = copy(rawArgs); const intent = copy(await options.intent?.(method, copy(args)) || {});
+  function identity(method:string,args:unknown[],intent:MaintenanceIntent) {
     const inputHash = maintenanceDigest({ method, args, intent, runId, catalogRevision, environment: owner.environment, indexName: owner.indexName,
       ...(options.preservePermanentListings?{listingPolicy:'permanent-base-v1'}:{}) });
-    const operationId = sha256(`${runId}:${inputHash}`);
+    return {inputHash,operationId:sha256(`${runId}:${inputHash}`)};
+  }
+  // One primary observation for the immediately following pinned refresh. A
+  // replay, admission or oversized row takes the ordinary full receipt path.
+  // No decoding, supplier work or dispatch of another write inside this batch.
+  let observed:{operationId:string;epoch:number;row:Row}|undefined;
+  function observeNext(following:FollowingUpsert, next:MutationOwner, current:Row, statements:D1Statement[]) {
+    if(!options.fitsApplicationBatch)return;
+    try {
+      const {args:[product,sourceHash],intent}=following;
+      const id=product.id;
+      if(typeof id!=='string'||!KEY.test(id)||id===current.id||product.embedding!=null
+        ||!HASH.test(intent.expectedSourceById?.[id]??''))return;
+      const {operationId}=identity('upsertProduct',copy([upsertInput(product),sourceHash]),intent);
+      const fence=mutationFenceQuery(next);
+      // Same p.* and private columns as this observation. Even six bytes of
+      // JSON escaping per input byte leave 128 KiB for keys, ACKs and metadata.
+      const fields=Object.keys(current).filter(k=>k!=='maintenance_clock'&&k!=='maintenance_receipt');
+      if(fields.length>80||fields.some(k=>!/^[_a-z][_a-z0-9]{0,63}$/.test(k)))return;
+      const bytes=fields.map(k=>`coalesce(length(CAST(observation."${k}" AS BLOB)),0)`).join('+');
+      const read=prepare(`SELECT * FROM (SELECT ${CURRENT},CASE WHEN ${fence.sql} THEN ${NOW} END maintenance_clock
+        FROM products p LEFT JOIN catalog_maintenance_products s ON s.product_id=p.id
+        WHERE p.id=? AND NOT EXISTS(SELECT 1 FROM catalog_maintenance_operations WHERE operation_id=?)) observation
+        WHERE ${bytes}<=65536`,[...fence.params,id,operationId]);
+      if(!options.fitsApplicationBatch([...statements,read]))return;
+      statements.push(read);
+      return {operationId,id,fields};
+    }catch { return; } // An unusable hint cannot prevent the current write.
+  }
+  async function write<T>(method: string, rawArgs: unknown[], build: (args: unknown[], intent: MaintenanceIntent, now: string,
+    statements: D1Statement[], operationId: string, changes: Row[], initial?:Loaded|null) => Promise<T>, following?:FollowingUpsert): Promise<T> {
+    if (!owner) throw new Error('maintenance_read_only');
+    const priorObservation=observed;observed=undefined;
+    const args = copy(rawArgs); const intent = copy(await options.intent?.(method, copy(args)) || {});
+    const {inputHash,operationId}=identity(method,args,intent);
     const fence=mutationFenceQuery(owner);
     // One primary observation supplies the prior receipt and fenced clock.
     // A stale owner can still recover its genuine already-committed receipt;
     // without a receipt, a missing clock refuses the new mutation.
     const upsert=method==='upsertProduct';
-    const [preflight]=upsert?await all<Row>(`SELECT ${CURRENT},CASE WHEN ${fence.sql} THEN ${NOW} END maintenance_clock,
+    const [preflight]=priorObservation?.operationId===operationId&&priorObservation.epoch===owner.epoch?[priorObservation.row]
+      :upsert?await all<Row>(`SELECT ${CURRENT},CASE WHEN ${fence.sql} THEN ${NOW} END maintenance_clock,
       CASE WHEN o.operation_id IS NOT NULL THEN json_object(${['input_sha256','result_json','environment','index_name','generation','prior_epoch','next_epoch']
         .map(key=>`'${key}',o.${key}`).join(',')}) END maintenance_receipt
       FROM (SELECT 1) LEFT JOIN products p ON p.id=? LEFT JOIN catalog_maintenance_products s ON s.product_id=p.id
@@ -282,7 +319,16 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
       AND environment=? AND index_name=? AND generation=? AND prior_epoch=? AND next_epoch=?`,
     params: [operationId,inputHash,owner.environment,owner.indexName,owner.generation,owner.epoch,next.epoch] }), mutationAssertion(db, next));
     if (statements.length > 1000 || Buffer.byteLength(canonicalJson({args,intent,changes}))>750*1024) throw new Error('maintenance_batch_bound');
-    try { await db.batch(statements); }
+    const hint=following&&preflight.id?observeNext(following,next,preflight,statements):undefined;
+    try {
+      const ack=await db.batch(statements);
+      if(hint&&Array.isArray(ack)&&ack.length===statements.length){
+        const rows=ack.at(-1)?.results;
+        if(rows?.length===1&&rows[0]?.id===hint.id&&typeof rows[0].maintenance_clock==='string'
+          &&Object.keys(rows[0]).length===hint.fields.length+1&&hint.fields.every(k=>Object.hasOwn(rows[0],k)))
+          observed={operationId:hint.operationId,epoch:next.epoch,row:rows[0]};
+      }
+    }
     catch (error) {
       const saved = await currentReceipt(operationId,inputHash); if (saved) return saved.result as T;
       // A preflight/transport refusal is not a compare-and-swap conflict.
@@ -469,7 +515,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
       for (const id of wanted) { const value = await load(id); result[id] = value ? maintenanceDigest({row:value.row,version:value.version}) : null; }
       return result;
     }),
-    upsertProduct: async (incoming: object, sourceFactsHash: string | null): Promise<{inserted:boolean;slug:string}> => {
+    upsertProduct: async (incoming: object, sourceFactsHash: string | null, following?:FollowingUpsert): Promise<{inserted:boolean;slug:string}> => {
       // Ignore fields the PG statement never binds (e.g. revalidatedProduct's
       // transient availabilityCheckedAt Date), so retrying identical SQL intent
       // cannot get a new operation merely from rebuilding those unused fields.
@@ -480,8 +526,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
       }
       const tags=values.humorTags;
       if (!Array.isArray(tags) || Array.from(tags).some((_,index) => !(index in tags))) throw new Error('maintenance_tag_array');
-      const input = copy(Object.fromEntries(UPSERT_INPUT.filter(key => values[key] !== undefined).map(key => [key,
-        key === 'humorTags' ? tags.map(String) : values[key]])));
+      const input = upsertInput(values);
       // Existing JSON/PG coercions normalize -0. Bind its ORIGINAL native bytes
       // separately when present, so neither retry hashing nor the merge's text
       // conversion silently changes a newly supplied vector's float32 identity.
@@ -515,7 +560,7 @@ function createCatalogStore(input: MaintenanceD1Options | PreparationOptions) {
         }
         await persist(old,product,intent,now,statements,operationId,changes,Array.isArray(p.embedding) && p.embedding.length > 0);
         return {inserted:merged.inserted,slug:product.slug};
-      }));
+      },following));
     },
     getActiveCatalogIdentities: ({includeInactive=false}: {includeInactive?:boolean} = {}) => serialize(async () => (await catalogView(['imageUrl','reviewCount'],true)).filter(p => includeInactive || p.isActive && p.title !== '')
       .map(p => Object.fromEntries(['id','slug','title','imageUrl','affiliateUrl','qualityScore','availabilityStatus','availabilityCheckedAt',

@@ -236,8 +236,8 @@ export function pairApplicationUsage(ws:Pick<RunWorkspace,'reserveBudget'|'settl
     if(last)await ws.settleBudget(last.id,{status:'known',usage:last.usage});
   };
   return {
-    // Apply is serial. Both maintenance and telemetry start with an accounted
-    // D1 preflight. Commit its reservation with the intent BEFORE sending it.
+    // Apply is serial. Commit the intent with the first request BEFORE sending
+    // it, including when the prior response already supplied the observation.
     beforeRequest(commit:(charge:RequestCharge)=>Promise<boolean>){
       if(intent)throw Error('application_intent_pending');
       intent=commit;
@@ -778,6 +778,7 @@ export async function runCloudflareWeekly(options:WeeklyDriverOptions,dependenci
           try{await journal.beforeMutation(input);}finally{intentJournalMs+=performance.now()-started;}
         };
         const maintenance=createD1CatalogMaintenanceStore({db,owner,ownerCursor:cursor,runId:config.runId,catalogRevision:config.catalogRevision,preservePermanentListings:true,
+          fitsApplicationBatch:paired?db.fitsApplicationBatch:undefined,
           intent:async(method,args)=>{
             if(!capturedIntent)throw new Error('reviewed_preparation_required');
             const intent=capturedIntent as ReturnType<typeof evidence.intent>;
