@@ -162,7 +162,9 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
     ...searchOptions(view,now),feedPlan:createStaticFeedPlan(snapshot,view.head.snapshotSha256,at)});
   let api:ReturnType<typeof buildApi>,related:ReturnType<typeof createRelatedGiftSelector>;
   const bySlug=new Map(products.map(p=>[p.slug,p])),byId=new Map(products.map(p=>[p.publicId,p]));
-  const names=new Set([...Object.keys(SHOW_PRESETS),...Object.keys(view.collections).map(name=>name.replace(/^\/collections\//,''))].filter(name=>/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)&&name!=='homepage'&&name!=='active-show'));
+  const collections=Object.keys(view.collections),prefix='/products/';
+  const edited=new Set(collections.filter(key=>key.startsWith(prefix)).map(key=>key.slice(prefix.length)));
+  const names=new Set([...Object.keys(SHOW_PRESETS),...collections.map(name=>name.replace(/^\/collections\//,''))].filter(name=>/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)&&name!=='homepage'&&name!=='active-show'));
   const showIds=(name:string)=>{
     const ids=collection(view,name).ids;if(Array.isArray(ids))return ids.filter((id):id is string=>typeof id==='string');
     const preset=SHOW_PRESETS[name as keyof typeof SHOW_PRESETS]??[];
@@ -171,10 +173,9 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
   const common:DetailCommon={version,poolSize:random.length,photoIndex:photoShard?photoBase+'/photos.json':null};
-  return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
+  return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,edited,
     get api(){return api??=buildApi();},
-    get related(){return related??=createRelatedGiftSelector(ranked,merchandising,
-      new Set(products.filter(p=>view.collections['/products/'+p.publicId]).map(p=>p.publicId)));}};
+    get related(){return related??=createRelatedGiftSelector(ranked,merchandising,edited);}};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 export async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -405,10 +406,9 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       }
       if(path.startsWith('/catalog/')||path.startsWith('/images/')||path.startsWith('/og/')||path.startsWith('/safe/')||path.startsWith('/data/'))return finish(json({error:'Not found'},404));
       // A normal cold detail-plan hit never reaches this fallback.
-      const pending=env.CATALOG_DATA&&path.startsWith('/gifts/')&&p.bySlug.has(path.slice(7))
-        ?readRelated(env.CATALOG_DATA):undefined;
-      if(pending)ctx?.waitUntil(pending);
-      const related=await pending;
+      const source=path.startsWith('/gifts/')?p.bySlug.get(path.slice(7)):undefined;
+      const related=source&&env.CATALOG_DATA&&!p.edited.has(source.publicId)
+        ?await readRelated(env.CATALOG_DATA,ctx):undefined;
       const value=page(path,view,p,now,related);
       if(path==='/random-gift'&&url.searchParams.has('gift')){value.status=404;value.indexable=false;value.props.kind='missing';}
       const og=await pageOg(view,value.props,now());

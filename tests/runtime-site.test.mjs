@@ -491,6 +491,7 @@ test('one runtime correction reaches cards, detail, real keyword search and show
   f.collections.push({name:'/products/'+p.publicId,revision:1,payload_json:JSON.stringify({title:'Corrected pineapple handset',description:'A wired retro handset.'})});
   const detail=await(await f.request('/gifts/'+p.slug)).text();assert.match(detail,/Corrected pineapple handset/);assert.match(detail,/A wired retro handset/);
   assert.doesNotMatch(detail,/A cleared offline desk toy description 1\./);
+  assert.equal(f.lookups.some(key=>key.includes('/public-related/')),false,'An edited gift cannot use saved neighbors');
   const cards=await(await f.request('/api/catalog-gifts?ids='+p.publicId+'&view=cards')).json();assert.equal(cards.products[0].title,'Corrected pineapple handset');
   const search=await(await f.request('/api/search-products?q=pineapple')).json();assert.ok(JSON.stringify(search).includes('Corrected pineapple handset'));
   assert.match(await(await f.request('/h')).text(),/Corrected pineapple handset/);

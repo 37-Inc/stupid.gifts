@@ -78,8 +78,10 @@ test('one bounded read on concurrent detail misses, then back off and retry with
     if(++calls===1)return new Promise(()=>{});
     return {size:32*1024*1024,async arrayBuffer(){bodies++;}};
   }};
-  const first=read(bucket);
-  assert.equal(read(bucket),first);
+  const kept=[],ctx={waitUntil:task=>kept.push(task)};
+  const first=read(bucket,ctx);
+  assert.equal(read(bucket,ctx),first);
+  assert.deepEqual(kept,[first]);
   assert.equal(await first,undefined);
   assert.equal(await read(bucket),undefined);
   assert.equal(calls,1);
