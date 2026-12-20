@@ -75,6 +75,7 @@ jobs:
             tests/catalog-provider-evidence.test.mjs tests/catalog-semantic-delta.test.mjs \
             tests/catalog-photo-vector-reuse.test.mjs tests/catalog-publication-read-fetch.test.mjs \
             tests/catalog-clock.test.mjs tests/catalog-dispatch-workerd.test.mjs \
+            tests/catalog-gifts.test.mjs tests/catalog-cloudflare-cli.test.mjs \
             tests/catalog-runtime-native-history.test.mjs tests/catalog-vectorize-rest.test.mjs \
             tests/catalog-publication-read-pages.test.mjs tests/catalog-editorial-equivalence.test.mjs \
             tests/catalog-d1-write-rest.test.mjs tests/catalog-maintenance-d1.test.mjs tests/catalog-product-rows.test.mjs \

@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { assertProtectedDestination } from './export-postgres.ts';
 import { createCloudflareReadClient, RUNNER_COLUMNS } from './d1-rest.ts';
 import type { ReadRow } from './d1-rest.ts';
-import {isCatalogCredentialReference,isEnvironmentCredentialReference,readCatalogEnvironmentCredential} from './credential-reference.ts';
+import {CATALOG_ENVIRONMENT_CREDENTIALS,isCatalogCredentialReference,isEnvironmentCredentialReference,readCatalogEnvironmentCredential} from './credential-reference.ts';
 import type {CatalogCredentialReference,EnvironmentCredentialReference} from './credential-reference.ts';
 
 interface KeychainReference { service:string; account:string }
@@ -96,6 +96,18 @@ export async function resolveCloudflareCredential(ref:CloudflareCredentialRefere
   if(oauthReference(ref))return readOAuth();
   if(isEnvironmentCredentialReference(ref,'cloudflare'))return readEnvironment(ref);
   throw new Error('runner_check_cloudflare_reference');
+}
+
+// Existing REST clients must receive an explicit credential. Native cf commands
+// use their own profile. Do not read its cache or inherit an ambient account token.
+export function localCloudflareReference(environment:NodeJS.ProcessEnv=process.env):CloudflareCredentialReference {
+  const mode=environment.STUPID_GIFTS_CF_AUTH;
+  if(mode===undefined||mode==='oauth')return {type:'wrangler_oauth'};
+  if(mode==='environment')return {type:'environment',name:CATALOG_ENVIRONMENT_CREDENTIALS.cloudflare};
+  throw Error('catalog_cloudflare_auth_mode');
+}
+export async function resolveLocalCloudflareToken():Promise<string> {
+  return resolveCloudflareCredential(localCloudflareReference());
 }
 
 const NOT_ACCEPTED = [

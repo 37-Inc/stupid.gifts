@@ -14,12 +14,9 @@ const SOURCE='a'.repeat(40),NEW_SOURCE='b'.repeat(40),HASH='c'.repeat(64),DAY='2
 const bytes=value=>Buffer.from(JSON.stringify(value)+'\n'),hash=value=>createHash('sha256').update(value).digest('hex');
 const ref={schemaVersion:1,key:'inputs/'+HASH+'.json',sha256:HASH};
 
-test('data-only care has no apt/uploader dependency; explicit legacy recovery retains its sandbox',async()=>{
+test('catalog care cannot dispatch the retired static uploader',async()=>{
   const yaml=await readFile(new URL('../.github/workflows/catalog-manual.yml',import.meta.url),'utf8');
-  const setup=yaml.split('- name: Install the reviewed isolated uploader runtime')[1].split('- name:')[0];
-  assert.match(setup,/if: github.event_name == 'workflow_dispatch' && inputs.mode == 'code'/);
-  assert.match(setup,/apt-get install --no-install-recommends -y bubblewrap/);
-  assert.match(setup,/apparmor_parser -r/);
+  assert.doesNotMatch(yaml,/bubblewrap|apparmor_parser|inputs.mode == 'code'|options: .*\bcode\b/);
 });
 const missing=()=>{const e=Error('missing');e.code='ENOENT';throw e;};
 const providerReport=()=>({schemaVersion:1,kind:'cloudflare-runner-readiness',environment:CATALOG_SCOPE.environment,
@@ -196,7 +193,7 @@ test('cleanup runs after successful publication even when an unused preparation 
   // would otherwise skip this job when prepare-admin or prepare-catalog skips.
   assert.match(condition,/^!cancelled\(\)/);
   const evaluate=new Function('inputs','needs','github','cancelled',`return (${condition});`);
-  for(const mode of ['full','photos','canary','admit','admin','code']){
+  for(const mode of ['full','photos','canary','admit','admin']){
     const needs={catalog:{result:'success'},'prepare-admin':{result:mode==='admin'?'success':'skipped'},
       'prepare-catalog':{result:['full','photos','canary','admit'].includes(mode)?'success':'skipped'}};
     const run=(result='success',cancelled=false,ref='refs/heads/main')=>evaluate({mode},
@@ -788,7 +785,7 @@ test('one externally clocked workflow remains main-only, protected, serialized a
   const source=await readFile(new URL('../scripts/catalog/hosted-coordinator.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source.slice(source.indexOf('async invoke('),source.indexOf('async inspect(')),/\btimeout:/);
   assert.match(yaml,/if: github.ref == 'refs\/heads\/main'/);assert.match(yaml,/runs-on: ubuntu-24.04/);assert.match(yaml,/node-version-file: '\.nvmrc'/);
-  assert.match(yaml,/persist-credentials: false/);assert.match(yaml,/apparmor_parser -r \.github\/catalog-bwrap.apparmor/);
+  assert.match(yaml,/persist-credentials: false/);assert.doesNotMatch(yaml,/apparmor_parser|bubblewrap/);
   assert.doesNotMatch(yaml,/sysctl|--privileged|curl.*secret/i);assert.match(yaml,/npm ci --ignore-scripts/);
   const daily=await readFile(new URL('../scripts/catalog/daily-operator.mjs',import.meta.url),'utf8'),
     code=await readFile(new URL('../scripts/catalog/code-only-operator.mjs',import.meta.url),'utf8');
@@ -800,8 +797,8 @@ test('application deployment is manual-only and does not queue behind catalog ca
   const yaml=await readFile(new URL('../.github/workflows/app-deploy.yml',import.meta.url),'utf8');
   assert.match(yaml,/workflow_dispatch:/);assert.doesNotMatch(yaml,/\b(?:schedule|pull_request|push):/);
   assert.match(yaml,/group: app-production/);assert.match(yaml,/cancel-in-progress: false/);
-  const bootstrap=yaml.slice(yaml.indexOf('\n  bootstrap:'),yaml.indexOf('\n  deploy:')),app=yaml.slice(yaml.indexOf('\n  deploy:'));
-  assert.match(bootstrap,/group: catalog-production/);assert.doesNotMatch(app,/group: catalog-production/);
+  const app=yaml.slice(yaml.indexOf('\n  deploy:'));
+  assert.doesNotMatch(yaml,/bootstrap|group: catalog-production/);
   assert.doesNotMatch(yaml,/AMAZON_|OPENAI_|WEBSITE_CAMPAIGNS|permissions:.*write/);
   assert.match(app,/deploy-runtime-app.mjs/);
 });

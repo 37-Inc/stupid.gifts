@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {homepageFallbackReason,readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {resolvePublicProduct} from '../../lib/catalog/display.ts';
 import {pacificCatalogCalendar} from '../ops/catalog-daily.mjs';
-import {resolveWranglerOAuth} from './check-cloudflare-runner.ts';
+import {resolveLocalCloudflareToken} from './check-cloudflare-runner.ts';
 import {createCatalogD1ReadOnlyRest} from './d1-write-rest.ts';
 import {routineHomepageEdition} from './daily-operator.mjs';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
@@ -146,7 +146,7 @@ export async function main(){
   const file=directory+'/'+day+'.json';
   if(command!=='select')try{const existing=readHomepageEdition(await read(file));if(existing){console.log(JSON.stringify({state:'already_curated',edition:existing}));return;}}
   catch(e){if(e.code!=='ENOENT')throw e;}
-  const token=await resolveWranglerOAuth(),db=await createCatalogD1ReadOnlyRest({...scope,token,limits});
+  const token=await resolveLocalCloudflareToken(),db=await createCatalogD1ReadOnlyRest({...scope,token,limits});
   try{
     if(command==='select'){
       const edition=readHomepageEdition(JSON.parse(arg));if(!edition||edition.day!==day)throw Error('homepage_selection_invalid');

@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {sha256} from './migration.ts';
 import {openRunWorkspace} from './run-workspace.ts';
 import {runCloudflareWeekly,validateCloudflareWeeklyConfig,weeklyCommandSummary} from './run-cloudflare-weekly.ts';
-import {resolveWranglerOAuth} from './check-cloudflare-runner.ts';
+import {resolveLocalCloudflareToken} from './check-cloudflare-runner.ts';
 import {headroom,currentD1Plan} from './daily-operator.mjs';
 
 const base=path.join(homedir(),'.codex/private/goose-gifts-migration');
@@ -63,7 +63,7 @@ export async function resumePublication(day){
     versionReference:authority.versionReference,allowance:{httpRequests:5000,sqlStatements:2000},reportedRowsRead:3000000},
     authorization:{authorizationSha256:authoritySha,versionReference:authority.versionReference,
       reviewedAt:authority.reviewedAt,activationDeadline:authority.activationDeadline}};
-  const token=await resolveWranglerOAuth(),plan=await currentD1Plan(token);
+  const token=await resolveLocalCloudflareToken(),plan=await currentD1Plan(token);
   // No higher service tier is purchased. The original immutable charges remain;
   // this lane checks current account usage separately from historical run costs.
   await headroom(token,undefined,null,fetch,plan);

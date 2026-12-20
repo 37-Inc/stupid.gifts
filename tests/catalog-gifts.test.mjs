@@ -58,7 +58,7 @@ test('website card lookup reuses public eligibility and canonical cards without 
   assert.deepEqual((await held.request(`ids=${ids[0]}&view=cards`).json()).products, []);
 });
 
-test('website cards use the existing 24-card feed bound while default ChatGPT lookup remains six', async () => {
+test('website cards use the existing 24-card feed bound while default catalog lookup remains six', async () => {
   const batch=Array.from({length:25},(_,i)=>`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`);
   const f=setup(batch.map((publicId,i)=>product(0,{id:`fixture-${i}`,publicId,slug:`unique-gift-${i}`})));
   for(const count of [7,24]) {

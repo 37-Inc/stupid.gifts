@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Code-only release, shadow, care/canary, editorial preview, or post-canary activation
+        description: Shadow, care/canary, editorial preview, or post-canary activation
         type: choice
         default: shadow
-        options: [shadow, code, full, photos, canary, editorial, activate, admit, admin]
+        options: [shadow, full, photos, canary, editorial, activate, admit, admin]
       canary_asin:
         description: Exact existing public ASIN; required for canary or explicit activation after its acceptance
         type: string
@@ -128,14 +128,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: '.nvmrc'
-      - name: Install the reviewed isolated uploader runtime
-        # Runtime care publishes data, not Worker assets. Only explicit frozen
-        # legacy code recovery needs this uploader sandbox.
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'code'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y bubblewrap
-          sudo apparmor_parser -r .github/catalog-bwrap.apparmor
       - name: Install coordinator dependencies without application credentials
         run: >-
           env -i HOME=/home/runner PATH="$PATH" CI=true
@@ -196,7 +188,7 @@ jobs:
     needs: catalog
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.catalog.result == 'success' &&
-      (inputs.mode == 'code' || inputs.mode == 'full' ||
+      (inputs.mode == 'full' ||
        inputs.mode == 'photos' || inputs.mode == 'canary' || inputs.mode == 'admit' || inputs.mode == 'admin')
     runs-on: ubuntu-24.04
     environment: Production

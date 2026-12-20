@@ -10,7 +10,7 @@ import {homedir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {canonicalJson,sha256} from './migration.ts';
-import {resolveWranglerOAuth} from './check-cloudflare-runner.ts';
+import {resolveLocalCloudflareToken} from './check-cloudflare-runner.ts';
 import {openRunWorkspace} from './run-workspace.ts';
 import type {RunWorkspace,RunWorkspaceOptions,WorkspaceCheckpoint,WorkspaceScope} from './run-workspace.ts';
 import {createCatalogD1MigrationRest} from './d1-write-rest.ts';
@@ -216,7 +216,7 @@ async function run(command:'prepare'|'publish',c:HeldCommandConfig,configSha256:
   if(command==='publish'&&mode==='create')fail('prepare_required');
   const w=await openRunWorkspace(workspaceOptions(c,configSha256,mode));
   try{
-    const token=await resolveWranglerOAuth(),observed=await accountUsage(w,token),profilePath=join(c.outputDirectory,'budget.json');
+    const token=await resolveLocalCloudflareToken(),observed=await accountUsage(w,token),profilePath=join(c.outputDirectory,'budget.json');
     const evidenceSha256=digest({configSha256,authorizationSha256:c.authorization.sha256});
     let budget:{profile:OneTimeMigrationBudget;sha256:string};
     try{budget=(await privateRead<typeof budget>(profilePath)).value;}

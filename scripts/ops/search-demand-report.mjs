@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import {CATALOG_SCOPE} from '../catalog/catalog-scope.mjs';
 import { fileURLToPath } from 'node:url';
 
 /** Fixed SELECT only: topics and ratios, never per-search IDs or visitor records. */
@@ -21,6 +22,22 @@ export function searchDemandReportSql(days = 7) {
     GROUP BY topic ORDER BY observations DESC,topic LIMIT 50`;
 }
 
+export function searchDemandCommand(days,local=false){
+  const sql=searchDemandReportSql(days);
+  // A separate fixture identity and --local prevent local tests querying production.
+  const target=local?['raw','00000000-0000-4000-8000-000000000001','--local','--persist-to','.cloudflare/state']:['query',CATALOG_SCOPE.databaseId];
+  return ['d1',...target,'--sql',sql];
+}
+
+export function reportRows(output){
+  const batches=JSON.parse(output);
+  if(!Array.isArray(batches)||batches.length!==1||!batches[0].success)throw Error('search_report_failed');
+  const [batch]=batches;
+  if(Array.isArray(batch.results))return batches;
+  const {columns,rows}=batch.results;
+  return [{...batch,results:rows.map(row=>Object.fromEntries(columns.map((name,i)=>[name,row[i]])))}];
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   let days = 7, local = false;
@@ -30,12 +47,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else throw new Error('Usage: npm run searches:report -- [--days 1..30] [--local]');
   }
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const sql = searchDemandReportSql(days);
-  const result = execFileSync(process.execPath, [path.join(root, 'node_modules/wrangler/bin/wrangler.js'),
-    'd1', 'execute', 'DB', '--config', path.join(root, 'wrangler.production.jsonc'),
-    local ? '--local' : '--remote', '--json', '--command', sql], {
-    cwd: root, encoding: 'utf8', timeout: 60_000,
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  const result = execFileSync(process.execPath,[path.join(root,'node_modules/cf/bin/cf'),...searchDemandCommand(days,local)],{
+    cwd:root,encoding:'utf8',timeout:60_000,
+    env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:'true',CLOUDFLARE_ACCOUNT_ID:CATALOG_SCOPE.accountId},
   });
-  console.log(result.trim());
+  console.log(JSON.stringify(reportRows(result),null,2));
 }

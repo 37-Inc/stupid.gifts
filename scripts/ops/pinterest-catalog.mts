@@ -1,5 +1,5 @@
 /** Read-only Pinterest source adapter. No maintenance, merchant/model calls or legacy DB fallback. */
-import { resolveWranglerOAuth } from '../catalog/check-cloudflare-runner.ts';
+import { resolveLocalCloudflareToken } from '../catalog/check-cloudflare-runner.ts';
 
 const ACCOUNT = '7f05a1dcb6e16f9c239564a0293bbe74';
 const DATABASE = '77b30f85-c57c-4acb-a0df-53368806c2a6';
@@ -64,14 +64,14 @@ export function normalizePinterestCatalogRow(row: Row) {
     editorial_generated_at: catalogUtc(row.editorial_generated_at) };
 }
 
-/** Four bounded SELECTs, one metadata GET, two live identity GETs. Only explicit Wrangler OAuth. */
+/** Four bounded SELECTs, one metadata GET, two live identity GETs. Uses the selected local Cloudflare credential. */
 export async function readPinterestCatalog(options: { fetch?: typeof fetch; token?: () => Promise<string> } = {}) {
   const send = options.fetch ?? fetch;
   const live = () => send(`${ORIGIN}/.well-known/catalog-release.json`, { redirect: 'error', signal: AbortSignal.timeout(10000) }).then(boundedJson);
   const identity = await live();
   // Validate before using the identity as query parameters.
   verifyPinterestIdentity(identity);
-  const token = await (options.token ?? resolveWranglerOAuth)();
+  const token = await (options.token ?? resolveLocalCloudflareToken)();
   const base = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database/${DATABASE}`;
   const request = async (suffix: string, batch?: {sql: string; params: string[]}[]) => {
     const envelope = await send(`${base}${suffix}`, { method: batch ? 'POST' : 'GET', redirect: 'error',

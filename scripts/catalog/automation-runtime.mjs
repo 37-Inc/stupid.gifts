@@ -3,11 +3,10 @@ import {homedir} from 'node:os';
 import {createOperatorStateStore} from './operator-state-store.ts';
 import {createCatalogR2Store} from './r2-object-store.ts';
 import {CATALOG_ENVIRONMENT_CREDENTIALS} from './credential-reference.ts';
-import {resolveCloudflareCredential} from './check-cloudflare-runner.ts';
+import {resolveCloudflareCredential,localCloudflareReference} from './check-cloudflare-runner.ts';
 
-export const CATALOG_SCOPE=Object.freeze({environment:'production',accountId:'7f05a1dcb6e16f9c239564a0293bbe74',
-  databaseId:'77b30f85-c57c-4acb-a0df-53368806c2a6',databaseName:'stupid-gifts-production',
-  workerName:'stupid-gifts-production',indexName:'stupid-gifts-production'});
+import {CATALOG_SCOPE} from './catalog-scope.mjs';
+export {CATALOG_SCOPE};
 
 /** Explicit trusted main-branch workflow only. Local execution remains on the
  * reviewed Keychain/OAuth references; it never discovers hosted secrets. */
@@ -18,7 +17,7 @@ export function automationRuntime(environment=process.env){
     ||environment.GITHUB_REF!=='refs/heads/main'))throw Error('catalog_hosted_source');
   const base=path.join(homedir(),'.codex/private/goose-gifts-migration');
   const credentials=hosted?Object.fromEntries(Object.entries(CATALOG_ENVIRONMENT_CREDENTIALS)
-    .map(([role,name])=>[role,{type:'environment',name}])):{cloudflare:{type:'wrangler_oauth'},
+    .map(([role,name])=>[role,{type:'environment',name}])):{cloudflare:localCloudflareReference(environment),
     ...Object.fromEntries(['amazonId','amazonSecret','openai'].map(role=>[role,{service:'goose.gifts.'+
       ({amazonId:'AMAZON_CREATORS_CREDENTIAL_ID',amazonSecret:'AMAZON_CREATORS_CREDENTIAL_SECRET',openai:'OPENAI_API_KEY'})[role],account:'goose.gifts'}]))};
   let durable;

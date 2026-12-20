@@ -2,37 +2,14 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {getWorkerConfigPath,getWorkerBundleDir,readBuildOutput} from '@cloudflare/build-output-utils';
 import {stop} from 'esbuild';
 import {deployRuntimeApp} from '../scripts/catalog/deploy-runtime-app.mjs';
 import {CATALOG_SCOPE as SCOPE} from '../scripts/catalog/automation-runtime.mjs';
-import {bootstrapAttention,bootstrapAccounting} from '../scripts/catalog/bootstrap-runtime-catalog.mjs';
-import {createCatalogD1Rest} from '../scripts/catalog/d1-write-rest.ts';
 import {contentAdminSettings} from '../scripts/catalog/content-admin-settings.mjs';
 after(stop);
-test('bootstrap preserves the exact safe coordinator error instead of hiding it, without logging raw provider output',()=>{
-  assert.deepEqual(bootstrapAttention({errorCode:'publication_activation_pending',phase:'publishing',failureAt:'retention_line_16',stderr:'SECRET'}),
-    {state:'attention',step:'original_code_reconciliation',errorCode:'publication_activation_pending',phase:'publishing',failureAt:'retention_line_16'});
-  assert.deepEqual(bootstrapAttention({errorCode:'SECRET token=private',phase:'SELECT private',failureAt:'/private/secret/key'}),
-    {state:'attention',step:'original_code_reconciliation',errorCode:'runtime_bootstrap_original_code_reconciliation_pending'});
-});
 const source='a'.repeat(40),old='00000000-0000-4000-8000-000000000001',next='00000000-0000-4000-8000-000000000002',deployment='00000000-0000-4000-8000-000000000003';
-test('bootstrap uses real advisory D1 accounting and retains unknown attempts across retries without logging SQL or credentials',async()=>{
-  const objects=new Map(),runtime={hosted:true,durable:{async putImmutable(key,bytes){
-    if(objects.has(key))assert.deepEqual(objects.get(key),bytes);else objects.set(key,bytes);}}};
-  const attempt=await bootstrapAccounting(runtime,source);let unavailable=false,calls=0;
-  const fetch=async(url,init)=>{calls++;assert.ok([...objects.keys()].some(k=>k.endsWith('/reserved.json')));
-    if(unavailable)throw Error('synthetic unavailable');
-    if(init.method==='GET')return Response.json({success:true,result:{uuid:SCOPE.databaseId,name:SCOPE.databaseName,read_replication:{mode:'disabled'}}});
-    return Response.json({success:true,result:JSON.parse(init.body).batch.map(()=>({success:true,results:[{catalog_d1_primary:1}],meta:{served_by_primary:true,rows_read:1,rows_written:0,changes:0}}))});};
-  const db=await createCatalogD1Rest({accountId:SCOPE.accountId,databaseId:SCOPE.databaseId,databaseName:SCOPE.databaseName,token:'SYNTHETIC_TOKEN',
-    requestLimit:'observe',accounting:attempt.accounting,fetch,limits:{requests:600,statements:1500,reportedRowsRead:3000000,reportedRowsWritten:40000}});
-  assert.equal(calls,2);unavailable=true;await assert.rejects(db.prepare('SELECT 1').all(),/catalog_d1_result_unknown/);
-  assert.ok([...objects].some(([k,v])=>k.endsWith('/settled.json')&&JSON.parse(v).status==='unknown'));
-  const prior=new Map(objects),retry=await bootstrapAccounting(runtime,source);assert.notEqual(retry.attemptId,attempt.attemptId);
-  for(const [k,v]of prior)assert.deepEqual(objects.get(k),v);
-  assert.ok(![...objects.values()].map(String).join('').includes('SYNTHETIC_TOKEN'));
-  assert.ok(![...objects.values()].map(String).join('').includes('SELECT'));
-});
 function fixture({lostActivation=false,lostUpload=false,dispatchBinding={name:'GITHUB_CATALOG_DISPATCH_TOKEN',type:'secret_text'}}={}){
   const objects=new Map(),writes=[],state={version:old,marker:null,uploads:0,activations:0},bindings=[{name:'DB',type:'d1',id:SCOPE.databaseId},
     {name:'ASSETS',type:'assets'},{name:'VECTORIZE',type:'vectorize',index_name:SCOPE.indexName},{name:'SEMANTIC_VECTORIZE',type:'vectorize',index_name:'actual-existing-search'},
@@ -58,17 +35,29 @@ function fixture({lostActivation=false,lostUpload=false,dispatchBinding={name:'G
   const command=async(file,args,options)=>{
     assert.equal(file,process.execPath);assert.ok(!Object.keys(options.env).some(k=>/STUPID_GIFTS_|AMAZON|OPENAI|R2_SECRET/.test(k)));
     assert.equal(options.env.CLOUDFLARE_API_TOKEN,'SYNTHETIC_TOKEN');assert.ok(writes.some(k=>k.endsWith('/upload-dispatched.json')));
-    const configPath=args[args.indexOf('--config')+1],config=JSON.parse(await readFile(configPath,'utf8'));
-    assert.equal(config.keep_vars,true);assert.equal(config.vars.SEMANTIC_SEARCH_ENABLED,'true');assert.equal(config.vectorize[1].index_name,'actual-existing-search');
-    assert.deepEqual(config.r2_buckets,[{binding:'CATALOG_DATA',bucket_name:'stupid-gifts-catalog-private'},
-      {binding:'PRODUCT_MEDIA',bucket_name:'stupid-gifts-product-media'}]);
-    assert.equal(Object.hasOwn(config.vars,'GITHUB_CATALOG_DISPATCH_TOKEN'),false,'secrets never become generated plain-text variables');
-    for(const [name,value]of Object.entries(contentAdminSettings))assert.equal(config.vars[name],value);
-    const bytes=await readFile(path.join(path.dirname(configPath),'app-manifest.json'));state.metadata=JSON.parse(bytes);
+    assert.equal(options.env.CLOUDFLARE_ACCOUNT_ID,SCOPE.accountId);
+    assert.ok(args[0].endsWith('/node_modules/cf/bin/cf'));
+    assert.deepEqual(args.slice(1,5),['workers','versions','create','--prebuilt']);
+    const dir=options.cwd;
+    await readBuildOutput(dir);
+    const config=JSON.parse(await readFile(getWorkerConfigPath(dir),'utf8'));
+    assert.deepEqual(await readFile(path.join(getWorkerBundleDir(dir),'worker.mjs')),await readFile(path.join(dir,'worker.mjs')));
+    const {env}=config;
+    assert.equal(env.SEMANTIC_SEARCH_ENABLED.value,'true');
+    assert.equal(env.SEMANTIC_VECTORIZE.name,'actual-existing-search');
+    assert.equal(env.VECTORIZE.name,SCOPE.indexName);
+    assert.equal(env.DB.id,SCOPE.databaseId);
+    assert.equal(env.CATALOG_DATA.name,'stupid-gifts-catalog-private');
+    assert.equal(env.PRODUCT_MEDIA.name,'stupid-gifts-product-media');
+    assert.deepEqual(env.GITHUB_CATALOG_DISPATCH_TOKEN,{type:'secret'});
+    assert.deepEqual(env.OPENAI_API_KEY,{type:'secret'});
+    for(const [name,value]of Object.entries(contentAdminSettings))assert.equal(env[name].value,value);
+    const bytes=await readFile(path.join(dir,'app-manifest.json'));state.metadata=JSON.parse(bytes);
     state.manifestSha256=(await import('node:crypto')).createHash('sha256').update(bytes).digest('hex');
     state.tag=args[args.indexOf('--tag')+1];state.message=args[args.indexOf('--message')+1];state.uploads++;state.uploaded=true;
-    state.bindings=[...bindings.filter(b=>b.type!=='plain_text'&&b.type!=='r2_bucket'),...Object.entries(config.vars).map(([name,text])=>({type:'plain_text',name,text})),
-      ...config.r2_buckets.map(({binding,bucket_name})=>({type:'r2_bucket',name:binding,bucket_name}))];
+    state.bindings=[...bindings.filter(b=>b.type!=='plain_text'&&b.type!=='r2_bucket'),
+      ...Object.entries(env).filter(([,v])=>v.type==='text').map(([name,v])=>({type:'plain_text',name,text:v.value})),
+      ...Object.entries(env).filter(([,v])=>v.type==='r2').map(([name,v])=>({type:'r2_bucket',name,bucket_name:v.name}))];
     if(lostUpload){lostUpload=false;throw Error('synthetic upload acknowledgement lost');}
   };
   return{runtime,send,command,state,objects,bindings};
@@ -111,4 +100,25 @@ test('app deploy rejects a plaintext dispatch credential before uploading',async
   const f=fixture({dispatchBinding:{name:'GITHUB_CATALOG_DISPATCH_TOKEN',type:'plain_text',text:'TEST_ONLY_DISPATCH_TOKEN'}});
   await assert.rejects(deployRuntimeApp({...f,source}),/runtime_app_bindings/);
   assert.equal(f.state.uploads,0);assert.equal(f.state.activations,0);
+});
+
+test('cf validates the exact production package offline with no credentials',async()=>{
+  const f=fixture();
+  let ran=false;
+  await deployRuntimeApp({...f,source,command:async(file,args,options)=>{
+    await f.command(file,args,options);
+    execFileSync(file,[...args,'--dry-run'],{cwd:options.cwd,timeout:60000,
+      env:{PATH:process.env.PATH,HOME:options.cwd,CI:'true'},stdio:'pipe'});
+    ran=true;
+  }});
+  assert.ok(ran);
+});
+
+test('wrong semantic index stops activation',async()=>{
+  const f=fixture();
+  await assert.rejects(deployRuntimeApp({...f,source,command:async(...args)=>{
+    await f.command(...args);
+    f.state.bindings=f.state.bindings.map(b=>b.name==='SEMANTIC_VECTORIZE'?{...b,index_name:'staging'}:b);
+  }}),/runtime_app_uploaded_binding_changed/);
+  assert.equal(f.state.activations,0);
 });

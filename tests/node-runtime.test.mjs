@@ -15,7 +15,7 @@ test('catalog operators, engines and CI follow the repository runtime', () => {
   assert.equal(JSON.parse(read('package.json')).engines.node, major+'.x');
   assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node, major+'.x');
   for (const file of readdirSync(new URL('../.github/workflows/', import.meta.url))) {
-    if (!/\.ya?ml$/.test(file) || file==='chatgpt.yml') continue; // isolated prototype
+    if (!/\.ya?ml$/.test(file)) continue;
     const yaml=read(`.github/workflows/${file}`);
     assert.equal(yaml.match(/node-version-file: '\.nvmrc'/g)?.length??0,
       yaml.match(/actions\/setup-node@/g)?.length??0,file);

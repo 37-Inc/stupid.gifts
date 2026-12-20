@@ -17,7 +17,6 @@ const eslintConfig = defineConfig([
     "build/**",
     "output/**",
     "**/dist/**",
-    "prototypes/chatgpt/evidence/**",
     "*.config.js",
     "*.config.mjs",
     "test-amazon-api.js",

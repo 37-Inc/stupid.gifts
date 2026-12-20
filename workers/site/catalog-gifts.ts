@@ -56,7 +56,7 @@ export function createCatalogGiftsHandler({ snapshot, manifest, now = Date.now }
       return [view];
     });
     // Website cards use the same minimal projection as existing browse shards.
-    // The default ChatGPT DTO remains unchanged; never spread private proof.
+    // The default catalog response remains unchanged; never spread private proof.
     if (cards) {
       const products = selected.map(projectCard);
       return json({ schemaVersion: 1, status: 'ready', kind: 'feed',

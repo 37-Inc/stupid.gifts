@@ -1,5 +1,7 @@
 import {requireOperatorNode} from './operator-node.mjs';
 import fs from 'node:fs/promises';
+import {bindings as bind} from 'cf/config';
+import {getWorkerBundleDir,writeAssets,writeRootConfig,writeWorkerConfig} from '@cloudflare/build-output-utils';
 import path from 'node:path';
 import os from 'node:os';
 import {execFileSync,execFile} from 'node:child_process';
@@ -16,19 +18,39 @@ const ROOT=path.resolve(fileURLToPath(new URL('../..',import.meta.url))),hash=b=
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const fail=code=>{throw Error('runtime_app_'+code);};
 const json=b=>JSON.parse(Buffer.from(b).toString('utf8'));
-export function runtimeWranglerConfig(output,vars={}){
-  return{name:SCOPE.workerName,account_id:SCOPE.accountId,main:output.entryPath,compatibility_date:'2026-10-19',
-    workers_dev:false,preview_urls:false,upload_source_maps:false,keep_vars:true,observability:{enabled:false},
-    assets:{directory:output.assetsDirectory,binding:'ASSETS',run_worker_first:true,html_handling:'none',not_found_handling:'none'},
-    vars:{...vars,ENVIRONMENT:'production',RUNTIME_CATALOG_ENABLED:'true'},
-    d1_databases:[{binding:'DB',database_name:SCOPE.databaseName,database_id:SCOPE.databaseId}],
-    r2_buckets:[{binding:'CATALOG_DATA',bucket_name:'stupid-gifts-catalog-private'},{binding:'PRODUCT_MEDIA',bucket_name:PRODUCT_MEDIA_BUCKET}],
-    vectorize:[{binding:'VECTORIZE',index_name:SCOPE.indexName},{binding:'SEMANTIC_VECTORIZE',index_name:'stupid-gifts-search-serving'}]};
+// Use the already verified esbuild output. Running a framework build here would
+// replace the application bundle and change the release identity.
+export function runtimeWorkerConfig(variables,semanticIndex,secretNames){
+  return {
+    name:SCOPE.workerName, compatibilityDate:'2026-10-19',
+    workersDev:false, previewUrls:false, observability:{enabled:false},
+    domains:['stupid.gifts','www.stupid.gifts'],
+    assets:{runWorkerFirst:true,htmlHandling:'none',notFoundHandling:'none'},
+    env:{
+      ...Object.fromEntries(Object.entries(variables).map(([name,value])=>[name,bind.text(value)])),
+      ...Object.fromEntries(secretNames.map(name=>[name,bind.secret()])),
+      ASSETS:bind.assets(), DB:bind.d1({id:SCOPE.databaseId}),
+      CATALOG_DATA:bind.r2({name:'stupid-gifts-catalog-private'}),
+      PRODUCT_MEDIA:bind.r2({name:PRODUCT_MEDIA_BUCKET}),
+      VECTORIZE:bind.vectorize({name:SCOPE.indexName}),
+      SEMANTIC_VECTORIZE:bind.vectorize({name:semanticIndex}),
+    },
+  };
+}
+async function packageWorker(root,output,config){
+  const bundle=getWorkerBundleDir(root);
+  await fs.mkdir(bundle,{recursive:true});
+  await fs.copyFile(output.entryPath,path.join(bundle,'worker.mjs'));
+  await writeAssets({root,sourceDirectory:output.assetsDirectory});
+  await writeWorkerConfig({root,config,manifest:{
+    type:'complete',mainModule:'worker.mjs',modules:{'worker.mjs':{type:'esm'}},
+  }});
+  await writeRootConfig({root,settings:{accountId:SCOPE.accountId},buildContext:{isPreview:false}});
 }
 /** Separate app queue: no catalog owner claim, supplier, model or product write.
  * Dispatch intent precedes each external mutation; lost ACKs use exact provider
  * readback, never a second upload/deployment guessed from an empty response. */
-export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,command=promisify(execFile),bootstrap=false}){
+export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,command=promisify(execFile)}){
   if(!runtime.hosted||!runtime.durable||!/^[a-f0-9]{40}$/.test(source))fail('hosted_required');
   const token=await runtime.token(),base=`https://api.cloudflare.com/client/v4/accounts/${SCOPE.accountId}/workers/scripts/${SCOPE.workerName}`;
   let httpRequests=0,unknownRequests=0;
@@ -42,9 +64,9 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
     return{id:v.id,version:v.versions[0].version_id,marker:v.annotations?.['workers/message']};};
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'stupid-runtime-app-'));
   try{
-    if(!bootstrap){let contract;
+    {let contract;
       try{const r=await send('https://stupid.gifts/.well-known/runtime-catalog.json',{redirect:'error',signal:AbortSignal.timeout(15000)});contract=r.ok?await r.json():null;}catch{/* Must establish cutover before promotion. */}
-      if(contract?.contract!=='runtime-catalog-v1')fail('bootstrap_required');
+      if(contract?.contract!=='runtime-catalog-v1')fail('runtime_contract_required');
     }
     const output=await buildRuntimeApp({root,outdir:directory,source,codeSha:source,releaseId:'app-'+source.slice(0,16),
       publicAnalytics:{enabled:true,posthogHost:'https://us.i.posthog.com',posthogKey:'phc_ATVKSPwDYTRfX9qDtDVLzZuXQcNdV9d55SjC8bHtuU8w'}});
@@ -61,14 +83,14 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
       read=async name=>{const value=await runtime.durable.get(key+name+'.json');return value?json(value.bytes):null;};
     const before=await active();
     const workerSha256=hash(await fs.readFile(output.entryPath));
-    const config=runtimeWranglerConfig(output,variables),configPath=path.join(directory,'wrangler.json');
     const derived=bindings.find(b=>b.name==='SEMANTIC_VECTORIZE');if(!derived||derived.type!=='vectorize')fail('semantic_binding_missing');
-    config.vectorize[1].index_name=derived.index_name;
+    if(!derived.index_name||derived.index_name.includes('staging'))fail('semantic_binding_missing');
     if(bindings.find(b=>b.name==='DB')?.id!==SCOPE.databaseId||bindings.find(b=>b.name==='VECTORIZE')?.index_name!==SCOPE.indexName
       ||!bindings.some(b=>b.name==='OPENAI_API_KEY'&&b.type==='secret_text')
       ||contentAdminSettings.CONTENT_ADMIN_DISPATCH_ENABLED==='true'&&!bindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN'&&b.type==='secret_text')
       ||bindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN'&&b.type!=='secret_text'))fail('bindings_need_review');
-    await fs.writeFile(configPath,JSON.stringify(config));
+    const secretNames=bindings.filter(b=>b.type==='secret_text').map(b=>b.name);
+    await packageWorker(directory,output,runtimeWorkerConfig(variables,derived.index_name,secretNames));
     const marker='runtime-app-'+source.slice(0,12)+'-'+output.manifestSha256.slice(0,12)+'-'+settingsSha256.slice(0,12),deploymentMarker=marker+'-activate';
     const original=await read('prepared');if(original&&(original.manifestSha256!==output.manifestSha256||original.workerSha256!==workerSha256||original.settingsSha256!==settingsSha256))fail('package_changed');
     await save('prepared',original??{schemaVersion:1,source,manifestSha256:output.manifestSha256,workerSha256,settingsSha256,previous:before,metrics:output.metrics});
@@ -87,20 +109,20 @@ export async function deployRuntimeApp({runtime,source,root=ROOT,send=fetch,comm
       if(dispatch)fail('upload_unknown_requires_readback');
       await save('upload-dispatched',{schemaVersion:1,source,manifestSha256:output.manifestSha256,workerSha256,settingsSha256,marker});
       let error;
-      try{await command(process.execPath,['node_modules/wrangler/bin/wrangler.js','versions','upload','--config',configPath,'--tag',marker,'--message','runtime-app:'+output.manifestSha256+'/'+workerSha256],
-        {cwd:root,timeout:180000,maxBuffer:2*1024*1024,env:{HOME:process.env.HOME,PATH:process.env.PATH,CI:'true',NODE_ENV:'production',CLOUDFLARE_API_TOKEN:token,
-          WRANGLER_SEND_METRICS:'false',WRANGLER_SEND_ERROR_REPORTS:'false',WRANGLER_LOG_SANITIZE:'true',WRANGLER_LOG:'error'}});}catch(cause){error=cause;}
+      try{await command(process.execPath,[path.join(root,'node_modules/cf/bin/cf'),'workers','versions','create','--prebuilt','--tag',marker,'--message','runtime-app:'+output.manifestSha256+'/'+workerSha256],
+        {cwd:directory,timeout:180000,maxBuffer:2*1024*1024,env:{HOME:process.env.HOME,PATH:process.env.PATH,CI:'true',NODE_ENV:'production',CLOUDFLARE_API_TOKEN:token,
+          CLOUDFLARE_ACCOUNT_ID:SCOPE.accountId}});}catch(cause){error=cause;}
       version=await find();if(!version)fail(error?'upload_unknown_requires_readback':'version_missing');
     }
     const uploaded=await api('/versions/'+version),actualBindings=uploaded.resources?.bindings;
     if(uploaded.annotations?.['workers/tag']!==marker||uploaded.annotations?.['workers/message']!=='runtime-app:'+output.manifestSha256+'/'+workerSha256||!Array.isArray(actualBindings)
+      ||!actualBindings.some(b=>b.name==='ASSETS'&&b.type==='assets')
+      ||!actualBindings.some(b=>b.name==='VECTORIZE'&&b.type==='vectorize'&&b.index_name===SCOPE.indexName)
+      ||!actualBindings.some(b=>b.name==='SEMANTIC_VECTORIZE'&&b.type==='vectorize'&&b.index_name===derived.index_name)
+      ||Object.entries(variables).some(([name,value])=>!actualBindings.some(b=>b.name===name&&b.type==='plain_text'&&b.text===value))
       ||actualBindings.find(b=>b.name==='DB')?.id!==SCOPE.databaseId||actualBindings.find(b=>b.name==='CATALOG_DATA')?.bucket_name!=='stupid-gifts-catalog-private'
       ||!actualBindings.some(b=>b.name==='PRODUCT_MEDIA'&&b.type==='r2_bucket'&&b.bucket_name===PRODUCT_MEDIA_BUCKET)
-      ||actualBindings.find(b=>b.name==='RUNTIME_CATALOG_ENABLED')?.text!=='true'
-      ||actualBindings.find(b=>b.name==='DETAIL_PLAN_ENABLED')?.text!==variables.DETAIL_PLAN_ENABLED
-      ||Object.entries(contentAdminSettings).some(([name,text])=>actualBindings.find(b=>b.name===name)?.text!==text)
-      ||!actualBindings.some(b=>b.name==='OPENAI_API_KEY'&&b.type==='secret_text')
-      ||bindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN')&&!actualBindings.some(b=>b.name==='GITHUB_CATALOG_DISPATCH_TOKEN'&&b.type==='secret_text'))fail('uploaded_binding_changed');
+      ||secretNames.some(name=>!actualBindings.some(b=>b.name===name&&b.type==='secret_text')))fail('uploaded_binding_changed');
     await save('uploaded',{schemaVersion:1,source,version,manifestSha256:output.manifestSha256,workerSha256,settingsSha256});
     let deployed=await active();
     if(deployed.version!==version){

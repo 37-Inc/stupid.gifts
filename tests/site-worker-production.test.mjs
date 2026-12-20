@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {runtimeWorkerConfig} from '../scripts/catalog/deploy-runtime-app.mjs';
+import {CATALOG_SCOPE} from '../scripts/catalog/catalog-scope.mjs';
 import ts from 'typescript';
 
 function productionEntry(overrides = {}) {
@@ -50,20 +52,15 @@ test('production entry refuses preview identity, fixtures, empty or inconsistent
   ]) assert.throws(() => productionEntry(overrides), /real, nonempty Stupid Gifts release/);
 });
 
-test('production configuration isolates resources and exact domains without opening staging or semantic calls', () => {
-  const config = JSON.parse(readFileSync(new URL('../wrangler.production.jsonc', import.meta.url), 'utf8'));
-  const staging = JSON.parse(readFileSync(new URL('../wrangler.staging.jsonc', import.meta.url), 'utf8'));
-  assert.equal(config.name, 'stupid-gifts-production'); assert.equal(config.main, 'workers/production-entry.ts');
-  assert.equal(config.account_id, staging.account_id);
-  assert.equal(config.workers_dev, false); assert.equal(config.preview_urls, false);
-  assert.equal(config.vars.ENVIRONMENT, 'production'); assert.equal(config.vars.SEMANTIC_SEARCH_ENABLED, 'false');
-  assert.deepEqual(config.routes, [{ pattern: 'stupid.gifts', custom_domain: true }, { pattern: 'www.stupid.gifts', custom_domain: true }]);
-  assert.deepEqual(config.assets, staging.assets);
-  assert.equal(config.d1_databases[0].database_name, 'stupid-gifts-production');
-  assert.match(config.d1_databases[0].database_id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
-  assert.notEqual(config.d1_databases[0].database_id, staging.d1_databases[0].database_id);
-  assert.equal(config.vectorize[0].index_name, 'stupid-gifts-production');
-  assert.notEqual(config.vectorize[0].index_name, staging.vectorize[0].index_name);
-  assert.equal(staging.vars.ENVIRONMENT, 'staging'); assert.equal(staging.routes, undefined);
-  assert.equal(staging.main, 'workers/staging-entry.ts');
+test('production is isolated, serves only the expected domains and disables previews', () => {
+  const config=runtimeWorkerConfig({ENVIRONMENT:'production',SEMANTIC_SEARCH_ENABLED:'true'},'fixture-search',[]);
+  assert.equal(config.name,'stupid-gifts-production');
+  assert.equal(config.workersDev,false);
+  assert.equal(config.previewUrls,false);
+  assert.deepEqual(config.domains,['stupid.gifts','www.stupid.gifts']);
+  assert.equal(config.env.DB.id,CATALOG_SCOPE.databaseId);
+  assert.equal(config.env.VECTORIZE.name,'stupid-gifts-production');
+  assert.equal(config.env.ASSETS.type,'assets');
+  assert.deepEqual(config.assets,{runWorkerFirst:true,htmlHandling:'none',notFoundHandling:'none'});
+  assert.doesNotMatch(JSON.stringify(config),/staging/);
 });
