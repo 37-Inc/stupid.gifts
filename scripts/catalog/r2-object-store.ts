@@ -38,13 +38,13 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
       ||key.split('/').some(part=>!part||part==='.'||part==='..'||part==='locks'))fail('key');
     return `https://${accountId}.r2.cloudflarestorage.com/${bucket}/${prefix}/${key}`;
   };
-  async function request(target:string,method:string,headers:Record<string,string>={},body?:Uint8Array){
+  async function request(target:string,method:string,headers:Record<string,string>={},body?:Uint8Array,timeout=options.timeoutMs??30000){
     if(body&&body.byteLength>MAX_BYTES)fail('body_bound');
     try{
       const signed=await client.sign(new Request(target,{method,headers,...(body?{body:new Uint8Array(body)}:{})}));
       // Signing reconstructs Request and drops redirect/signal settings. Apply
       // transport policy AFTER signing so credentials cannot follow a redirect.
-      return await send(new Request(signed,{redirect:'error',signal:AbortSignal.timeout(options.timeoutMs??30000)}));
+      return await send(new Request(signed,{redirect:'error',signal:AbortSignal.timeout(timeout)}));
     }
     catch{return fail('unavailable');}
   }
@@ -63,11 +63,11 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
     const bytes=await responseBytes(response);
     if(hash(bytes)!==digest)fail('digest');return{bytes:new Uint8Array(bytes),etag};
   }
-  async function read<T>(target:string,decode:(response:Response)=>Promise<T>){
+  async function read<T>(target:string,decode:(response:Response)=>Promise<T>,optional=false){
     for(let attempt=0;;attempt++){
       let delay=100*2**attempt;
       try{
-        const response=await request(target,'GET');
+        const response=await request(target,'GET',{},undefined,optional?Math.min(2000,options.timeoutMs??2000):undefined);
         if(response.status===404){await response.body?.cancel();return null;}
         if(response.status===429||response.status>=500){
           const header=response.headers.get('retry-after'),retry=header===null?NaN:/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now();
@@ -76,7 +76,7 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
         }
         if(response.status!==200){await response.body?.cancel();return fail('read_refused');}
         return await decode(response);
-      }catch(error){if(attempt===2||!(error instanceof Error)||error.message!=='catalog_object_store_unavailable')throw error;}
+      }catch(error){if(optional||attempt===2||!(error instanceof Error)||error.message!=='catalog_object_store_unavailable')throw error;}
       await wait(delay);
     }
   }
@@ -84,7 +84,7 @@ export function createCatalogR2Store(options:{accountId:string;bucket:string;pre
     // Optional public neighbor maps are staged via the R2 HTTP API, without
     // S3 custom headers. Only that namespace can use its pinned SHA instead.
     const pinned=/^public-related\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
-    return read(url(key),response=>object(response,pinned));
+    return read(url(key),response=>object(response,pinned),Boolean(pinned));
   };
   async function listJournal(runId:string){
     if(!/^[a-zA-Z0-9._-]{1,100}$/.test(runId))fail('key');

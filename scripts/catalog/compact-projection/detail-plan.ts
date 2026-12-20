@@ -48,7 +48,7 @@ export async function detailPlanStatements(db:CatalogD1,view:RuntimeCatalogView,
       initialPhotoIndex:props.initialPhotoIndex,digest:await runtimeDigest(JSON.stringify(rows)),
     };
   }
-  const header=JSON.stringify({format:DETAIL_PLAN_FORMAT,...prepared.common});
+  const header=JSON.stringify({format:DETAIL_PLAN_FORMAT,selector:candidates?'blended':'local',...prepared.common});
   // Respect the existing 512 KiB REST payload bound including escaping.
   if(buckets.some(routes=>Buffer.byteLength(JSON.stringify([JSON.stringify(routes),header]))>100*1024))return [];
   return buckets.map((routes,bucket)=>db.prepare(`INSERT INTO catalog_detail_plan

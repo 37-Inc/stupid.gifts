@@ -178,3 +178,10 @@ test('traversal, local locks, foreign paths and malformed metadata are refused',
   f.objects.get('runs/one/objects/body.json').hash='b'.repeat(64);
   await assert.rejects(f.store.get('runs/one/objects/body.json'),/digest/);
 });
+
+test('optional neighbor outages do not consume the mandatory catalog retry budget',async()=>{
+  const f=fixture();
+  f.failReads(new Response(null,{status:503}));
+  await assert.rejects(f.store.get('public-related/'+hash('sample')+'.json'),/store_unavailable/);
+  assert.equal(f.calls.length,1);
+});

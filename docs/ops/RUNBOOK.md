@@ -242,22 +242,9 @@ Native1536 and derived1024 delivery reuse the same saved embedding; no second
 generation or manual seed edit. Changed text gets its own correct binding; never
 relabel old vectors. No blanket rebuild or repeated paid smoke/load tests.
 
-Related gifts never call a model or Vectorize at page load. The current
-publisher blends title and tag matches with up to six saved neighbors and
-materializes the three winners in the disposable detail plan. A staff edit
-invalidates that plan. The full renderer reselects from current listings
-using the same neighbors, skipping removed products and duplicate variants.
-Missing hints and new products use titles and tags. A new detail format uses
-the full renderer until the next normal catalog publication.
-
-The optional neighbor map is a snapshot, not another daily job. To refresh,
-pass one verified, current serving vector per public gift and its public-ID
-to product-ID map to `buildRelatedCandidates` in `scripts/catalog/related-candidates.ts`.
-Review the match sample. Stage only the result (JSON plus newline) under
-`catalog-v1/public-related/<sha256>.json` in the existing private catalog bucket.
-Verify the exact bytes before updating `relatedDigest` in
-`workers/site/related-candidates.ts` and bumping the detail format.
-Never ship raw vectors, product copy or private receipts in this file.
+Related gifts use current titles and tags plus optional, precomputed neighbors.
+No model or Vectorize calls run for these suggestions. See the
+[rollout, verification and rollback](RUNTIME_CATALOG.md#related-gifts).
 
 Campaign metadata is optional. Read [CAMPAIGN_DIGEST.md](CAMPAIGN_DIGEST.md): raw
 research exports are leads, not video/payback scores or website participation

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {buildRelatedCandidates} from '../scripts/catalog/related-candidates.ts';
 import {nativeVectorDigest} from '../scripts/catalog/immutable-native-vector.ts';
 import {semanticVectorIdentity,semanticVectorMetadata} from '../lib/catalog/semantic-profile.ts';
-import {readRelatedCandidates} from '../workers/site/related-candidates.ts';
+import {createRelatedReader,readRelatedCandidates,relatedKey} from '../workers/site/related-candidates.ts';
 import {createRelatedGiftSelector} from '../static-site/lib/related-gifts.ts';
 
 const gift=(i,title)=>({id:'gift'+i,publicId:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),title});
@@ -48,4 +48,43 @@ test('missing, corrupt or unavailable similarity data still allows local related
     assert.equal(candidates,undefined);
     assert.deepEqual(createRelatedGiftSelector([main,peer])(main,3,candidates),[peer]);
   }
+});
+
+test('deduplicate the names on cards including the detail gift, then refill from current matches',()=>{
+  const [main,copy,blue,red,socks,lamp]=[
+    'Screaming Goat Button','Screaming Goat Button – Red','Screaming Goat Mug, Blue',
+    'SCREAMING GOAT MUG™, Red','Screaming Goat Socks','Screaming Goat Lamp',
+  ].map((title,i)=>gift(i,title));
+  const select=createRelatedGiftSelector([main,copy,blue,red,socks,lamp]);
+  assert.deepEqual(select(main),[blue,socks,lamp]);
+  assert.deepEqual(select(main,3,new Map([[main.publicId,[[copy.publicId,1],[red.publicId,.95]]]])),[red,socks,lamp]);
+  assert.deepEqual(select(main,0),[]);
+});
+
+test('staff changes veto saved neighbors in both directions, current copy still matches',()=>{
+  const [main,changed,fresh,weak]=['Cat puzzle','Desk bell','Cat cup','Paperback'].map((title,i)=>gift(i,title));
+  const hints=new Map([[main.publicId,[[changed.publicId,.9],[weak.publicId,.42]]]]);
+  const select=edited=>createRelatedGiftSelector([main,changed,fresh,weak],{},new Set([edited.publicId]));
+  assert.deepEqual(select(changed)(main,3,hints),[fresh]);
+  assert.deepEqual(select(main)(main,3,hints),[fresh]);
+  assert.deepEqual(select(fresh)(main,3,hints),[fresh,changed]);
+});
+
+test('one bounded read on concurrent detail misses, then back off and retry without loading a wrong-size body',async()=>{
+  let now=0,calls=0,bodies=0;
+  const read=createRelatedReader(()=>now);
+  const bucket={async get(key){
+    assert.equal(key,'catalog-v1/'+relatedKey);
+    if(++calls===1)return new Promise(()=>{});
+    return {size:32*1024*1024,async arrayBuffer(){bodies++;}};
+  }};
+  const first=read(bucket);
+  assert.equal(read(bucket),first);
+  assert.equal(await first,undefined);
+  assert.equal(await read(bucket),undefined);
+  assert.equal(calls,1);
+  now=60000;
+  assert.equal(await read(bucket),undefined);
+  assert.equal(calls,2);
+  assert.equal(bodies,0);
 });

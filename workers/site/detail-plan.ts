@@ -8,8 +8,9 @@ export interface DetailHint {
   ids:string[]; guides:string[]; digest:string; indexable:boolean; og?:string;
   initialPhotoIndex?:RuntimePageProps['initialPhotoIndex'];
 }
-// Bump when the precomputed routing, related, guide or photo decisions change.
-export const DETAIL_PLAN_FORMAT='detail-v2';
+// Bump for incompatible decisions or row shapes. The selector label is optional:
+// both old and new readers validate the same resolved products, IDs and expiry.
+export const DETAIL_PLAN_FORMAT='detail-v1';
 export type DetailCommon=Pick<RuntimePageProps,'version'|'poolSize'|'photoIndex'>;
 // Keep SQLite's JSON traversal bounded without indexing a row for every URL.
 export const BUCKETS=32;
@@ -39,7 +40,7 @@ export async function readDetailPlan(db:CatalogD1,slug:string,now:()=>number){
   const first=results[0];
   if(!first||results.length>4)return;
   const hint:DetailHint=JSON.parse(first.hint);
-  const {version,poolSize,photoIndex}:DetailCommon=JSON.parse(first.common_json);
+  const {version,poolSize,photoIndex,selector}:DetailCommon&{selector?:string}=JSON.parse(first.common_json);
   const rows=results.map(r=>validatePublicCatalogProduct(JSON.parse(r.public_display_json),new Date(now())));
   if(rows[0].slug!==slug||hint.ids.length!==rows.length||rows.some((p,i)=>p.publicId!==hint.ids[i]||p.eligibleUntil!==null)
     ||await runtimeDigest(JSON.stringify(rows))!==hint.digest||first.valid_before<=now())return;
@@ -50,5 +51,6 @@ export async function readDetailPlan(db:CatalogD1,slug:string,now:()=>number){
     version,poolSize,photoIndex,next:null,action:'/',guides:links,analytics:false,
     disclosures:{},photoSlots:Object.keys(hint.initialPhotoIndex?.products??{}),eligibleUntil:null,related,
     initialPhotoIndex:hint.initialPhotoIndex};
-  return {props,indexable:hint.indexable,og:hint.og,until:first.valid_before};
+  return {props,indexable:hint.indexable,og:hint.og,until:first.valid_before,
+    selector:selector==='blended'||selector==='local'?selector:'legacy'};
 }

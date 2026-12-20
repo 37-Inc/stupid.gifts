@@ -17,7 +17,7 @@ import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
 import {guides,createGuideSelector,guideSchema} from '../../static-site/lib/guides.ts';
 import {createRelatedGiftSelector,type RelatedCandidates} from '../../static-site/lib/related-gifts.ts';
-import {readRelatedCandidates,relatedKey} from './related-candidates.ts';
+import {createRelatedReader} from './related-candidates.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
 import {SHOW_PRIORITY_COUNT} from '../../static-site/lib/show-lineup.ts';
 import {buildGiftPageSchema} from '../../lib/gift-page-schema.ts';
@@ -173,7 +173,8 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   const common:DetailCommon={version,poolSize:random.length,photoIndex:photoShard?photoBase+'/photos.json':null};
   return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,
     get api(){return api??=buildApi();},
-    get related(){return related??=createRelatedGiftSelector(ranked,merchandising);}};
+    get related(){return related??=createRelatedGiftSelector(ranked,merchandising,
+      new Set(products.filter(p=>view.collections['/products/'+p.publicId]).map(p=>p.publicId)));}};
 }
 type Prepared=Awaited<ReturnType<typeof prepare>>;
 export async function pageOg(view:RuntimeCatalogView,props:RuntimePageProps,at:number){
@@ -281,7 +282,7 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
   let cached:{view:RuntimeCatalogView;collections:string;prepared:Promise<Prepared>;until:number}|undefined;
   // A new head, staff edit or overlay expiry gives the reader a new view.
   const searches=new WeakMap<RuntimeCatalogView,ReturnType<typeof createCatalogSearch<RuntimeSiteEnv>>>();
-  let related:RelatedCandidates|undefined;
+  const readRelated=createRelatedReader(now);
   return{async fetch(request:Request,env:RuntimeSiteEnv,ctx?:RuntimeContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname;
     let catalogRevision:string|undefined;
@@ -329,7 +330,10 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
             const response=await renderPage({props,...detailMetadata(props.products[0],path,now),status:200,indexable},
               options,now,url,env.ENVIRONMENT==='production',og);
             if(hint.until>now()){
-              if(url.searchParams.get('utm_medium')==='qa')response.headers.set('X-Detail-Plan','hit');
+              if(url.searchParams.get('utm_medium')==='qa'){
+                response.headers.set('X-Detail-Plan','hit');
+                response.headers.set('X-Related-Selector',hint.selector);
+              }
               catalogRevision=props.catalogRevision;return finish(response);
             }
           }
@@ -401,12 +405,10 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
       }
       if(path.startsWith('/catalog/')||path.startsWith('/images/')||path.startsWith('/og/')||path.startsWith('/safe/')||path.startsWith('/data/'))return finish(json({error:'Not found'},404));
       // A normal cold detail-plan hit never reaches this fallback.
-      if(!related&&path.startsWith('/gifts/')&&p.bySlug.has(path.slice(7))){
-        related=await readRelatedCandidates(async()=>{
-          const object=await env.CATALOG_DATA?.get('catalog-v1/'+relatedKey);
-          return object?new Uint8Array(await object.arrayBuffer()):undefined;
-        })??new Map();
-      }
+      const pending=env.CATALOG_DATA&&path.startsWith('/gifts/')&&p.bySlug.has(path.slice(7))
+        ?readRelated(env.CATALOG_DATA):undefined;
+      if(pending)ctx?.waitUntil(pending);
+      const related=await pending;
       const value=page(path,view,p,now,related);
       if(path==='/random-gift'&&url.searchParams.has('gift')){value.status=404;value.indexable=false;value.props.kind='missing';}
       const og=await pageOg(view,value.props,now());
@@ -419,7 +421,10 @@ export function createRuntimeSite(options:RuntimeSiteOptions){
         }));
         if(Object.keys(photos).length)value.props.initialShowPhotos=photos;
       }
-      return finish(await renderPage(value,options,now,url,env.ENVIRONMENT==='production',og));
+      const response=await renderPage(value,options,now,url,env.ENVIRONMENT==='production',og);
+      if(value.props.kind==='product'&&url.searchParams.get('utm_medium')==='qa')
+        response.headers.set('X-Related-Selector',related?'blended':'local');
+      return finish(response);
     }catch(error){
       const message=error instanceof Error?error.message:'',errorCode=/^(?:runtime_catalog|runtime_app|runtime_site)_[a-z0-9_]{1,80}$/.test(message)?message:'runtime_site_unavailable';
       console.error(JSON.stringify({state:'runtime_site_error',errorCode}));

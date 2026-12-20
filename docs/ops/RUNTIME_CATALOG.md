@@ -87,6 +87,54 @@ assets, not a promise of end-to-end GitHub/provider latency. Measure the first
 actual scheduled data publication separately; local tests are not billing or
 unattended-cycle acceptance.
 
+## Related gifts
+
+Only current, displayable gifts can supply a card. The selector scores
+title and humor-tag matches, optionally adding up to six saved neighbors.
+It picks up to three distinct displayed names and variant groups, including
+the source gift in both exclusions. New gifts use local matches immediately.
+Staff edits invalidate the plan and suppress old hints in both directions
+for affected gifts. A removed gift cannot be revived by the map.
+
+**Rollout.** No backfill, schema migration or new schedule. Deploy the app
+through the usual release workflow. The existing catalog writer resolves all
+winners on the next genuine publication, staging 32 disposable buckets for
+the next head. The v1 row shape, digest, receipt and expiry checks stay in
+place in either release order. During the transition a valid cold plan can
+show previous choices while the full renderer uses the new selector.
+
+- Verify both release identities, then check representative product HTML
+  with `?utm_medium=qa`. `X-Detail-Plan: hit` means a cold lookup served the
+  page without reading the catalog or map from R2. `X-Related-Selector`
+  identifies the selector available to that rendering (`legacy`, `local` or
+  `blended`), not whether a specific neighbor won. After publication check
+  a blended hit and a full render for distinct, listed choices. Compare the
+  same page and head. A recently edited page may have no plan.
+- A missing, invalid or slow map falls back to local ranking. The publisher
+  tries a single optional S3 GET with a two-second timeout. A Worker shares
+  a size-checked, digest-pinned read across full detail renders, waits at
+  most 100 ms for the optional input and backs off for one minute on failure.
+- **Rollback.** Revert the selector and publisher changes on main and deploy
+  the reverted app. Existing v1 decisions remain readable until the next
+  standard publication replaces them. If they must stop immediately, disable
+  `DETAIL_PLAN_ENABLED` on the reverted app, accepting slower cold renders,
+  then restore it after a verified replacement publication. Never overwrite
+  buckets or rewind a catalog head to roll back recommendations.
+
+**Refresh.** The separately pinned map records public IDs and scores only.
+It cannot detect every underlying copy change. Review coverage and sampled
+matches after substantial catalog or copy changes. Compare old and proposed
+selectors on the same ranked listing, including full rows, repeated card
+names, current topic matches, held IDs and time to select across all pages.
+These offline checks do not measure clicks or sales. If a refresh is useful,
+run `buildRelatedCandidates` in `scripts/catalog/related-candidates.ts` once
+offline with one verified current serving vector per listed public ID and
+the corresponding product IDs. Review results. Stage only the JSON plus a
+newline at `catalog-v1/public-related/<sha256>.json` in private catalog R2.
+Read back the exact bytes before updating `relatedDigest` and `relatedBytes`
+in `workers/site/related-candidates.ts`. Keep the previous object for rollback.
+Do not publish vectors, product copy or private receipts.
+
 ## Admin boundary
 
 See [CONTENT_ADMIN.md](CONTENT_ADMIN.md). The verified path-only staff Access
