@@ -95,8 +95,10 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   assert.equal(f.lookups.length,before,'Compatible app builds must not load the whole catalog');
   const query=await get(path+'?q=offline');
   assert.equal(fast.headers.get('X-Detail-Plan'),null);
+  assert.equal(fast.headers.get('X-Related-Selector'),null);
   const head=await get(path+'?utm_medium=qa','HEAD');
   assert.equal(head.headers.get('X-Detail-Plan'),'hit');
+  assert.equal(head.headers.get('X-Related-Selector'),'local');
   assert.equal(head.body,null);
   assert.equal(query.headers.get('X-Robots-Tag'),'noindex, follow');
   assert.equal(f.lookups.length,before);
@@ -109,12 +111,30 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   assert.deepEqual(props.photoSlots,[base,...props.related].map(p=>p.id));
   assert.ok(props.photoSlots.length<=4);
   assert.equal((html.match(/data-analytics-context="gift_related"/g)??[]).length,props.related.length);
+  // Same v1 rows in either deployment order. A previous reader ignores the
+  // extra label. A new app accepts old unlabeled decisions until the next head.
+  const header=await db.prepare("SELECT common_json FROM catalog_detail_plan LIMIT 1").first();
+  assert.equal(JSON.parse(header.common_json).format,'detail-v1');
+  const hints=new Map([[base.publicId,[[f.products[59].publicId,0.9]]]]);
+  await db.batch(await detailPlanStatements(db,view,at,hints));
+  const blended=await get(path+'?utm_medium=qa');
+  assert.equal(blended.headers.get('X-Detail-Plan'),'hit');
+  assert.equal(blended.headers.get('X-Related-Selector'),'blended');
+  assert.equal((await check()).props.related[0].publicId,f.products[59].publicId);
+  await db.batch(plans);
+  await db.exec("UPDATE catalog_detail_plan SET common_json=json_remove(common_json,'$.selector')");
+  const legacy=await get(path+'?utm_medium=qa');
+  assert.equal(legacy.headers.get('X-Detail-Plan'),'hit');
+  assert.equal(legacy.headers.get('X-Related-Selector'),'legacy');
+  assert.equal(await legacy.text(),html);
+  assert.equal(f.lookups.length,before,'Neither valid plan generation reads the whole catalog or neighbor map');
   // Both unversioned and newer plans must fall back to the normal renderer.
   await db.exec("UPDATE catalog_detail_plan SET common_json=json_remove(common_json,'$.format')");
   assert.equal(await check(),undefined);
   await db.exec("UPDATE catalog_detail_plan SET common_json=json_set(common_json,'$.format','future-format')");
   const fallback=await get(path+'?utm_medium=qa');
   assert.equal(fallback.headers.get('X-Detail-Plan'),null);
+  assert.equal(fallback.headers.get('X-Related-Selector'),'local');
   assert.ok(f.lookups.length>before);
   assert.equal(html,await fallback.text());
   await db.batch(plans);
@@ -471,6 +491,7 @@ test('one runtime correction reaches cards, detail, real keyword search and show
   f.collections.push({name:'/products/'+p.publicId,revision:1,payload_json:JSON.stringify({title:'Corrected pineapple handset',description:'A wired retro handset.'})});
   const detail=await(await f.request('/gifts/'+p.slug)).text();assert.match(detail,/Corrected pineapple handset/);assert.match(detail,/A wired retro handset/);
   assert.doesNotMatch(detail,/A cleared offline desk toy description 1\./);
+  assert.equal(f.lookups.some(key=>key.includes('/public-related/')),false,'An edited gift cannot use saved neighbors');
   const cards=await(await f.request('/api/catalog-gifts?ids='+p.publicId+'&view=cards')).json();assert.equal(cards.products[0].title,'Corrected pineapple handset');
   const search=await(await f.request('/api/search-products?q=pineapple')).json();assert.ok(JSON.stringify(search).includes('Corrected pineapple handset'));
   assert.match(await(await f.request('/h')).text(),/Corrected pineapple handset/);

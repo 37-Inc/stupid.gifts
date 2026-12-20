@@ -83,7 +83,7 @@ test("detail route expiry follows newly matched related gifts, not the old first
   const prototype = snapshot.products[0];
   snapshot.products = Array.from({length: 5}, (_, i) => ({ ...prototype,
     id: `related-${i}`, publicId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-    slug: `related-${i}`, title: i === 0 || i === 4 ? "Grumpy frog statue" : `Different object ${i}`,
+    slug: `related-${i}`, title: i === 0 ? "Grumpy frog statue" : i === 4 ? "Garden frog statue" : `Different object ${i}`,
     humorTags: i === 0 || i === 4 ? ["frog-lovers"] : [],
     eligibleUntil: i === 4 ? "2026-10-21T00:00:00.000Z" : prototype.eligibleUntil,
   }));

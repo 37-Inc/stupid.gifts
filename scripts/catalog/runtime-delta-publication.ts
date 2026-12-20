@@ -116,7 +116,7 @@ export async function prepareRuntimeDeltaPublication(input:{db:CatalogD1;store:C
   if(staged.detailPlan){
     const {stageDetailPlan}=await import('./compact-projection/detail-plan.ts');
     await stageDetailPlan(input.db,input.owner,exported.data,exported.dataSha256,exported.publicSnapshotSha256,
-      {...assembled.snapshot,products:presented},input.now.getTime());
+      {...assembled.snapshot,products:presented},input.now.getTime(),input.store);
   }
   const request={schemaVersion:1 as const,environment:input.owner.environment,sourceRevision:assembled.snapshot.catalogRevision,
     sourceDigest:packet.receipt.snapshot_sha256,codeSha:input.codeSha,priorReleaseId:input.previous.releaseId,

@@ -242,6 +242,10 @@ Native1536 and derived1024 delivery reuse the same saved embedding; no second
 generation or manual seed edit. Changed text gets its own correct binding; never
 relabel old vectors. No blanket rebuild or repeated paid smoke/load tests.
 
+Related gifts use current titles and tags plus optional, precomputed neighbors.
+No model or Vectorize calls run for these suggestions. See the
+[rollout, verification and rollback](RUNTIME_CATALOG.md#related-gifts).
+
 Campaign metadata is optional. Read [CAMPAIGN_DIGEST.md](CAMPAIGN_DIGEST.md): raw
 research exports are leads, not video/payback scores or website participation
 proof. Joins/content submissions stay manual. Only fresh accepted, active, exact

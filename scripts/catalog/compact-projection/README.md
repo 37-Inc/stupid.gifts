@@ -61,9 +61,11 @@ buckets are harmless: the normal catalog renderer remains authoritative.
 
 The production app deployment sets `DETAIL_PLAN_ENABLED=true` unless already
 disabled. A missing, expired or incompatible plan uses the normal renderer.
-The publisher commit is provenance, not the compatibility check. Bump
-`DETAIL_PLAN_FORMAT` when changing the saved decisions or how they are read.
-Old unversioned buckets fall back until the next normal publication. Verify
+The publisher commit identifies provenance. Bump `DETAIL_PLAN_FORMAT`
+when readers cannot safely use previous decisions. The optional
+[related selector label](../../../docs/ops/RUNTIME_CATALOG.md#related-gifts)
+keeps v1 compatible in both directions. Old unversioned buckets fall back
+until the next normal publication. Verify
 the receipt and HTML parity including photo deadlines. A cold product request
 with `utm_medium=qa` returns `X-Detail-Plan: hit` only on actual use. A warm
 renderer can serve the page without a lookup. Set the binding to `false`

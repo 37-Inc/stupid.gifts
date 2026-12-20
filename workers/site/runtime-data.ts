@@ -7,7 +7,7 @@ import {runtimePresentation} from '../../lib/catalog/runtime-presentation.ts';
 
 /** Read-only structural R2 binding. No object key comes from an HTTP caller. */
 export interface RuntimeCatalogBucket {
-  get(key:string):Promise<{arrayBuffer():Promise<ArrayBuffer>;body?:ReadableStream}|null>;
+  get(key:string):Promise<{size?:number;arrayBuffer():Promise<ArrayBuffer>;body?:ReadableStream}|null>;
 }
 export interface RuntimeCatalogEnv {DB?:CatalogD1;CATALOG_DATA?:RuntimeCatalogBucket;RUNTIME_CATALOG_ENABLED?:string}
 export interface RuntimeContext {waitUntil(task:Promise<unknown>):void}

@@ -5,6 +5,8 @@ on:
     paths:
       - '.nvmrc'
       - 'tests/node-runtime.test.mjs'
+      - 'tests/related-candidates.test.mjs'
+      - 'tests/static-site-presentation.test.mjs'
       - '.github/workflows/catalog-core.yml'
       - 'scripts/catalog/**'
       - 'scripts/ops/**'
@@ -77,7 +79,7 @@ jobs:
             tests/catalog-d1-write-rest.test.mjs tests/catalog-maintenance-d1.test.mjs tests/catalog-product-rows.test.mjs \
             tests/catalog-daily-operator.test.mjs tests/catalog-publication-recovery-budget.test.mjs \
             tests/catalog-telemetry-d1.test.mjs tests/catalog-exact-admission.test.mjs \
-            tests/catalog-workspace-successor.test.mjs &
+            tests/catalog-workspace-successor.test.mjs tests/related-candidates.test.mjs tests/static-site-presentation.test.mjs &
           full=$!
           failed=0
 
