@@ -172,14 +172,14 @@ test(
   { skip: !fs.existsSync(new URL("out/index.html", root)) },
   () => {
     const hub = fs.readFileSync(new URL("out/gift-guides.html", root), "utf8");
-    assert.equal(schemas(hub)[0].mainEntity.numberOfItems, 43);
+    const availablePaths = [];
     for (const guide of guides) {
-      assert.ok(hub.includes(`href="/gift-guides/${guide.slug}"`));
       const html = fs.readFileSync(
         new URL(`out/gift-guides/${guide.slug}.html`, root),
         "utf8",
       );
       const selected = selectGuideProducts(exportSnapshot, guide);
+      if (selected.length) availablePaths.push(`/gift-guides/${guide.slug}`);
       const graph = schemas(html)[0]["@graph"];
       const list = graph.find((item) => item["@type"] === "ItemList");
       assert.equal(list.numberOfItems, selected.length);
@@ -198,6 +198,16 @@ test(
           selected.some((p) => p.id === product.id),
         );
     }
+    const directory = schemas(hub)[0].mainEntity;
+    assert.equal(directory.numberOfItems, availablePaths.length);
+    assert.deepEqual(
+      directory.itemListElement.map((item) => new URL(item.url).pathname),
+      availablePaths,
+    );
+    assert.deepEqual(
+      Array.from(hub.matchAll(/href="(\/gift-guides\/[^"]+)"/g), (match) => match[1]),
+      availablePaths,
+    );
     assert.equal(fs.existsSync(new URL("out/gifts.html", root)), false);
     assert.equal(fs.existsSync(new URL("out/gifts/page/", root)), false);
     assert.equal(fs.existsSync(new URL("out/weird-gift-index.html", root)), false);
