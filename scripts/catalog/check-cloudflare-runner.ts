@@ -48,8 +48,14 @@ export async function resolveReadToken(ref:KeychainReference, run=promisify(exec
   if (!/^goose\.gifts\.[a-zA-Z0-9._:/-]{1,150}$/.test(ref.service)
     || !/^[a-zA-Z0-9][a-zA-Z0-9._@:/-]{0,199}$/.test(ref.account)) throw new Error('runner_check_keychain_reference');
   try {
-    const result=await run('/usr/bin/security',['find-generic-password','-s',ref.service,'-a',ref.account,'-w'],
-      {encoding:'utf8',timeout:3000,maxBuffer:8192});
+    // Keep historical run configurations usable without restoring login Keychain duplicates.
+    const field=ref.account!=='goose.gifts'?undefined:
+      ref.service==='goose.gifts.AMAZON_CREATORS_CREDENTIAL_ID'?'credential-id':
+      ref.service==='goose.gifts.AMAZON_CREATORS_CREDENTIAL_SECRET'?'credential-secret':undefined;
+    const options={encoding:'utf8' as const,timeout:3000,maxBuffer:8192};
+    const result=field
+      ? await run(homedir()+'/.local/bin/icloud-keychain',['get','--sync','--raw','amazon-creators.'+field,'shared-us'],options)
+      : await run('/usr/bin/security',['find-generic-password','-s',ref.service,'-a',ref.account,'-w'],options);
     const token=String(result.stdout).trim();
     if (!token || token.length>4096 || /[^\x21-\x7e]/.test(token)) throw new Error();
     return token;

@@ -69,7 +69,7 @@ the historical Drizzle baseline has been repaired separately.
 `);
     return;
   }
-  if (!process.env.POSTGRES_URL) throw new Error('POSTGRES_URL is required. Run scripts/ops/pull-env.sh first.');
+  if (!process.env.POSTGRES_URL) throw new Error('Set POSTGRES_URL from the approved project environment for this operation.');
 
   const before = await schemaReceipt();
   const migrations = migrationPaths.map((migrationPath) => ({

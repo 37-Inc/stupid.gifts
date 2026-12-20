@@ -12,6 +12,31 @@ local seed. Candidate review uses the same cumulative factual-copy/visibility
 projection as public pages. Explicitly reviewed duplicate-design groups may
 appear only once in an edition; there are no inferred keyword/category gates.
 
+## Is the homepage actually changing?
+
+An edition stays stable across reloads. Opening the site twice, or seeing a
+new catalog release ID, does not test the editor. A photo refresh can change
+which gifts are visible without changing the saved selection.
+
+1. Match the original morning slot to its preparation result, applied
+   `/collections/homepage` revision and public opening. Separate no dispatch,
+   fallback to last good, saved but not published, a staff edit and a
+   [recovered publication](RUNTIME_DELTA_PUBLICATION.md#diagnosing-a-stalled-publication).
+   Never force a new selection just to measure it.
+2. Compare **visible IDs** in today's first 8 and 24 against **all 24** from
+   the previous Pacific close. Count each gift absent from that prior set,
+   not a familiar gift that moved. Record unavailable substitutions, repeated
+   designs and photo quality. Without a prior close the change is unknown.
+3. For rotation overlap use the actual saved format. Before #515, six weekly
+   favorites occupied positions 1, 2, 5, 9, 14 and 20; the other 18 rotated.
+   New editions use four moving favorites and 20 rotations. Report both
+   denominators during a transition. Roughly 4 fresh in the first 8 and
+   10–12 in the first 24 are review targets, not quotas.
+
+Evaluate the result with [homepage-attributed exits per 100 visits](../SEARCH_ANALYTICS.md)
+when measurable. Freshness is useful when people see different **good** jokes,
+not when an underexposed product displaces a stronger one.
+
 ## Candidate pool and editorial judgment
 
 The hosted editor uses the selection rules below automatically. The local
@@ -59,13 +84,12 @@ per-item payout feed here, so neither sticker price, raw clicks nor guessed
 earnings earns a boost. No paid pins until there is an actual deal; no change
 to staff ordering or `/h`.
 
-The hosted preparation log reports curated, already curated or last good; for
-a fresh selection it counts prior rotation repeats and rotation gifts found
-only by the 72-item sweep. A saved selection is not proof of publication. After
-merge compare five normally published editions with the Nov 25–28 baseline
-(16, 16, 17, 18 of 18 repeats), inspect the jokes in the opening rows, and check
-QA-excluded homepage-attributed retailer clicks per 100 homepage visits when
-available. No minimum turnover; a great repeat beats weak filler.
+The hosted preparation log reports curated, already curated or last good. For
+a fresh selection it counts prior rotation repeats and gifts found only by
+the 72-item sweep. Neither count measures shopper impressions.
+
+> Historical comparison: the Nov 25–28, 2026 baseline for the original
+> five-edition review was 16, 16, 17 and 18 repeats out of **18** rotations.
 
 Review the supplied photos and short descriptions. The temporary preview is
 localhost-only and closes after ten minutes; it stores no photo or supplier body.
@@ -93,14 +117,16 @@ Save the choice using:
 
 `npm run catalog:homepage -- select '<JSON>'`
 
-Pass just the inner `edition` object from the [staff API example](CONTENT_ADMIN.md#routes)
-with the Pacific day and catalog IDs for four weekly favorites and 20 daily picks.
+Pass only the inner `edition` object from the [staff API example](CONTENT_ADMIN.md#routes).
+Use `schemaVersion` 1, the Pacific date (`YYYY-MM-DD`) for `day`, four weekly
+favorite IDs in `anchors` and 20 daily pick IDs in `rotation`.
+
 The helper validates membership/photos against the accepted public revision
 and atomically saves an ID-only private draft. Preparation then pins its value;
 editing the draft cannot change an already-prepared run. No owner approval is needed
 for this ordinary editorial selection. `already_curated` is a healthy retry.
-Current-run Monday admissions enter the editorial pool after acceptance, for
-the following edition; unaccepted/private candidates are never promoted.
+New admissions enter the editorial pool only after acceptance, for a later
+edition; unaccepted/private candidates are never promoted.
 
 Then run the normal `prepare`, `start`, agent `review`, and `publish` sequence.
 Preparation pins the saved edition into the existing publication config. Build,
@@ -110,14 +136,17 @@ saves the last good ID-only edition next to the normal catalog receipt.
 
 ## Fallback and scope
 
-The morning editor reviews up to 100 older public names per day, including
-complete but generic retailer titles. It selects once, then runs up to two
-independent batches of 50 through the same saved draft and review steps.
+The morning editor shares up to 100 reviews between older public names and
+[weak subtitles](CATALOG_QUALITY_AND_MERCHANDISING.md#diagnosing-a-bad-card).
+Since #510, at most ten of those slots go to subtitle candidates. A gift
+needing both edits counts once. A subtitle edit preserves the approved title.
+The editor selects once, then runs up to two independent batches of 50
+through the same saved draft and review steps.
 They run in sequence because they share a journal. A failed batch does not
-discard its sibling. Up to ten of those slots can include weak subtitles.
-A gift needing both edits takes one slot. A subtitle edit must preserve a
-previously reviewed name. Intake, repair and independent review name the object
+discard its sibling. Intake, repair and independent review name the object
 and its distinguishing joke without seller keywords or invented details.
+Check the rendered card and the saved repair separately. A display fallback
+can change what shoppers see without changing the saved copy.
 
 Priority: today's opening and show picks, the historical click seed, clipped
 names, then recently checked products (longer names first within a day).

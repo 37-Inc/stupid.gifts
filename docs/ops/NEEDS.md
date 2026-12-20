@@ -308,10 +308,8 @@ you'd rather get real email/Slack from me, connect a connector at
 - 2026-07-01: Full operating authorization (merge, deploy, daily autonomy,
   weekly check-ins, escalate when urgent/blocked).
 - 2026-07-01: Daily Codex automation `goose-gifts-daily-ops` created and
-  active. GitHub branch push/PR/merge path verified via PR #14. `VERCEL_TOKEN`
-  stored as a GitHub repo secret and in local operator stores (macOS Keychain
-  plus `$HOME/.codex/secrets/goose.gifts/vercel-token`); `pull-env.sh` can
-  bootstrap from those stores without the token being in the repo.
+  active. GitHub branch push/PR/merge path verified via PR #14. The historical
+  Vercel credential bootstrap was later retired on the Studio.
 - 2026-08-02: Google Search Console access for
   `https://www.goose.gifts/` uses the Full non-owner Portfolio Search Operator
   `portfolio-search-reader@thirty-seven-search-ops.iam.gserviceaccount.com`

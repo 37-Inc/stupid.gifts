@@ -1,5 +1,25 @@
 import type { Product } from './types';
 
+function etsyHeader(): string {
+  const key = process.env.ETSY_API_KEY;
+  const secret = process.env.ETSY_SHARED_SECRET;
+  if (key && secret) return key + ':' + secret;
+  if (key && !secret && /^[^:]+:[^:]+$/.test(key)) return key;
+  if (key || secret || process.platform !== 'darwin' || process.env.CI) {
+    throw new Error('Incomplete Etsy credentials');
+  }
+  const read = (service: string) => {
+    const value = process.getBuiltinModule('node:child_process')!.execFileSync(
+      process.getBuiltinModule('node:os')!.homedir() + '/.local/bin/icloud-keychain',
+      ['get', '--sync', '--raw', service, 'goose.gifts'],
+      { encoding: 'utf8', timeout: 5000, maxBuffer: 8192, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    if (!/^[!-~]{1,4096}$/.test(value) || value.includes(':')) throw new Error('Invalid Etsy item');
+    return value;
+  };
+  return read('etsy.api-key') + ':' + read('etsy.shared-secret');
+}
+
 interface EtsySearchParams {
   keywords: string;
   minPrice: number;
@@ -38,7 +58,7 @@ export async function searchEtsyProducts(
   try {
     const response = await fetch(url, {
       headers: {
-        'x-api-key': process.env.ETSY_API_KEY!,
+        'x-api-key': etsyHeader(),
       },
     });
 
@@ -75,8 +95,8 @@ export async function searchEtsyProducts(
     );
 
     return products.filter((product): product is Product => Boolean(product?.imageUrl && product.affiliateUrl));
-  } catch (error) {
-    console.error('Etsy search error:', error);
+  } catch {
+    console.error('Etsy credentials or search unavailable');
     return [];
   }
 }

@@ -73,3 +73,9 @@ Operational docs live in `docs/ops/`. Start with `docs/ops/RUNBOOK.md`,
 Stupid Gifts participates in affiliate programs including Amazon Associates. We
 earn commissions from qualifying purchases made through links at no additional
 cost to shoppers.
+
+## Local catalog credentials
+
+On macOS the local catalog tools read Amazon Creators and Etsy credentials through the iCloud Keychain CLI. Keep values out of dotenv files, logs and Git. Hosted jobs use their own scoped credentials.
+
+Run `npm run catalog:keychain` on the Mac to check access to the four Amazon Creators fields without revealing values or contacting Amazon. The check never seeds credentials. A successful check confirms local readability only.

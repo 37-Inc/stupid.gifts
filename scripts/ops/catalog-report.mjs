@@ -62,7 +62,7 @@ async function main(argv = process.argv.slice(2)) {
     printHelp();
     return;
   }
-  if (!process.env.POSTGRES_URL) throw new Error('POSTGRES_URL is required. Run scripts/ops/pull-env.sh first.');
+  if (!process.env.POSTGRES_URL) throw new Error('Set POSTGRES_URL from the approved project environment for this operation.');
 
   let runId = options.runId;
   const requestedSingleRun = Boolean(options.latest || options.manualReview);

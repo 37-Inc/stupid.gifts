@@ -1,5 +1,40 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-18 — Milestones behind the current system
+
+Start with the [project index](../../README.md#how-stupid-gifts-works). These are milestones, not
+a live status page or permission to repeat migrations. Earlier entries retain
+the names, limits and operational assumptions of their time.
+
+- **October:** Goose became Stupid Gifts. Preserve the old redirects, product
+  identity, URLs, content and recovery evidence. Cloudflare serves a prepared
+  catalog; the former Vercel/Neon app and on-demand bundle generator are not
+  production fallbacks to start. The historical setup in HANDOFF is obsolete.
+- **November:** [#416](https://github.com/37-Inc/stupid.gifts/pull/416) separated
+  deploys, catalog data and staff edits. Clock fixes #428/#430 kept the original
+  slot identity even on delayed wakes. [Short publication](RUNTIME_DELTA_PUBLICATION.md)
+  (#458) kept one serialized commit without making each admission wait for
+  discovery, a site rebuild, search visibility or cleanup.
+- **December 10–13:** #495 addressed search cancellations; #496–498 addressed
+  homepage fallback, discovery variety and duplicate accounting work. Compact
+  editions reuse unchanged product bodies; compaction was a separate, guarded
+  operation, not an automatic migration. #505 improved topical search and
+  added an offline comparison, **not** a smaller live index. #507 reused
+  compatible product lookups across app releases.
+- **December 13–16:** #509 made cards single links. #510 shares existing
+  title-review batches with weak subtitles rather than rewriting all products.
+  #511 added verification markup, not proof of indexing. #513 added the
+  [aired dog-wig pick](https://stupid.gifts/howies-picks#rick-glassman).
+- **December 17:** Reviewing 821 operations exceeded the 512 KiB read limit.
+  Once #514 paged the reads, expired temporary inputs exposed a second issue.
+  #516 enabled [supervised recovery](https://github.com/37-Inc/stupid.gifts/actions/runs/50222655578)
+  without repeating ingestion. This was not a second discovery batch or an
+  unattended morning success. See [recovery checks](RUNTIME_DELTA_PUBLICATION.md#diagnosing-a-stalled-publication).
+  #515 changed **new** [homepage editions](HOMEPAGE_EDITOR.md)
+  from six fixed favorites and 18 rotations to four moving favorites and 20
+  rotations. Historic editions keep their order. Verify turnover after a
+  newly generated edition, not a recovery, reload or photo refresh.
+
 ## 2026-12-09 — Weekly campaign review buffer (roadmap-mt1gp)
 
 [owner+codex] Allow ten days from original evidence for the ranking

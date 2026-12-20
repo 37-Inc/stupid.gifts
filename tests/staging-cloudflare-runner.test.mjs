@@ -235,3 +235,19 @@ test('CLI import/help/execute refusal cannot call a provider, bootstrap secrets 
     assert.equal(error.status,1);assert.equal(error.stdout,'');assert.match(error.stderr,/execution is unavailable/);return true;
   });
 });
+
+test('only exact local Amazon refs map to iCloud, without login fallback', async () => {
+  for (const [suffix, field] of [['ID', 'credential-id'], ['SECRET', 'credential-secret']]) {
+    const ref = { service: 'goose.gifts.AMAZON_CREATORS_CREDENTIAL_' + suffix, account: 'goose.gifts' };
+    const calls = [];
+    const token = await resolveReadToken(ref, async (...args) => { calls.push(args); return { stdout: 'fixture' }; });
+    assert.equal(token, 'fixture');
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0][0].endsWith('/.local/bin/icloud-keychain'));
+    assert.deepEqual(calls[0][1], ['get', '--sync', '--raw', 'amazon-creators.' + field, 'shared-us']);
+    let attempts = 0;
+    await assert.rejects(resolveReadToken(ref, async () => { attempts++; throw new Error('private'); }),
+      /^Error: runner_check_keychain_unavailable$/);
+    assert.equal(attempts, 1);
+  }
+});

@@ -1,5 +1,45 @@
 # Stupid Gifts — One product view, better discovery
 
+## Diagnosing a bad card
+
+Aim for a recognizable object and the detail that makes it funny. Use ordinary
+search words, not a merchant keyword list. The subtitle should explain what the
+photo doesn't, without repeating the name, suggesting a generic recipient or
+inventing a feature. Keep one factual version across cards, detail, Surprise Me,
+guides and search. A long article isn't required.
+
+1. For the **same ID**, compare the stored text, approved presentation and
+   rendered text. A literal ellipsis in a source name needs supported copy;
+   a complete name cut at punctuation may be `shortProductName` in
+   [product presentation](../../static-site/lib/product-presentation.ts).
+   If the DOM contains the whole name but the screen doesn't, inspect layout.
+   Re-enriching the listing won't fix either display problem.
+2. Fix repeatable issues at intake and in the [shared repair queue](HOMEPAGE_EDITOR.md#fallback-and-scope).
+   Keep a good name when only the subtitle is weak. Prefer a deferral to a
+   guessed detail. Respect manual and staff edits; a stock check isn't a new
+   editorial approval. Check review eligibility, source fingerprint and saved
+   outcome before assuming an item was skipped. Two groups of 50 bound cost,
+   not the number of successful changes. Do not divide the whole backlog by
+   100 to promise a completion date.
+3. For a wrong or blank image, verify variant, publication and
+   [photo eligibility](RUNTIME_CATALOG.md#checking-a-missing-photo) separately.
+   Preserve the canonical URL, original evidence and holds. Recheck the
+   visible name, description, image and destination together.
+
+## Comparing search results
+
+Protect literal product and topic matches before comparing humor or commercial
+value. A generic humor word shouldn't drown out the subject of “funny golf
+gifts.” Use [the editor](HOMEPAGE_EDITOR.md) for browse variety and
+[the campaign contract](CAMPAIGN_DIGEST.md) for qualifying close calls.
+Neither can turn a weak match into a good search result.
+
+## Historical design and baseline — November 2026
+
+The following records the original problems, proposals and rollout order.
+For current delivery and how to evaluate smaller vectors, see
+[search coverage](RUNTIME_CATALOG.md#evaluating-search-and-storage).
+
 Owner-approved implementation in PR350, November5,2026. Shared-copy backfill,
 hybrid ranking, optional merchandising and the manual Slack digest use
 [this operating contract](CAMPAIGN_DIGEST.md). Reuse the existing description
