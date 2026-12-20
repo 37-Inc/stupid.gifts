@@ -59,6 +59,25 @@ test('only settled results survive edits; explicit submit, repeated submit and s
   assert.equal(t.sent.length, 3, 'a genuinely new interaction can repeat the same topic');
 });
 
+test('submitting the current automatic search settles exactly one observation before or after its response', () => {
+  for (const when of ['pending', 'ready', 'settled']) {
+    const t = tracker();
+    t.instance.begin('cat');
+    if (when === 'pending') t.instance.submit();
+    t.instance.complete(2);
+    if (when === 'settled') t.tick();
+    if (when === 'ready') assert.equal(t.sent.length, 0);
+    if (when !== 'pending') t.instance.submit();
+    assert.equal(t.sent.length, 1);
+    t.instance.submit(); t.tick(); t.instance.select(1);
+    assert.deepEqual(t.sent.map(row => [row.id, row.selectedRank]), [['1', null], ['1', 1]]);
+  }
+  const t = tracker();
+  t.instance.begin('cat'); t.allow(false); t.instance.complete(2);
+  t.allow(true); t.instance.submit(); t.tick();
+  assert.equal(t.sent.length, 0, 'an opted-out completion cannot be revived');
+});
+
 test('a click can settle results early; errors are not empty results; dispose cancels timers', () => {
   const t = tracker();
   t.instance.begin('cat'); t.instance.complete(2); t.instance.select(1); t.tick();
