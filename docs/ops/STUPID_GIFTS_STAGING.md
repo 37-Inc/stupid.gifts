@@ -330,8 +330,9 @@ launch checks remain open; see the sections below and canonical Beads.
 
 ## Build and deployment
 
-Use Node 22. Refresh source credentials using the runbook; never copy the
-Postgres, Amazon or personal provider keys into the public snapshot.
+Use the Node.js version from the checkout's `.nvmrc`. Refresh source credentials
+using the runbook. Never copy Postgres, Amazon or personal provider keys into
+the public snapshot.
 
 ```sh
 CATALOG_SNAPSHOT_PATH=/absolute/private/cohort/catalog.snapshot.json \

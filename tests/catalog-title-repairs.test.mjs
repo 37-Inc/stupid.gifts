@@ -17,6 +17,7 @@ const description='A book teaching how to draw optical illusions.';
 const product=(id='book')=>({id,slug:id,title:'The Art of Drawing Optical Illusions: More ...',description,eligibleUntil:null});
 const empty=()=>({schemaVersion:1,reviews:{},attempts:{}});
 const review=p=>({id:p.id,sourceTitle:p.title,sourceDescription:p.description,displayTitle:'The Art of Drawing Optical Illusions'});
+const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 async function runtime(t){
   const base=await realpath(await mkdtemp(path.join(os.tmpdir(),'title-repairs-')));
   t.after(()=>rm(base,{recursive:true,force:true}));
@@ -177,19 +178,55 @@ test('restart before saving the daily result reuses both batches of draft and re
   assert.equal((await repairTitleQueue(options)).approved,51);
   assert.deepEqual(calls,[['title-draft',50],['title-review',50],['title-draft',1],['title-review',1]]);
 });
-test('one reconsideration requires the exact deferred identities and facts, preserving other holds and prior evidence',async t=>{
-  const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+test('new plans never reopen unchanged deferrals, even with the old fingerprint option',async t=>{
   const p=product(),source=digest([p.title,p.description]),reconsider=digest([[p.id,source]]);
   const state={...empty(),attempts:{book:source,unlisted:source}},db=database(t,[p]);
   const plan=await titleRepairPlan({db,revision:'accepted',state,reconsider});
-  assert.equal(plan.reopened,1);assert.equal(plan.deferred,0);assert.equal(plan.products[0].id,p.id);
-  assert.deepEqual(plan.state.attempts,{unlisted:source});
-  assert.equal(state.attempts.book,source);
-  const held=await titleRepairPlan({db,revision:'accepted',state,reconsider:digest([['other',source]])});
-  assert.equal(held.attention,'title_reconsider_scope_changed');
-  assert.equal(held.reopened,0);assert.equal(held.deferred,1);assert.deepEqual(held.products,[]);
-  const next=await titleRepairPlan({db,revision:'accepted',state});
-  assert.equal(next.reopened,0);assert.equal(next.deferred,1);assert.deepEqual(next.products,[]);
+  assert.deepEqual(plan,{state,remaining:0,deferred:1,products:[]});
+  assert.deepEqual(state.attempts,{book:source,unlisted:source});
+  const changed={...p,description:'Instructions for drawing optical illusions with colored pencils.'};
+  const next=await titleRepairPlan({db:database(t,[changed]),revision:'accepted',state});
+  assert.deepEqual(next.products.map(p=>p.id),['book']);
+});
+test('December 8 gets ordinary planning unless a historical plan already exists',async t=>{
+  const day='2026-12-08',db=database(t,[]);
+  const fresh=await repairTitleQueue({runtime:await runtime(t),day,db,revision:'accepted'});
+  assert.equal(fresh.attention,undefined);
+  const r=await runtime(t);
+  const plan={previous:null,state:empty(),reopened:0,remaining:0,deferred:0,products:[],attention:'title_reconsider_scope_changed'};
+  await r.state.put(path.join(r.care,'title-repairs',day,'plan.json'),plan);
+  assert.equal((await repairTitleQueue({runtime:r,day})).attention,plan.attention);
+});
+test('a saved December 8 plan resumes as written and its result cannot roll back a newer pointer',async t=>{
+  const r=await runtime(t),day='2026-12-08',directory=path.join(r.care,'title-repairs');
+  const {id,title,description}=product(),source=digest([title,description]);
+  const pointer=path.join(directory,'current.json');
+  const prior={...empty(),attempts:{book:source,held:source}};
+  const previous=(await r.state.pointer('title-repairs',pointer,prior,null)).toString();
+  const plan={previous,state:{...empty(),attempts:{held:source}},reopened:1,remaining:0,deferred:0,products:[{id,title,description}]};
+  await r.state.put(path.join(directory,day,'plan.json'),plan);
+  const calls=[],editor={async repairTitles(ps){calls.push(ps);return ps.map(review);}};
+  const result=await repairTitleQueue({runtime:r,day,editor});
+  const {id:approvedId,...approved}=review(product());
+  const state={...prior,reviews:{[approvedId]:approved}};
+  assert.deepEqual(calls,[plan.products]);
+  assert.deepEqual(result,{previous,state,reopened:1,remaining:0,deferred:0,selected:1,approved:1,batches:[{selected:1,approved:1}]});
+  assert.deepEqual(JSON.parse(await r.state.bytes(pointer)),state);
+  assert.deepEqual(await repairTitleQueue({runtime:r,day}),result);
+  const next=await repairTitleQueue({runtime:r,day:'2026-12-09',db:database(t,[product(),product('new')]),revision:'accepted',editor});
+  assert.deepEqual(calls[1].map(p=>p.id),['new']);
+  assert.equal(next.deferred,0);
+  await assert.rejects(repairTitleQueue({runtime:r,day}),/pointer_conflict/);
+  assert.deepEqual(JSON.parse(await r.state.bytes(pointer)),next.state);
+});
+test('a saved single-batch result without migration fields still restores its original decisions',async t=>{
+  const r=await runtime(t),day='2026-11-09',directory=path.join(r.care,'title-repairs');
+  const {id,...approved}=review(product());
+  const state={...empty(),reviews:{[id]:approved},attempts:{[id]:digest([approved.sourceTitle,approved.sourceDescription])}};
+  const result={state,previous:null,selected:1,approved:1,remaining:0,deferred:0};
+  await r.state.put(path.join(directory,day,'result.json'),result);
+  assert.deepEqual(await repairTitleQueue({runtime:r,day}),result);
+  assert.deepEqual(JSON.parse(await r.state.bytes(path.join(directory,'current.json'))),state);
 });
 test('uncertain or out-of-cohort review preserves products and is explicitly deferred, not paid-retried daily',async t=>{
   for(const respond of [()=>{throw Error('editorial_dispatch_uncertain');},()=>[review(product('foreign'))]]){

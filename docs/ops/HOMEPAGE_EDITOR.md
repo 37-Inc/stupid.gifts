@@ -93,7 +93,8 @@ Save the choice using:
 
 `npm run catalog:homepage -- select '<JSON>'`
 
-The JSON is exactly `{"schemaVersion":1,"day":"YYYY-MM-DD","anchors":[four IDs],"rotation":[twenty IDs]}`.
+Pass just the inner `edition` object from the [staff API example](CONTENT_ADMIN.md#routes)
+with the Pacific day and catalog IDs for four weekly favorites and 20 daily picks.
 The helper validates membership/photos against the accepted public revision
 and atomically saves an ID-only private draft. Preparation then pins its value;
 editing the draft cannot change an already-prepared run. No owner approval is needed
@@ -113,10 +114,10 @@ The morning editor reviews up to 100 older public names per day, including
 complete but generic retailer titles. It selects once, then runs up to two
 independent batches of 50 through the same saved draft and review steps.
 They run in sequence because they share a journal. A failed batch does not
-discard its sibling. Intake, repair and independent review
-share one rule: name the object and its distinguishing joke, without seller
-keywords or invented details. Complete names display intact, including punctuation.
-Only visibly clipped legacy subtitles get a temporary display fallback.
+discard its sibling. Up to ten of those slots can include weak subtitles.
+A gift needing both edits takes one slot. A subtitle edit must preserve a
+previously reviewed name. Intake, repair and independent review name the object
+and its distinguishing joke without seller keywords or invented details.
 
 Priority: today's opening and show picks, the historical click seed, clipped
 names, then recently checked products (longer names first within a day).
@@ -132,8 +133,10 @@ No merchant fetch, article regeneration or re-embedding is needed for this queue
 Private `title-repairs/YYYY-MM-DD/plan.json` and `result.json` plus the existing
 state-store CAS pointer retain decisions and selected/approved/remaining/deferred
 counts. The private result breaks these down by batch. The hosted log reports
-totals and the number reopened, not product text. Remaining means still queued,
-not guaranteed fixes; deferred needs separate attention.
+totals without product text. The December 8, 2026 one-time review is complete.
+The `reopened` count in a saved plan or result records that decision. Reuse the
+saved state as written and never clear attempt hashes to repeat it.
+Remaining items are still queued. Deferred items need separate attention.
 Retries reuse saved responses; uncertain or ambiguous items keep their
 original title and are explicitly deferred, not paid-retried every day. Changed
 source facts make an item eligible again; unchanged deferred cases need a later

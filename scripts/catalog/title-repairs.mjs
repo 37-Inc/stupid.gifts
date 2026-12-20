@@ -67,7 +67,7 @@ export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],
 }
 // Read only the name provenance from the original admission. Never send supplier
 // records, embeddings, staff edits or the rest of the catalog to the editor.
-export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[],reconsider}){
+export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[]}){
   const products=[],subtitles=[];let after='';
   for(;;){
     const rows=(await db.prepare(`SELECT c.public_id,c.public_display_json,date(p.last_verified_at) checked_day,
@@ -98,26 +98,14 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
     }
     if(rows.length<128)break;
   }
-  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state));
-  // Only reopen the exact reviewed set. Keep the predecessor and every dated
-  // decision intact; subsequent attempts use the usual no-repeat rule.
-  const next={...state,attempts:{...state.attempts}};
-  let reopened=0;
-  if(reconsider){
-    const pairs=deferred.map(p=>p.id).sort().map(id=>[id,state.attempts[id]]);
-    if(createHash('sha256').update(JSON.stringify(pairs)).digest('hex')===reconsider){
-      for(const [id] of pairs)delete next.attempts[id];
-      reopened=pairs.length;
-    }
-  }
-  const eligible=selectTitleRepairs(products,next,{exposedIds,priorityIds,limit:products.length});
+  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state)).length;
+  const eligible=selectTitleRepairs(products,state,{exposedIds,priorityIds,limit:products.length});
   // Reserve at most ten of the existing 100 slots. A gift needing both
   // edits takes one slot, and a previously approved title stays locked.
   const selected=subtitles.sort(byPriority(exposedIds,priorityIds)).slice(0,10);
   const ids=new Set(selected.map(p=>p.id));
   const queue=[...selected,...eligible.filter(p=>!ids.has(p.id))].slice(0,dailyLimit);
-  return {state:next,reopened,...(reconsider&&!reopened?{attention:'title_reconsider_scope_changed'}:{}),
-    remaining:new Set([...eligible,...subtitles].map(p=>p.id)).size-queue.length,deferred:deferred.length-reopened,
+  return {state,deferred,remaining:new Set([...eligible,...subtitles].map(p=>p.id)).size-queue.length,
     products:queue.map(({id,title,description,repairSubtitle,keepTitle})=>
       ({id,title,description,...(repairSubtitle?{repairSubtitle}:{}),...(keepTitle?{keepTitle}:{})}))};
 }
@@ -133,10 +121,8 @@ export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exp
   if(plan)plan=JSON.parse(Buffer.from(plan).toString('utf8'));
   else{
     const previous=await savedTitleRepairs(runtime);
-    // One owner-approved migration in the Dec 8 plan only. Remove after readback.
-    const reconsider=day==='2026-12-08'?'d20c75c28d27ebe301ad29b8332d6621184355e29b78545d6e0adcd2e1b4abee':undefined;
     plan={previous:previous.bytes?Buffer.from(previous.bytes).toString('utf8'):null,
-      ...await titleRepairPlan({db,revision,state:previous.state,edits,exposedIds,priorityIds,reconsider})};
+      ...await titleRepairPlan({db,revision,state:previous.state,edits,exposedIds,priorityIds})};
     await runtime.state.put(directory+'/plan.json',plan);
   }
   const state=structuredClone(readTitleRepairs(plan.state));
@@ -171,6 +157,7 @@ export async function repairTitleQueue({runtime,db,revision,day,editor,edits,exp
       batches.push({selected:products.length,approved:0,attention:reason});
     }
   }
+  // Historical plans already contain the post-migration state. Carry the count as a receipt only.
   const result={state,previous:plan.previous,selected:plan.products.length,approved,batches,reopened:plan.reopened??0,
     remaining:plan.remaining,deferred:plan.deferred+plan.products.length-approved,...(attention?{attention}:{})};
   await runtime.state.put(directory+'/result.json',result);

@@ -26,7 +26,7 @@ flowchart TD
 
 ## Tech Stack
 
-- Next.js 16 App Router and React 19 (Node.js 22; use `.nvmrc`)
+- Next.js 16 App Router and React 19 with Node.js pinned in [`.nvmrc`](.nvmrc)
 - Tailwind CSS
 - Cloudflare Workers serve the site; D1 and R2 hold catalog data, and Vectorize supports semantic search
 - Separately configured APIs for bounded editorial/embedding maintenance
@@ -38,7 +38,8 @@ old catalog writers are disabled; repository pushes do not publish to Vercel.
 ## Development
 
 ```bash
-npm install
+nvm install  # Install and select this checkout's .nvmrc version
+npm ci --ignore-scripts
 # Retained legacy app only; not the Cloudflare release target:
 npm run dev
 ```

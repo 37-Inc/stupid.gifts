@@ -174,7 +174,7 @@ when exports, login or Slack are unavailable.
 
 ## Execution and publication contracts
 
-Use one hosted Node 22 workflow in the existing GitHub repository first. Keep the
+Use one hosted workflow with the Node.js version from [`.nvmrc`](../../.nvmrc). Keep the
 current frontend, static Cloudflare serving and search. Do not add Cloudflare
 Workflows plus a separate builder, a generic autonomous deployment agent or
 independently publishing services at this scale.

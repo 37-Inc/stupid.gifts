@@ -25,7 +25,7 @@ Acceptance: [deployment and ingestion evidence](evidence/2026-11-05-search-deman
   ```
 
 - Report columns: completed/unavailable searches, zero/sparse (1–3) counts/rates, average shown, searches with a selection, selection rate among searches with results, average selected position and latest UTC day. Top 50 topics by observed volume. `--days` accepts 1–30; this command is SELECT-only.
-- Use Node22 and the runbook's scrubbed environment. The explicit non-secret account ID avoids Wrangler's multi-account selection prompt; it does not change credentials or permissions.
+- Use the Node.js version from `.nvmrc` and the runbook's scrubbed environment. The explicit non-secret account ID avoids Wrangler's multi-account selection prompt and leaves credentials and permissions unchanged.
 - These are interactions, not unique people or proven purchases. Many results can still be poor; no selection does not prove dissatisfaction. Bots can submit observations too. An empty report means no collected observations, not no visitors/searches. Compare provider count-only events for coverage, accounting for settlement/opt-outs/suppression.
 - Use frequent zero/sparse/no-selection topics to prioritize a human review of results, then propose discovery through normal quality/dedup/admission-before-enrichment. No automatic ranking changes or backfill in this foundation.
 
