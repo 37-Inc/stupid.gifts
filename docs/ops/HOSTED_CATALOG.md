@@ -305,6 +305,12 @@ never enrollment. See [CAMPAIGN_DIGEST.md](CAMPAIGN_DIGEST.md).
 
 ## Verification
 
+The Catalog core PR check runs two groups on one runner, with two test files
+at a time per group. Full automation coverage includes hosted index delivery
+and workspace durability. The other group applies the union of the named
+recovery cases to its files. Each file runs once. Keep full suites out of the
+filtered list and include new test paths in the workflow triggers.
+
 Use `test:catalog-automation`, `test:catalog-ops`, `test:catalog-availability`,
 `test:homepage`, `test:search-demand`, `test:staging`, both strict typechecks and
 lint. Secret-free Linux isolation tests exercise the actual pinned Wrangler
