@@ -1,5 +1,13 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-20 UTC — Production release tooling
+
+The runtime application now packages its existing bundle for Cloudflare CLI.
+The release remains manual. See [release checks and rollback](RUNTIME_CATALOG.md#shipping-the-application).
+Removed the hosted staging environment and retired the separate ChatGPT candidate,
+legacy static dispatch, one-time database bootstrap and local credential seeding.
+The storefront still uses the bounded card lookup. Catalog scheduling is unchanged.
+
 ## 2026-12-18 — Milestones behind the current system
 
 Start with the [project index](../../README.md#how-stupid-gifts-works). These are milestones, not

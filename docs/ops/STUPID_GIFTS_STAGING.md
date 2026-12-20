@@ -1,5 +1,7 @@
 # Stupid Gifts — staging implementation
 
+> Historical record. The hosted staging Worker, D1 database and vector index were removed. Do not run legacy deployment instructions or recreate those resources. See [current releases](RUNTIME_CATALOG.md#shipping-the-application).
+
 This document retains protected-staging history and the separate production
 checkpoint below. The launch spec and `roadmap-lbbz1` remain authoritative.
 
@@ -402,27 +404,8 @@ self-referential checksum. The protected, no-store
 SHA, catalog revision, snapshot SHA and manifest SHA. This proves package
 identity, not Vectorize visibility or publication completion.
 
-`wrangler.staging.jsonc` targets only `stupid-gifts-staging` in the existing
-37.technology account; it has no custom domains or production routes.
-Set `STAGING_AUTH_SECRET` through the provider secret mechanism. Missing/short
-secrets fail closed; Basic authentication uses username `staging`. Never put
-the secret into a URL, repository, CLI output or screenshot.
-
-```sh
-node --import tsx scripts/staging/verify-release.mts
-wrangler deploy --config wrangler.staging.jsonc --secrets-file /absolute/private/staging-secrets.json
-```
-
-Use the existing authorized Wrangler session if the ambient Cloudflare API
-token is under-scoped. Do not broaden credentials or upgrade plans implicitly.
-Provider resource operations use the official `cf` CLI; build/deploy uses
-Wrangler. Production DNS, schedules, Vercel/Neon and account branding are unchanged.
-
-All staging responses are noindex/no-store; analytics and external connection
-endpoints are blocked by CSP. Semantic search defaults off. HTML, RSC and
-public data companions are expiry guarded; expired or held products resolve
-to product-free safe assets. Cache/conditional requests must not bypass that
-guard. Public JavaScript must not contain merchant/product snapshot literals.
+The old remote release commands have been retired. Use the local build
+and verifier for fixtures. No live staging resource is required.
 
 ## Actual data evidence — October 19 local / October 20 UTC
 
@@ -904,7 +887,7 @@ explicit operator step: build and deploy a protected baseline, independently
 verify its active version, package identity and vector state, then record its
 publication receipt. Never fabricate a prior receipt or treat an unrelated
 inert Worker as a catalog release. The weekly path does not fall back to
-`wrangler deploy` when a Worker is missing.
+a deployment when a Worker is missing.
 
 An empty baseline is a genuine zero-product export, not a sentinel product
 route. The protected two-fixture live rehearsal passed at `a64d40e` with

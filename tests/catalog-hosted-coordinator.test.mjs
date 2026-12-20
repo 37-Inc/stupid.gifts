@@ -202,6 +202,7 @@ test('cleanup runs after successful publication even when an unused preparation 
     for(const result of ['failure','skipped','cancelled'])assert.equal(run(result),false,`${mode}: ${result}`);
     assert.equal(run('success',true),false);assert.equal(run('success',false,'refs/heads/feature'),false);
   }
+  assert.equal(evaluate({mode:'code'},{catalog:{result:'success'}},{ref:'refs/heads/main'},()=>false),false);
   assert.equal(evaluate({mode:'shadow'},{catalog:{result:'success'}},{ref:'refs/heads/main'},()=>false),false);
 });
 

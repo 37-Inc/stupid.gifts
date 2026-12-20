@@ -1,5 +1,7 @@
 # Stupid Gifts — Hosted catalog operations
 
+> The static code-only dispatch and one-time bootstrap are retired. For application releases follow [the current procedure](RUNTIME_CATALOG.md#shipping-the-application). Keep original receipt and recovery readers for historical runs.
+
 Implementation reference: [catalog automation specification](CATALOG_AUTOMATION_SPEC.md).
 After the accepted one-product canary and explicit policy activation, the single
 GitHub workflow owns daily care. The old Codex writing timer stays paused. Never
@@ -12,9 +14,7 @@ entrypoint are retired from maintained main. Their exact code remains in Git and
 the original frozen operators alongside the private receipts. They are not
 alternate daily commands; use the maintained same-run recovery path below.
 
-- `catalog:care` remains the maintained local/hosted operator. `code-only` is its
-  owner-invoked serving-only route; it preserves the genuine catalog receipt and
-  accepted catalog pointer. See [CODE_ONLY_PUBLICATION.md](CODE_ONLY_PUBLICATION.md).
+- `catalog:care` remains the maintained catalog operator. The old [code-only route](CODE_ONLY_PUBLICATION.md) is historical.
 - `catalog:hosted` coordinates that operator, not another ingestion engine.
   Full care, due photos and explicit one-product canary use the same run journal.
 - Manual `admit` with `admit_asins` accepts one owner-picked cohort (up to ten

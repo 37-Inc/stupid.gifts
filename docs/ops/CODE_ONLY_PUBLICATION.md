@@ -1,20 +1,6 @@
-# Maintained code-only publication
+# Historical code-only publication
 
-**After runtime cutover:** use [Application deploy](RUNTIME_CATALOG.md). The
-legacy route below is retained for original frozen pre-cutover recovery, not
-new app shipping. It refuses new preparations once runtime mode is active.
-
-Small code/UI fixes use the **existing GitHub Catalog care workflow, manual
-mode `code`**, after merge. This uses the same `catalog-production` concurrency
-and protected pending pointer as catalog care, not another publisher/scheduler.
-It builds over the accepted catalog without product refresh, discovery, copy
-generation or embedding calls. A pending catalog publication must finish first;
-`code` never restarts its provider phases. A scheduled wake can finish an already
-pending code release before starting new maintenance.
-
-```sh
-gh workflow run catalog-manual.yml --ref main -f mode=code
-```
+The old manual dispatch has been retired. Use [Application deploy](RUNTIME_CATALOG.md#shipping-the-application) for new releases. The notes below describe historical runs for operators reconciling earlier receipts.
 
 The source-bound `serving-<commit12>` intent is idempotent. Hosted records and
 journals use the existing private R2 store, not a Mac's historical pointer.

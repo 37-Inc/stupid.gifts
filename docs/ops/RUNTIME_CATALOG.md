@@ -26,14 +26,29 @@ application**. Existing React cards, search, Random and analytics are reused.
 gh workflow run app-deploy.yml --ref main -f mode=deploy
 ```
 
-The once-only `bootstrap` mode holds the existing catalog queue while settling
-any exact already-live code intent, installing additive migrations0018/0019,
-authenticating the accepted public projection, preserving its original receipt
-and copying only already-cleared assets. It deploys the runtime app before
-enabling data-only routine publication. It never refreshes a product or invokes
-a model. Existing show/homepage editions are seeded as versioned ID-only data,
-not re-curated during cutover. A saved original bootstrap plan survives retries;
-another owner's pending work is not taken over.
+### Shipping the application
+
+The production entry point is `scripts/catalog/deploy-runtime-app.mjs`. Use
+Node from `.nvmrc` and the lockfile. The workflow runs only on manual dispatch
+against main. Pushing code does not release it. The catalog cutover is complete.
+The bootstrap job, standalone static production config and hosted staging
+environment are retired. Local snapshot tests still use the staging build tools.
+
+The app builder writes the exact ESM Worker and assets. Cloudflare's build-output
+library packages those files without a second framework build. The project-local
+`cf workers versions create --prebuilt` uploads one version. Upload intent and
+the previous deployment are recorded first. Inspect the tagged version after an
+uncertain response. Never send a second upload to resolve a lost response.
+The provider API activates a verified version only after checking resources,
+plain settings and existing secret bindings. No DNS or clock changes belong here.
+
+For an offline rehearsal run
+`node --import tsx --test tests/runtime-app-deploy.test.mjs tests/catalog-cloudflare-cli.test.mjs`.
+The tests include the real version-create dry run with no deployed credentials,
+failed binding checks and synthetic lost replies. After an approved release verify
+both public identity endpoints, the active version and the unchanged catalog
+head. For rollback verify the recorded previous version and storage compatibility
+before switching traffic back. Never replay bootstrap or rewind catalog data.
 
 ## Acceptance and recovery
 

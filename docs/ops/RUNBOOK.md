@@ -56,8 +56,8 @@ separately and normalize by application requests.
 
 ### November 11 speed and clock changes
 
-- Data-only care no longer installs the isolated legacy uploader. Only explicit
-  `code` recovery needs it. Application deployments remain separate.
+- Data-only care no longer installs the isolated legacy uploader. The legacy
+  code dispatch is retired. Application deployments remain separate.
 - New runtime-data runs group native upserts (at most eight, reduced by encoded
   payload size). One acknowledged mutation covers each group; every original
   product journal, exact native bytes, source check and owner fence remains.
@@ -330,12 +330,18 @@ has been admitted or any supplier/model call has run.
 After runtime cutover, code/UI changes use the manual `Application deploy`
 workflow (`app-deploy.yml`, mode `deploy`), independent of catalog care. It has
 no supplier/model credentials and cannot change the accepted catalog head.
-The historical [code-only route](CODE_ONLY_PUBLICATION.md) remains for exact
-frozen pre-cutover recovery only; never start another legacy static publication.
-Routine care retains the single catalog queue and genuine catalog receipts.
-Data-only care does not install the legacy uploader's apt/bubblewrap runtime.
-Only an explicit manual legacy `code` recovery installs that sandbox; current
-application uploads retain their own isolation in the application workflow.
+See [shipping the application](RUNTIME_CATALOG.md#shipping-the-application).
+The original static uploader remains only for historical receipts and frozen
+recovery tooling. The hosted workflow no longer offers code-only publication.
+Keep the original locked operators and records for unsettled work.
+
+For normal Cloudflare CLI calls sign in with `cf auth login`. Local REST
+operators can select `STUPID_GIFTS_CF_AUTH=environment` with a scoped
+`STUPID_GIFTS_CLOUDFLARE_API_TOKEN` supplied privately to that process.
+A missing or invalid credential fails closed. Otherwise the existing explicit
+project-local Wrangler OAuth resolver remains available for direct API use.
+It never reads cf's cache. No global Wrangler installation is needed. Hosted
+jobs keep their dedicated GitHub credentials. Never set a global account token.
 
 Pending work keeps original source/config/owner/checkpoint/review SHA. Do not
 force locks/owners or blindly retry uncertain version/activation writes.

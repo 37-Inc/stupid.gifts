@@ -21,12 +21,16 @@ Acceptance: [deployment and ingestion evidence](evidence/2026-11-05-search-deman
 
   ```sh
   CLOUDFLARE_ACCOUNT_ID=7f05a1dcb6e16f9c239564a0293bbe74 npm run searches:report -- --days 7
-  # Isolated Wrangler local DB, for fixture verification only:
+  # Isolated cf fixture database in .cloudflare/state only
   npm run searches:report -- --days 7 --local
   ```
 
 - Report columns: completed/unavailable searches, zero/sparse (1–3) counts/rates, average shown, searches with a selection, selection rate among searches with results, average selected position and latest UTC day. Top 50 topics by observed volume. `--days` accepts 1–30; this command is SELECT-only.
-- Use the Node.js version from `.nvmrc` and the runbook's scrubbed environment. The explicit non-secret account ID avoids Wrangler's multi-account selection prompt and leaves credentials and permissions unchanged.
+- Use the repository Node version and project-local cf. Remote reports use the
+  production D1 ID and the operator's cf login. Local reports use `cf d1 raw`
+  with `--local --persist-to .cloudflare/state` and fixture ID
+  `00000000-0000-4000-8000-000000000001`. Initialize a synthetic search_demand
+  fixture there first. Local reporting never falls back to production.
 - These are interactions, not unique people or proven purchases. Many results can still be poor; no selection does not prove dissatisfaction. Bots can submit observations too. An empty report means no collected observations, not no visitors/searches. Compare provider count-only events for coverage, accounting for settlement/opt-outs/suppression.
 - Use frequent zero/sparse/no-selection topics to prioritize a human review of results, then propose discovery through normal quality/dedup/admission-before-enrichment. No automatic ranking changes or backfill in this foundation.
 
