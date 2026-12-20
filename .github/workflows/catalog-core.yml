@@ -5,6 +5,9 @@ on:
     paths:
       - '.nvmrc'
       - 'tests/node-runtime.test.mjs'
+      - 'workers/site/related-candidates.ts'
+      - 'tests/related-candidates.test.mjs'
+      - 'tests/static-site-presentation.test.mjs'
       - '.github/workflows/catalog-core.yml'
       - 'scripts/catalog/**'
       - 'scripts/ops/**'
@@ -77,3 +80,4 @@ jobs:
       - run: npm run test:search-demand
       - run: npx tsc -p scripts/staging/tsconfig.json && npx tsc -p workers/site/tsconfig.json
       - run: npm run lint
+      - run: node --import tsx --test tests/related-candidates.test.mjs tests/static-site-presentation.test.mjs
