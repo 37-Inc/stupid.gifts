@@ -1,6 +1,6 @@
 # Stupid Gifts — Catalog care
 
-Start with the [project index](../../AGENTS.md) and [catalog lifecycle](CATALOG_LIFECYCLE.md). The old
+Start with the [project index](../../README.md#how-stupid-gifts-works) and [catalog lifecycle](CATALOG_LIFECYCLE.md). The old
 Goose handoff predates the hosted cutover. For saved work, first distinguish
 [review, expiry, acceptance and downstream jobs](RUNTIME_DELTA_PUBLICATION.md#diagnosing-a-stalled-publication).
 

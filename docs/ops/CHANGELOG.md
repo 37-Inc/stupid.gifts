@@ -2,7 +2,7 @@
 
 ## 2026-12-18 — Milestones behind the current system
 
-Start with the [project index](../../AGENTS.md). These are milestones, not
+Start with the [project index](../../README.md#how-stupid-gifts-works). These are milestones, not
 a live status page or permission to repeat migrations. Earlier entries retain
 the names, limits and operational assumptions of their time.
 

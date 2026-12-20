@@ -33,7 +33,7 @@ which gifts are visible without changing the saved selection.
    denominators during a transition. Roughly 4 fresh in the first 8 and
    10–12 in the first 24 are review targets, not quotas.
 
-Evaluate the result with [homepage-attributed exits per 100 visits](../SEARCH_ANALYTICS.md#comparing-traffic-and-outcomes)
+Evaluate the result with [homepage-attributed exits per 100 visits](../SEARCH_ANALYTICS.md)
 when measurable. Freshness is useful when people see different **good** jokes,
 not when an underexposed product displaces a stronger one.
 
