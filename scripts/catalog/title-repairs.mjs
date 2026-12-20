@@ -61,14 +61,10 @@ function byPriority(exposedIds,priorityIds){
       ||Number(clipped(b))-Number(clipped(a))
       ||(b.checkedAt??'').localeCompare(a.checkedAt??'')||b.title.length-a.title.length||a.id.localeCompare(b.id);
 }
-export function selectTitleRepairs(products,state,{exposedIds=[],priorityIds=[],limit=dailyLimit}={}){
-  return products.filter(p=>state.attempts[p.id]!==hash(p)&&!reviewed(p,state))
-    .sort(byPriority(exposedIds,priorityIds)).slice(0,limit);
-}
 // Read only the name provenance from the original admission. Never send supplier
 // records, embeddings, staff edits or the rest of the catalog to the editor.
 export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],priorityIds=[]}){
-  const products=[],subtitles=[];let after='';
+  const eligible=[],subtitles=[];let after='',deferred=0;
   for(;;){
     const rows=(await db.prepare(`SELECT c.public_id,c.public_display_json,date(p.last_verified_at) checked_day,
       CASE WHEN json_extract(p.source_record_json,'$.product.editorialPromptVersion')=?
@@ -88,21 +84,24 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
       if(p.title!==base.title&&!clipped(p))continue;
       const item={id:p.id,publicId:row.public_id,slug:p.slug,title:p.title,description:p.description,checkedAt:row.checked_day};
       const current=intake&&p.title===intake[0]&&p.description===intake[1];
-      if(!current)products.push(item);
       const prior=reviewed(p,state);
-      if(!prior?.displayDescription&&needsSubtitle(prior?.displayTitle??p.title,p.description)
-        &&state.subtitleAttempts?.[p.id]!==hash(p)){
-        const keepTitle=prior?.displayTitle??(current?p.title:null);
-        if(keepTitle||state.attempts[p.id]!==hash(p))subtitles.push({...item,repairSubtitle:true,...(keepTitle?{keepTitle}:{})});
+      const keepTitle=prior?.displayTitle??(current?p.title:null);
+      const source=hash(p);
+      if(!keepTitle){
+        // An unchanged deferral also blocks a combined title and subtitle retry.
+        if(state.attempts[p.id]===source){deferred++;continue;}
+        eligible.push(item);
       }
+      if(!prior?.displayDescription&&state.subtitleAttempts?.[p.id]!==source&&needsSubtitle(keepTitle??p.title,p.description))
+        subtitles.push({...item,repairSubtitle:true,...(keepTitle?{keepTitle}:{})});
     }
     if(rows.length<128)break;
   }
-  const deferred=products.filter(p=>state.attempts[p.id]===hash(p)&&!reviewed(p,state)).length;
-  const eligible=selectTitleRepairs(products,state,{exposedIds,priorityIds,limit:products.length});
+  const priority=byPriority(exposedIds,priorityIds);
+  eligible.sort(priority);
   // Reserve at most ten of the existing 100 slots. A gift needing both
   // edits takes one slot, and a previously approved title stays locked.
-  const selected=subtitles.sort(byPriority(exposedIds,priorityIds)).slice(0,10);
+  const selected=subtitles.sort(priority).slice(0,10);
   const ids=new Set(selected.map(p=>p.id));
   const queue=[...selected,...eligible.filter(p=>!ids.has(p.id))].slice(0,dailyLimit);
   return {state,deferred,remaining:new Set([...eligible,...subtitles].map(p=>p.id)).size-queue.length,

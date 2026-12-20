@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,realpath,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {applyTitleReviews,repairTitleQueue,readTitleRepairs,selectTitleRepairs,titleRepairPlan} from '../scripts/catalog/title-repairs.mjs';
+import {applyTitleReviews,repairTitleQueue,readTitleRepairs,titleRepairPlan} from '../scripts/catalog/title-repairs.mjs';
 import {createOperatorStateStore} from '../scripts/catalog/operator-state-store.ts';
 import {createCatalogEditorial,createEditorialStages} from '../scripts/catalog/catalog-editorial.mjs';
 import {readMerchandising,productTitleView} from '../lib/catalog/merchandising.ts';
@@ -33,11 +33,11 @@ function database(t,products){
   }
   return {prepare:query=>({bind:(...args)=>({all:async()=>({results:sql.prepare(query).all(...args)})})})};
 }
-test('current exposure and measured interest first; complete but weak legacy names also get a turn',()=>{
+test('current exposure and measured interest first; complete but weak legacy names also get a turn',async t=>{
   const products=['a','b','c','d'].map(id=>product(id));
   products.push({...product('complete'),title:'Complete book name'});
-  assert.deepEqual(selectTitleRepairs(products,empty(),{exposedIds:['c'],priorityIds:['d','b']}).map(p=>p.id),['c','d','b','a','complete']);
-  assert.deepEqual(selectTitleRepairs(products,empty(),{limit:2}).map(p=>p.id),['a','b']);
+  const plan=await titleRepairPlan({db:database(t,products),revision:'accepted',state:empty(),exposedIds:['c'],priorityIds:['d','b']});
+  assert.deepEqual(plan.products.map(p=>p.id),['c','d','b','a','complete']);
 });
 test('page through locked, unlisted, staff and already reviewed titles; prefer visible and recently refreshed gifts',async t=>{
   const legacy=id=>({...product(id),title:'Vendor gifts for bird lovers, pigeon mug'});
@@ -62,7 +62,7 @@ test('title repairs preserve matching campaign priority without overriding newer
   applyTitleReviews(newer,{book:proposal});
   assert.equal(newer.book.displayTitle,undefined);
 });
-test('reviewed display title is consistent, source-bound, idempotent and never mutates catalog/history',()=>{
+test('reviewed display title is consistent, source-bound, idempotent and never mutates catalog/history',async t=>{
   const p=product(),snapshot={products:[p],nativeHistory:'retained'},original=structuredClone(snapshot);
   const {id,...signal}=review(p),metadata=readMerchandising({[id]:signal});assert.ok(metadata);
   const displayed=catalogDisplayView(snapshot,metadata).products[0];
@@ -71,8 +71,9 @@ test('reviewed display title is consistent, source-bound, idempotent and never m
   for(const changed of [{...p,title:'Different actual object'},{...p,description:'Different facts'},{...p,id:'foreign'}])
     assert.deepEqual(productTitleView(changed,metadata),changed);
   const state={...empty(),reviews:metadata};
-  assert.deepEqual(selectTitleRepairs([p,displayed],state),[]);
-  assert.equal(selectTitleRepairs([{...displayed,description:'Updated facts'}],state).length,1);
+  const plan=item=>titleRepairPlan({db:database(t,[item]),revision:'accepted',state});
+  for(const item of [p,displayed])assert.deepEqual((await plan(item)).products,[]);
+  assert.equal((await plan({...displayed,description:'Updated facts'})).products.length,1);
   assert.equal(readMerchandising({book:{...signal,displayTitle:'Still cut off ...'}}),null);
   assert.throws(()=>readTitleRepairs({...empty(),attempts:{'bad/key':'a'.repeat(64)}}),/invalid/);
 });
@@ -187,6 +188,15 @@ test('new plans never reopen unchanged deferrals, even with the old fingerprint 
   const changed={...p,description:'Instructions for drawing optical illusions with colored pencils.'};
   const next=await titleRepairPlan({db:database(t,[changed]),revision:'accepted',state});
   assert.deepEqual(next.products.map(p=>p.id),['book']);
+});
+test('an unchanged deferral blocks both edits, while an approved name can still get a subtitle',async t=>{
+  const held=frog('held'),approved=frog('approved'),source=digest([held.title,held.description]);
+  const state={...empty(),attempts:{held:source,approved:source},reviews:{
+    approved:{sourceTitle:approved.title,sourceDescription:approved.description,displayTitle:'Frog on a penny-farthing print'},
+  }};
+  const plan=await titleRepairPlan({db:database(t,[held,approved]),state,revision:'accepted'});
+  assert.equal(plan.deferred,1);
+  assert.deepEqual(plan.products.map(p=>[p.id,p.keepTitle,p.repairSubtitle]),[['approved',state.reviews.approved.displayTitle,true]]);
 });
 test('December 8 gets ordinary planning unless a historical plan already exists',async t=>{
   const day='2026-12-08',db=database(t,[]);
