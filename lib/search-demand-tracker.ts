@@ -36,6 +36,13 @@ export function createSearchDemandTracker(options: {
         current = { query: topic, explicit, sent: false };
       else current.explicit ||= explicit;
     },
+    // Enter can precede or follow the automatic response. Keep its observation
+    // and selection ID, and never revive one discarded by a privacy check.
+    submit() {
+      if (!current) return;
+      current.explicit = true;
+      if (current.observation) flush();
+    },
     complete(resultCount: number | null) {
       if (!current || current.sent) return;
       if (!allowed()) { edit(); return; }

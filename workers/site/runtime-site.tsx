@@ -132,11 +132,14 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   virtual.set(base+'/random.json',{value:shard('random',random,null),deadline:Math.min(...random.map(p=>catalogDeadline(p.eligibleUntil)))});
   const routes:SiteAssetManifest['routes']={'/':pageRoute('/'),'/h':pageRoute('/h',false),'/random-gift':pageRoute('/random-gift'),
     '/gift-guides':pageRoute('/gift-guides'),'/howies-picks':pageRoute('/howies-picks'),'/privacy':pageRoute('/privacy'),'/howie':pageRoute('/howie',false)};
-  const pages=new Map<string,{number:number;cards:typeof cards;next:string|null}>();
+  const photoSlots:string[]=[];
+  const needsPhoto=(product:{id:string;imageUrl:string})=>product.imageUrl===PHOTO_PLACEHOLDER&&photos.has(product.id);
+  const pages=new Map<string,{number:number;cards:typeof cards;next:string|null;photoOffset:number}>();
   for(let offset=0;offset<Math.max(1,cards.length);offset+=size){
     const number=offset/size+1,path=number===1?'/':'/page/'+number;
     const items=cards.slice(offset,offset+size),next=offset+size<cards.length?`${base}/feed-${number}.json`:null;
-    pages.set(path,{number,cards:items,next});
+    pages.set(path,{number,cards:items,next,photoOffset:photoSlots.length});
+    for(const item of items)if(needsPhoto(item))photoSlots.push(item.id);
     if(number===1)continue;
     routes[path]=pageRoute(path);
     virtual.set(`${base}/feed-${number-1}.json`,{value:shard('feed',items,next),deadline:Math.min(...items.map(p=>catalogDeadline(p.eligibleUntil)))});
@@ -173,7 +176,7 @@ export async function prepare(view:RuntimeCatalogView,options:Pick<RuntimeSiteOp
   const active=collection(view,'active-show').name;
   const activeName=typeof active==='string'&&names.has(active)?active:ACTIVE_SHOW_PRESET;
   const common:DetailCommon={version,poolSize:random.length,photoIndex:photoShard?photoBase+'/photos.json':null};
-  return{snapshot,products,cards,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots:Object.keys(index.products),manifest,bySlug,byId,names,showIds,activeName,listedGuides,edited,
+  return{snapshot,products,cards,random,common,pages,guideProducts,virtual,photos,photoLookup:index,photoSlots,needsPhoto,manifest,bySlug,byId,names,showIds,activeName,listedGuides,edited,
     get api(){return api??=buildApi();},
     get related(){return related??=createRelatedGiftSelector(ranked,merchandising,edited);}};
 }
@@ -196,11 +199,13 @@ function detailMetadata(product:PublicCatalogProduct,path:string,now:()=>number)
 }
 export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>number,candidates?:RelatedCandidates){
   const props:RuntimePageProps={kind:'missing',products:[],cards:[],catalogRevision:p.snapshot.catalogRevision,...p.common,next:null,
-    action:'/',guides:p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle})),analytics:false,
-    disclosures:view.data.disclosures??{},photoSlots:p.photoSlots,eligibleUntil:null};
+    action:'/',guides:[],analytics:false,
+    disclosures:view.data.disclosures??{},photoSlots:[],eligibleUntil:null};
+  const link=({slug,title}:typeof guides[number])=>({slug,title});
   let title='That gift wandered off.',description='We couldn’t find that page.',status=200,indexable=true,schema:unknown;
   const browse=p.pages.get(path);
   if(browse){props.kind='home';props.page=browse.number;props.cards=browse.cards;props.next=browse.next;indexable=props.cards.length>0;
+    if(browse.number===1)props.guides=p.listedGuides.slice(0,2).map(link);
     title=path==='/'?'Stupid gifts. Excellent taste.':'Browse gifts · Page '+browse.number;description='Stupid Gifts: Very bad ideas. Carefully considered.';
     schema={'@context':'https://schema.org','@type':'ItemList',numberOfItems:props.cards.length,itemListElement:props.cards.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.title,url:ORIGIN+'/gifts/'+p.slug}))};}
   else if(path==='/h'||/^\/h\/[a-z0-9][a-z0-9-]{0,59}$/.test(path)&&p.names.has(path.slice(3))){
@@ -216,14 +221,18 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
     for(const alternative of alternatives.values())ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
   }
-  else if(path==='/gift-guides'){props.kind='guides';title='Funny gift guides';description='Find the right kind of stupid gift.';}
+  else if(path==='/gift-guides'){props.kind='guides';props.guides=p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle}));
+    title='Funny gift guides';description='Find the right kind of stupid gift.';}
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
-    if(guide){props.kind='guide';props.guide=guide;props.products=p.guideProducts.get(guide.slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=guide.intro;
+    if(guide){const {slug,h1,intro,pickNotes,editorialSections,faqs}=guide;
+      props.kind='guide';props.guide={slug,h1,intro,pickNotes,editorialSections,faqs};
+      props.guides=p.listedGuides.filter(g=>g.slug!==slug).slice(0,8).map(link);
+      props.products=p.guideProducts.get(slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
     if(product){props.kind='product';props.products=[product];props.related=p.related(product,3,candidates);
-      props.guides=props.guides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2);
+      props.guides=p.listedGuides.filter(g=>p.guideProducts.get(g.slug)?.contains(product.id)).slice(0,2).map(link);
       const route=p.manifest.routes[path];indexable=catalogDeadline(route.eligibleUntil)>now()?route.indexable!==false:route.persistentIndexable===true;
       ({title,description,schema}=detailMetadata(product,path,now));}
     else {
@@ -240,10 +249,14 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   // Reuse the server's already-resolved, URL-free lookup for the initial grid.
   // Bound HTML growth; later cards can still fetch the full versioned index.
   const visible=[...props.products,...props.cards,...(props.related??[])];
-  const initialPhotos=Object.fromEntries(visible.slice(0,24)
-    .flatMap(product=>Object.hasOwn(p.photoLookup.products,product.id)?[[product.id,p.photoLookup.products[product.id]]]:[]));
+  const initialPhotos=Object.fromEntries(visible.slice(0,24).filter(p.needsPhoto)
+    .map(product=>[product.id,p.photoLookup.products[product.id]]));
   if(Object.keys(initialPhotos).length)props.initialPhotoIndex={...p.photoLookup,products:initialPhotos};
-  if(props.kind==='product')props.photoSlots=Object.keys(initialPhotos);
+  // Slot IDs reserve geometry before fetching a shard. Search and custom shows
+  // can reveal any gift, while deep pages can only append the rest of the feed.
+  if(browse||props.kind==='show')props.photoSlots=browse?.photoOffset?p.photoSlots.slice(browse.photoOffset):p.photoSlots;
+  else props.photoSlots=(props.kind==='random'?p.random:visible).filter(p.needsPhoto).map(product=>product.id);
+  if(!props.photoSlots.length)props.photoIndex=null;
   props.eligibleUntil=earliestCatalogExpiry(visible);
   return{props,title,description,status,indexable,schema};
 }

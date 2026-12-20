@@ -45,10 +45,10 @@ export async function readDetailPlan(db:CatalogD1,slug:string,now:()=>number){
   if(rows[0].slug!==slug||hint.ids.length!==rows.length||rows.some((p,i)=>p.publicId!==hint.ids[i]||p.eligibleUntil!==null)
     ||await runtimeDigest(JSON.stringify(rows))!==hint.digest||first.valid_before<=now())return;
   const [product,...related]=rows;
-  const links=guides.filter(g=>hint.guides.includes(g.slug)).map(({slug,title,subtitle})=>({slug,title,subtitle}));
+  const links=guides.filter(g=>hint.guides.includes(g.slug)).map(({slug,title})=>({slug,title}));
   if(links.length!==hint.guides.length)return;
   const props:RuntimePageProps={kind:'product',products:[product],cards:[],catalogRevision:first.catalog_revision,
-    version,poolSize,photoIndex,next:null,action:'/',guides:links,analytics:false,
+    version,poolSize,photoIndex:hint.initialPhotoIndex?photoIndex:null,next:null,action:'/',guides:links,analytics:false,
     disclosures:{},photoSlots:Object.keys(hint.initialPhotoIndex?.products??{}),eligibleUntil:null,related,
     initialPhotoIndex:hint.initialPhotoIndex};
   return {props,indexable:hint.indexable,og:hint.og,until:first.valid_before,

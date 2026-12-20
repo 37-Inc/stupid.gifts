@@ -7,6 +7,7 @@ Acceptance: [deployment and ingestion evidence](evidence/2026-11-05-search-deman
 ## What it measures
 
 - A normalized topic once current results have settled for 1.5 seconds, or sooner after explicit Search/Enter or a result click. Intermediate edits, aborted/stale responses, Clear and unmount cancel pending observations.
+- Pressing Enter within five seconds of the same automatic search reuses its pending or completed request. It records the explicit submission once. Edits, history navigation, errors and product expiry invalidate reuse.
 - Results actually shown (0–36), unavailable searches separately, and the first result selected/its one-based position. Repeated submits do not inflate a search; retries of unavailable searches are new attempts. A later click updates the same record, including when network deliveries arrive out of order.
 - A random **per-search** nonce provides idempotency, not a visitor identity. We keep no IP, user/session ID, keystroke trail, product copy, separate recipient fields, full URL, referrer or cookies. The browser request omits credentials and referrer. No topics enter GA4/PostHog; their existing count-only contract is unchanged.
 - A normalized topic is the search phrase itself, lowercased/space-normalized, **not an AI category label**. It can still contain personal details our filter misses; this is first-party free-text collection with the limitations below, not guaranteed anonymization.

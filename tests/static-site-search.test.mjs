@@ -11,9 +11,10 @@ function search(href, query = "desk", resultState, fetchOverride) {
   const events = new Map();
   const pushed = [];
   const requests = [];
-  const dispatched = [];
   const telemetry = [];
+  const searches = [];
   const timers = new Map();
+  let clock = Date.now();
   let nextTimer = 0;
   const location = { href, pathname: new URL(href).pathname, search: new URL(href).search };
   const remember = (_state, _title, path) => {
@@ -28,17 +29,19 @@ function search(href, query = "desk", resultState, fetchOverride) {
   } });
   const commonJs = { exports: {} };
   vm.runInNewContext(outputText, {
-    module: commonJs, exports: commonJs.exports, URL, URLSearchParams, AbortController, Event,
+    module: commonJs, exports: commonJs.exports, URL, URLSearchParams, AbortController,
+    Date: class extends Date { static now() { return clock; } },
     require(name) {
       if (name === "react") return {
         useState: (initial) => [typeof initial === "string" ? query : resultState || initial, () => {}],
         useRef: (initial) => ({ current: initial }), useEffect: (effect) => effects.push(effect),
       };
       if (name === "./ProductCard") return { ProductCard: () => null };
-      if (name === "../lib/analytics") return { captureRenderedLists() {}, captureStaticSearch() {} };
+      if (name === "../lib/analytics") return { captureRenderedLists() {}, captureStaticSearch(count) { searches.push(count); } };
       if (name === "../lib/search-demand") return { createBrowserSearchDemand: () => ({
         begin(...args) { telemetry.push(['begin', ...args]); }, edit() { telemetry.push(['edit']); },
         complete(...args) { telemetry.push(['complete', ...args]); },
+        submit() { telemetry.push(['submit']); },
         select(...args) { telemetry.push(['select', ...args]); }, dispose() { telemetry.push(['dispose']); },
       }) };
       return name.startsWith(".") ? createRequire(new URL("../static-site/components/Search.tsx", import.meta.url))(name) : require(name);
@@ -52,14 +55,88 @@ function search(href, query = "desk", resultState, fetchOverride) {
       setTimeout: (fn) => { timers.set(++nextTimer, fn); return nextTimer; },
       clearTimeout: (id) => timers.delete(id),
       history: { pushState: remember, replaceState: remember },
-      dispatchEvent: (event) => { dispatched.push(event.type); },
       addEventListener: (name, listener) => events.set(name, listener),
       removeEventListener: (name) => events.delete(name),
     },
   });
   const view = commonJs.exports.Search({ children: "NORMAL BROWSE" });
-  return { view, effects, events, pushed, requests, dispatched, timers, location, telemetry, scrolls: () => scrolls };
+  const form = view.props.children[0];
+  return { view, effects, events, pushed, requests, timers, location, telemetry, searches,
+    scrolls: () => scrolls, advance(ms) { clock += ms; },
+    auto() {
+      form.props.children[1].props.onChange({ target: { value: query } });
+      timers.values().next().value();
+    },
+    submit() { form.props.onSubmit({ preventDefault() {} }); },
+  };
 }
+
+test('Enter promotes a matching pending or completed auto-search without a second GET or provider event', async () => {
+  for (const pending of [false, true]) {
+    const ui = search('https://example.invalid/', ' desk ');
+    const cleanup = ui.effects[0]();
+    ui.auto();
+    if (!pending) await new Promise(setImmediate);
+    ui.submit();
+    await new Promise(setImmediate);
+    assert.deepEqual(ui.pushed, ['/?q=desk']);
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].signal.aborted, false);
+    assert.deepEqual(ui.searches, [0]);
+    const events = pending ? [['submit'], ['complete', 0]] : [['complete', 0], ['submit']];
+    assert.deepEqual(ui.telemetry.slice(-3), [['begin', 'desk', false], ...events]);
+    cleanup();
+  }
+});
+
+test('unmount aborts an automatic search confirmed with Enter even if a late response arrives', async () => {
+  let finish;
+  const ui = search('https://example.invalid/', 'mug', undefined, () => new Promise(resolve => { finish = resolve; }));
+  const cleanup = ui.effects[0]();
+  ui.auto();
+  ui.submit();
+  cleanup();
+  assert.equal(ui.requests.length, 1);
+  assert.ok(ui.requests[0].signal.aborted);
+  finish({ ok: true, json: async () => ({ results: [] }) });
+  await new Promise(setImmediate);
+  assert.deepEqual(ui.searches, []);
+  assert.equal(ui.telemetry.at(-1)[0], 'dispose');
+});
+
+test('Enter does not reuse an automatic result across a product deadline', async () => {
+  const item = {
+    id: 'B000000001', publicId: '00000000-0000-4000-8000-000000000001', slug: 'desk-toy',
+    title: 'Desk toy', description: 'Offline desk toy.', source: 'amazon', currency: 'USD', price: 0,
+    isActive: true, qualityScore: 1, eligibleUntil: new Date(Date.now() + 2000).toISOString(),
+    imageUrl: 'https://supplier.invalid/toy.jpg', affiliateUrl: 'https://www.amazon.com/dp/B000000001?tag=goose-gifts-37-20',
+  };
+  const ui = search('https://example.invalid/', 'desk', undefined,
+    async () => ({ ok: true, json: async () => ({results: [item]}) }));
+  const cleanup = ui.effects[0]();
+  ui.auto(); await new Promise(setImmediate);
+  assert.deepEqual(ui.searches, [1]);
+  ui.advance(2500); ui.submit();
+  assert.equal(ui.requests.length, 2);
+  cleanup();
+});
+
+test('failed, edited, old and historical searches still issue fresh requests', async () => {
+  for (const scenario of ['failed', 'edited', 'old', 'history', 'clear']) {
+    const ui = search('https://example.invalid/', 'desk', undefined, scenario === 'failed' ? async () => ({ ok: false }) : undefined);
+    const cleanup = ui.effects[0]();
+    ui.auto(); await new Promise(setImmediate);
+    if (scenario === 'edited') ui.view.props.children[0].props.children[1].props.onChange({target:{value:'desk'}});
+    if (scenario === 'old') ui.advance(6000);
+    if (scenario === 'clear') ui.view.props.children[0].props.children[3].props.onClick();
+    if (scenario === 'history') await ui.events.get('popstate')();
+    else ui.submit();
+    assert.equal(ui.requests.length, 2, scenario);
+    assert.ok(ui.requests[0].signal.aborted);
+    assert.deepEqual(ui.telemetry.findLast(row => row[0] === 'begin'), ['begin', 'desk', scenario !== 'history']);
+    cleanup();
+  }
+});
 
 test("search telemetry observes only accepted current responses, cancels edits/unmount and follows history", async () => {
   let resolve;
@@ -131,6 +208,7 @@ test("short input can be cleared and loading skeleton is decorative", () => {
 test("empty and unavailable searches expose browse recovery; retry preserves query", () => {
   for (const status of ["ready", "unavailable"]) {
     const ui = search("https://example.invalid/?q=mug", "mug", { status, products: [] });
+    const cleanup = ui.effects[0]();
     const recovery = ui.view.props.children.find(child => child?.props?.className === "search-recovery");
     const [retry, browse] = recovery.props.children;
     assert.equal(browse.props.children, "Browse all gifts");
@@ -139,10 +217,12 @@ test("empty and unavailable searches expose browse recovery; retry preserves que
       retry.props.onClick();
       assert.equal(ui.location.search, "?q=mug");
       assert.deepEqual(ui.pushed, [], "Retry keeps the current search history entry");
-      assert.deepEqual(ui.dispatched, ["catalog-search"], "Retry actually starts another search");
+      assert.equal(ui.requests.length, 2, "Retry actually starts another search");
+      assert.ok(ui.requests[0].signal.aborted);
     }
     browse.props.onClick();
     assert.deepEqual(ui.pushed, ["/"]);
+    cleanup();
   }
 });
 
