@@ -9,7 +9,7 @@ export interface DetailHint {
   initialPhotoIndex?:RuntimePageProps['initialPhotoIndex'];
 }
 // Bump when the precomputed routing, related, guide or photo decisions change.
-export const DETAIL_PLAN_FORMAT='detail-v1';
+export const DETAIL_PLAN_FORMAT='detail-v2';
 export type DetailCommon=Pick<RuntimePageProps,'version'|'poolSize'|'photoIndex'>;
 // Keep SQLite's JSON traversal bounded without indexing a row for every URL.
 export const BUCKETS=32;
