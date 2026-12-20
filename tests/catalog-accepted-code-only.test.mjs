@@ -88,7 +88,7 @@ async function fixture(t,{codeSha='8'.repeat(40),mixed=false}={}){
   return{...f,seal,authority,owner,input,accepted,read,publishCatalog:publish,unchanged(){
     assert.equal(canonicalJson(f.sql.prepare('SELECT * FROM products ORDER BY id').all()),products);
     assert.equal(canonicalJson([...f.index]),native);assert.equal(canonicalJson(f.sql.prepare('SELECT * FROM catalog_vector_deliveries ORDER BY delivery_id').all()),journals);
-    assert.equal(canonicalJson(f.sql.prepare('SELECT * FROM publication_receipts ORDER BY release_id').all()),receipts);assert.equal(canonicalJson(seal),pointer);
+    assert.equal(canonicalJson(f.sql.prepare('SELECT * FROM publication_receipts ORDER BY release_id').all()),receipts);assert.equal(canonicalJson(this.seal),pointer);
   }};
 }
 

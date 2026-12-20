@@ -79,6 +79,7 @@ jobs:
             tests/catalog-telemetry-d1.test.mjs tests/catalog-exact-admission.test.mjs \
             tests/catalog-workspace-successor.test.mjs &
           full=$!
+          failed=0
 
           node --import tsx --test --test-concurrency=2 \
             --test-name-pattern='COMPOSED runtime driver' \
@@ -99,13 +100,10 @@ jobs:
             tests/catalog-cloudflare-weekly.test.mjs tests/catalog-run-workspace.test.mjs \
             tests/catalog-permanent-native-reader.test.mjs tests/catalog-approved-cohort.test.mjs \
             tests/catalog-permanent-freeze.test.mjs tests/catalog-purge-workspaces.test.mjs \
-            tests/catalog-activated-permanent-settlement.test.mjs tests/catalog-publish-release.test.mjs &
-          focused=$!
+            tests/catalog-activated-permanent-settlement.test.mjs tests/catalog-publish-release.test.mjs || failed=1
 
-          # Join both even if one fails. A failed group always fails this job.
-          failed=0
+          # Always join the full suite, even when a focused case failed.
           wait "$full" || failed=1
-          wait "$focused" || failed=1
           exit "$failed"
       - run: npm run test:catalog-availability
       - run: npm run test:homepage
