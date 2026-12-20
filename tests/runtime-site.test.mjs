@@ -175,6 +175,49 @@ test('data-independent app builds without catalog paths or ambient credentials a
   t.diagnostic(JSON.stringify({offline:true,...f.output.metrics,initialCards:24,afterOneShard:48}));
 });
 
+test('runtime props limit guides and photo slots to what each route can display, including later cards',async t=>{
+  const f=await runtimeFixture(t),expiresAt=new Date(f.time.now+60000).toISOString();
+  ['Boss','Nurse','Dad','Kitchen gadget','Teacher','Fishing','Cat','Dog','Prank','Birthday','Retirement']
+    .forEach((title,i)=>{f.products[i].title=title+' desk toy';});
+  for(const product of f.products.slice(11))product.title=product.id+' desk toy';
+  f.products[1].imageUrl='/images/owned.svg';
+  const overlays=f.products.slice(0,-1).map(p=>({...p,imageUrl:'https://m.media-amazon.com/images/I/OFFLINE-TEST.jpg',
+    eligibleUntil:expiresAt,persistent:p}));
+  const bytes=new TextEncoder().encode(JSON.stringify(overlays)+'\n'),sha256=await runtimeDigest(bytes);
+  f.data.overlays=[{sha256,expiresAt}];f.objects.set(`catalog-v1/public-overlays/${Date.parse(expiresAt)}/${sha256}.json`,bytes);
+  await f.publish();
+  const read=async path=>JSON.parse((await(await f.request(path)).text()).match(/id="runtime-props" type="application\/json">([^<]+)</)[1]);
+  const directory=await read('/gift-guides');
+  assert.ok(directory.guides.length>9&&directory.guides.every(g=>g.subtitle));
+  const links=directory.guides.map(({slug,title})=>({slug,title}));
+  const home=await read('/'),show=await read('/h'),deep=await read('/page/2'),last=await read('/page/3');
+  assert.deepEqual(home.guides,links.slice(0,2));
+  for(const props of [deep,last,show])assert.deepEqual(props.guides,[]);
+  const slots=products=>products.filter(p=>p.id!==f.products[1].id&&p.id!==f.products.at(-1).id).map(p=>p.id);
+  assert.deepEqual(home.photoSlots,slots([...home.cards,...deep.cards,...last.cards]));
+  assert.deepEqual(show.photoSlots,home.photoSlots,'submit-only search and custom lineups can show any gift');
+  assert.deepEqual(deep.photoSlots,slots([...deep.cards,...last.cards]));
+  assert.deepEqual(last.photoSlots,slots(last.cards));
+  assert.deepEqual(Object.keys(home.initialPhotoIndex.products),slots(home.cards));
+  assert.deepEqual(Object.keys(show.initialPhotoIndex.products),slots(show.products));
+  const random=await read('/random-gift'),pool=await(await f.request('/catalog/'+random.version+'/random.json')).json();
+  assert.deepEqual(random.photoSlots,slots(pool.products));
+  assert.deepEqual(random.guides,[]);
+  const guide=await read('/gift-guides/novelty-desk-toys');
+  assert.deepEqual(guide.guides,links.filter(g=>g.slug!==guide.guide.slug).slice(0,8));
+  assert.equal(guide.guide.keywords,undefined);
+  assert.deepEqual(guide.photoSlots,slots(guide.products));
+  assert.ok(guide.products.length>24);
+  assert.deepEqual(Object.keys(guide.initialPhotoIndex.products),slots(guide.products.slice(0,24)));
+  for(const path of ['/gift-guides','/privacy','/howie','/gifts/held-offline','/missing']){
+    const props=await read(path);
+    if(path!=='/gift-guides')assert.deepEqual(props.guides,[]);
+    assert.deepEqual(props.photoSlots,[]);
+    assert.equal(props.photoIndex,null);
+    assert.equal(props.initialPhotoIndex,undefined);
+  }
+});
+
 test('plain links cover the catalog once and serve the same slices as Load more',async t=>{
   const f=await runtimeFixture(t),seen=[];
   let path='/',previous,expected;

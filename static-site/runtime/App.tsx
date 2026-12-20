@@ -26,7 +26,8 @@ export interface RuntimePageProps {
   kind:'home'|'show'|'howie'|'picks'|'product'|'held'|'random'|'guides'|'guide'|'privacy'|'missing';
   products:PublicCatalogProduct[];cards:CatalogCard[];related?:PublicCatalogProduct[];
   catalogRevision:string;version:string;next:string|null;poolSize:number;page?:number;
-  action:string;guide?:GiftGuideDefinition;guides:Array<Pick<GiftGuideDefinition,'slug'|'title'|'subtitle'>>;
+  action:string;guide?:Pick<GiftGuideDefinition,'slug'|'h1'|'intro'|'pickNotes'|'editorialSections'|'faqs'>;
+  guides:Array<{slug:string;title:string;subtitle?:string}>;
   analytics:boolean;disclosures:Record<string,string>;
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
   initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
@@ -117,7 +118,7 @@ export function RuntimeApp(props:RuntimePageProps){
       ?<ShowLineup catalogRevision={props.catalogRevision} action={props.action}><Grid products={props.products} show/></ShowLineup>
       :<>{feed}
         <section className="section-block"><div className="section-heading"><h2>Gift guides</h2><a className="text-action" href="/gift-guides">All guides</a></div>
-          <div className="guide-links">{props.guides.slice(0,2).map(g=><GuideLink key={g.slug} slug={g.slug} title={g.title}/>)}
+          <div className="guide-links">{props.guides.map(g=><GuideLink key={g.slug} slug={g.slug} title={g.title}/>)}
             <a href="/random-gift"><Icon name="dice" className="guide-icon"/>Surprise me<Icon name="chevron"/></a></div></section></>}
     </Search></>;
   else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related} guides={props.guides}/>;
@@ -131,7 +132,7 @@ export function RuntimeApp(props:RuntimePageProps){
     {props.guide.editorialSections?.map(s=><section className="section-block" key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}
       {s.links?.map(link=><GuideLink compact key={link.slug} slug={link.slug} title={link.label}/>)}</section>)}
     {Boolean(props.guide.faqs?.length)&&<section className="section-block"><h2>What to know before picking one.</h2>{props.guide.faqs?.map(faq=><article key={faq.question}><h3>{faq.question}</h3><p>{faq.answer}</p></article>)}</section>}
-    <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.filter(g=>g.slug!==props.guide?.slug).slice(0,8).map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</div></section></>;
+    <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</div></section></>;
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
     <div className="guide-links"><GuideLink slug="howies-picks" title="Howie’s Picks" subtitle="See what Howie offered his guests and jump straight to the joke."/>
       {props.guides.map(g=><GuideLink key={g.slug} {...g}/>)}</div></>;
