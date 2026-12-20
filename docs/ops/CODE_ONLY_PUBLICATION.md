@@ -38,8 +38,9 @@ Normal maintenance streams phase start/completion and elapsed time into Actions
 logs. Confirmed atomic D1 writes use their acknowledged next-owner cursor;
 only uncertain responses trigger the extra immutable receipt/owner readback.
 
-For local operation/recovery, use a clean reviewed Node22 checkout and the same
-scrubbed environment as catalog care. These remain owner-invoked commands:
+For local recovery, use the clean reviewed checkout and its pinned Node.js
+version (`.nvmrc`) in the same scrubbed environment as catalog care. Keep the
+original source and runtime for an in-flight run. Only the owner invokes these commands.
 
 ```sh
 npm run catalog:care -- code-only prepare --run descriptive-label

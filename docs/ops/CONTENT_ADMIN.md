@@ -224,7 +224,7 @@ All paths below are relative to `/api/content-admin`.
 | GET | `/requests` or `/requests/<id>` | Latest50 private requests or one exact request |
 | POST | `/admissions` | Queue one exact ASIN, normally from Amazon or explicitly from reviewed staff evidence |
 | GET / PUT | `/products/<publicId>` | Read/apply factual title/description/editorial visibility |
-| GET / PUT | `/collections/homepage` | Read/apply the existing6-anchor/18-rotation homepage schema |
+| GET / PUT | `/collections/homepage` | Read or apply a [homepage edition](HOMEPAGE_EDITOR.md) with four weekly favorites and 20 daily picks |
 | GET / PUT | `/collections/<name>` | Read/apply an ordered ID-only show collection, at most24 public products |
 | POST | `/collections/<name>/restore` | Append an earlier saved payload as a new revision; retain all versions |
 | GET / PUT | `/active-show` | Read/apply a named saved show choice |
@@ -258,9 +258,27 @@ Other payloads:
   licensed-image expiry, identity/slug, affiliate tag or vector edits. A listed
   intent cannot override retailer stock/rights. Original fields/history stay intact.
 - Show collection: `{"ids":["<publicId>","<publicId>"]}`.
-- Homepage: `{"edition":{"schemaVersion":1,"day":"YYYY-MM-DD","anchors":[6 IDs],"rotation":[18 IDs]}}`.
 - Active show: `{"name":"billy-ray"}`. Must be a saved or compiled collection.
 - Restore: `{"revision":1}` with the current `expectedRevision` in the envelope.
+
+For `PUT /collections/homepage`, use this shape for `payload`. Replace the
+example date with the Pacific edition day and the 24 placeholders with distinct
+eligible product IDs. Older editions with six anchors and 18 rotation picks
+remain readable and retain their original layout.
+
+```json
+{
+  "edition": {
+    "schemaVersion": 1,
+    "day": "2026-12-20",
+    "anchors": ["p01", "p02", "p03", "p04"],
+    "rotation": [
+      "p05", "p06", "p07", "p08", "p09", "p10", "p11", "p12", "p13", "p14",
+      "p15", "p16", "p17", "p18", "p19", "p20", "p21", "p22", "p23", "p24"
+    ]
+  }
+}
+```
 
 Revision0 means no prior request for that resource, not an unseen empty public
 catalog. GET returns published and requested values separately. A changed

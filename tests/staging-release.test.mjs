@@ -38,29 +38,45 @@ test('release context requires explicit deterministic identity, prior release, w
   assert.equal(validateBuildContext({ ...context, vectorSyncWatermark: 0, priorReleaseId: null }, snapshot, context.codeSha, context.catalogSnapshotSha256, now).priorReleaseId, null);
 });
 
-test('builder refuses missing context before invoking Next or any provider', () => {
+async function syntheticBuildInput(t) {
+  const fixture = JSON.parse(readFileSync(new URL('../static-site/fixtures/catalog.snapshot.json', import.meta.url), 'utf8'));
+  assert.equal(fixture.dataKind, 'synthetic_fixture');
+  // Shift capture and expiry together so the test exercises the original validity periods.
+  const now = Date.now(), shift = now - Date.parse(fixture.generatedAt);
+  fixture.generatedAt = new Date(now).toISOString();
+  for (const product of fixture.products) {
+    if (product.eligibleUntil !== null) product.eligibleUntil = new Date(Date.parse(product.eligibleUntil) + shift).toISOString();
+  }
+  const snapshot = validateCatalogSnapshot(fixture);
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'staging-context-'));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+  const snapshotPath = path.join(temporary, 'catalog.snapshot.json');
+  const bytes = `${JSON.stringify(snapshot)}\n`;
+  await writeFile(snapshotPath, bytes);
+  return { temporary, snapshotPath, snapshot, digest: createHash('sha256').update(bytes).digest('hex') };
+}
+
+test('builder refuses missing context before invoking Next or any provider', async t => {
+  const { snapshotPath } = await syntheticBuildInput(t);
   const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/staging/build.mts'], {
-    encoding: 'utf8', env: { ...process.env, CATALOG_SNAPSHOT_PATH: '', CATALOG_RELEASE_CONTEXT_PATH: '' },
+    encoding: 'utf8', env: { ...process.env, CATALOG_SNAPSHOT_PATH: snapshotPath, CATALOG_RELEASE_CONTEXT_PATH: '' },
   });
   assert.equal(result.status, 1); assert.match(result.stderr, /CATALOG_RELEASE_CONTEXT_PATH/);
   assert.doesNotMatch(result.stdout, /Generating static|Creating an optimized/);
 });
 
 test('synthetic export consumes explicit context and cannot overwrite its sealed release ID',
-  { skip: process.env.STAGING_BUILD_CONTEXT_FIXTURE !== '1' }, async () => {
+  { skip: process.env.STAGING_BUILD_CONTEXT_FIXTURE !== '1' }, async t => {
     const root = path.resolve(import.meta.dirname, '..');
-    const temporary = await mkdtemp(path.join(os.tmpdir(), 'staging-context-'));
-    try {
-      const snapshot = validateCatalogSnapshot(JSON.parse(readFileSync(new URL('../static-site/fixtures/catalog.snapshot.json', import.meta.url), 'utf8')));
-      const digest = createHash('sha256').update(`${JSON.stringify(snapshot)}\n`).digest('hex');
-      for (const sourceMode of ['goose-production', 'preview']) {
+    const { temporary, snapshotPath, snapshot, digest } = await syntheticBuildInput(t);
+    for (const sourceMode of ['goose-production', 'preview']) {
       const context = { schemaVersion: 1, sourceMode, releaseId: `synthetic-context-${sourceMode}-${path.basename(temporary)}`,
         codeSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
         catalogRevision: snapshot.catalogRevision, catalogSnapshotSha256: digest, generatedAt: snapshot.generatedAt,
         vectorSyncWatermark: 0, priorReleaseId: null, retainedManifestSha256: null };
       const contextPath = path.join(temporary, 'release-context.json'); await writeFile(contextPath, JSON.stringify(context));
       const env = { ...process.env, CATALOG_SITE_MODE: sourceMode, NEXT_PUBLIC_STATIC_SITE_MODE: sourceMode,
-        NEXT_PUBLIC_STATIC_ANALYTICS_ENABLED: 'false', CATALOG_SNAPSHOT_PATH: '', CATALOG_RELEASE_CONTEXT_PATH: contextPath, CATALOG_PRIOR_RELEASE_PATH: undefined };
+        NEXT_PUBLIC_STATIC_ANALYTICS_ENABLED: 'false', CATALOG_SNAPSHOT_PATH: snapshotPath, CATALOG_RELEASE_CONTEXT_PATH: contextPath, CATALOG_PRIOR_RELEASE_PATH: undefined };
       execFileSync(process.execPath, ['--import', 'tsx', 'scripts/staging/build.mts'], { cwd: root, env, stdio: 'pipe' });
       const manifest = JSON.parse(readFileSync(path.join(root, 'build/stupid-gifts/asset-manifest.json'), 'utf8'));
       assert.equal(manifest.releaseId, context.releaseId); verifyReleaseContext(context, manifest, snapshot, context.codeSha);
@@ -69,8 +85,7 @@ test('synthetic export consumes explicit context and cannot overwrite its sealed
       execFileSync(process.execPath, ['--import', 'tsx', 'scripts/staging/verify-release.mts'], { cwd: root, env, stdio: 'pipe' });
       const retry = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/staging/build.mts'], { cwd: root, env, encoding: 'utf8' });
       assert.equal(retry.status, 1); assert.match(retry.stderr, /already built/);
-      }
-    } finally { await rm(temporary, { recursive: true, force: true }); }
+    }
   });
 
 test('deployed identity binds the exact manifest bytes without a self-referential checksum', () => {
