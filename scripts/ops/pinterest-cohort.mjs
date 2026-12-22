@@ -42,7 +42,7 @@ export function reviewPinterestCohort({ ledger, receipts, metrics, now = new Dat
 }
 
 export function loadPinterestCohort(root, metrics, now) {
-  const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-creative-lab/v34-concepts/verification/full-cohort-operating-ledger.json'), 'utf8'));
+  const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-measurement.json'), 'utf8')).ledger;
   const receipts = fs.readFileSync(path.join(root, 'docs/ops/pinterest-publication-receipts.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
   return reviewPinterestCohort({ ledger, receipts, metrics, now });
 }

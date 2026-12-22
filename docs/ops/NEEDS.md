@@ -28,37 +28,8 @@ Goose registration currently expires October3,2028. Pinterest stays metric-only.
 
 ### Stupid Gifts launch — deferred owner decisions
 
-**Pinterest handoff, updated October23 PM:** the account/app rename is complete, not an
-authentication blocker. Both are **Stupid.gifts**, owner-selected handle
-**stupid_gifts**; production API/portal verify the same BUSINESS account/app
-IDs,28 Pins/five boards and Standard access active. The same studio is now
-ACTIVE in measurement-only mode under explicit October23 authority; no new
-creative/posting before review AND next-experiment approval. First actual
-scheduled read at23:30:08.162UTC verifies28 Pins and unchanged P6/F6. The separate
-catalog job is unchanged by this studio. New-domain claim is fixed:
-the exact apex TXT resolves, Pinterest shows Connected and sent Website
-claimed!, and profile/app website/privacy metadata use stupid.gifts. Goose's
-claim is retained. See `pinterest-rebrand-2026-10-21/domain-receipt.json`.
-No owner DNS/authentication action remains for this claim. PR270/271 verified
-the new source/guard/measurement integration and same-task restart; this is not
-approval to post. Original Goose destinations/redirects and separate catalog
-writer enablement remain independent. The receipt-derived October31 v11 review
-is pending and will run at the first eligible existing slot (16:30Pacific).
-See `PINTEREST_STUDIO.md` for the measurement-only contract and
-`pinterest-measurements/2026-10-23-pm/` for actual scheduled execution.
-
-Owner-requested closeout reconciled the central tracker: the older creative
-skill-forward-test task is closed from its existing v5/v6/planning evidence;
-the existing provider task stays in progress. Its single Pinterest child,
-**Finish Pinterest publishing cutover without reopening v11**
-(`roadmap-lbbz1.8.1`), owns the remaining source/guard/redirect/measurement and
-review/destination boundaries. This is engineering coordination, not a new
-DNS/login request. The old sampled bowling404 was superseded by the October23
-full audit: all28 new paths return200, but one is a deliberate tube-guy hold,
-and the legacy dog-toy retailer comparison is unavailable.26 exact retailer
-matches and UTMs were verified in that pre-redirect audit; Goose now redirects
-under the newer receipt above. Do not bulk-swap Pin URLs, remove holds or
-substitute the homepage.
+**Pinterest.** The creative trial has ended. Preserve existing public links,
+holds and [measurement](PINTEREST_STUDIO.md). No posting or URL changes.
 
 **Historical public launch, October21:** the original launch served eight reviewed,
 fresh products from Cloudflare Free. Production Worker version
@@ -216,7 +187,7 @@ the CLI keeps aggregate search diagnostics and historical click evidence.
 The completed `roadmap-vpmm.4.6` review is
 `CONVERSION_REVIEW_2026-10-02.md`. The compact product-first homepage and factual
 curated first24 are now live. Both `.4.3` cleanup and `.4.6` review are closed:
-`pinterest-cutover-2026-10-23/verification/tagged-qa.json` records stored page
+historical operator QA recorded stored page
 views and retailer-click events in explicit PostHog project550427. Those are
 operator QA, not acquired visitors or commissions. The September19–October8
 coverage gap and missing Pinterest attribution remain unknown. Keep the shared
@@ -230,69 +201,6 @@ you'd rather get real email/Slack from me, connect a connector at
 **https://claude.ai/customize/connectors** and include it in the routine.
 
 ## Received
-
-- 2026-10-17: v11 completed at P6/F6,twelve of twelve after final birthday-hat
-  Pin1107815208391368990. Exact full-cohort review deadline is
-  2026-10-31T16:44:52.279Z, receipt-derived; first regular eligible scheduled
-  review October31 16:30Pacific. Generation/publicPosting disabled for this
-  cohort, existing scheduler ACTIVE unchanged for metrics only. No owner action
-  is needed for checkpoints/review; a new experiment requires a new explicit
-  owner decision, even after the deadline. Full membership/receipt contract is
-  in PINTEREST_STUDIO.md and v34. No conversion/format winner declared.
-
-- 2026-10-13: requested one manual Pinterest run passed. Sheep Pin
-  `1107815208391037211` is public, source/readback/browser/destination verified;
-  exact package and receipt are in v29. It spends today's afternoon F slot;
-  4:30 PM is measurement-only. Existing ACTIVE cadence/caps remain. Close
-  `roadmap-aguig` after the receipt PR; no further owner approval is needed.
-
-- 2026-10-13: restart the existing paused Pinterest studio. Cameron authorized
-  resuming tasteful public content focused on clicks through to Goose. Preserve
-  the existing two-slot cadence, exact package safeguards and v11 cap; no
-  duplicate automation or missed-slot backfill. `PINTEREST_STUDIO.md` records
-  the recovery and current measurement contract; `roadmap-aguig` tracks the
-  first actual resumed execution separately from an ACTIVE configuration.
-
-- 2026-09-15: next Pinterest editorial mix and cadence. The first 12-Pin
-  clean-versus-headline cohort completed with only one impression per arm and
-  no action, so no winner was declared. Cameron chose to continue with up to
-  two scheduled posts per day, mix genuinely different editorial styles, use
-  tasteful playful in-image text, and skip product-reveal video. The authorized
-  v11 cap is 12 Pins: six playful product-specific posters and six bespoke
-  annotated field notes, each still subject to the exact-package and production
-  guards. No paid tool, video, Sandbox write, account change, or spend is
-  authorized.
-
-- 2026-08-25: Pinterest Standard access. Pinterest's verified developer sender
-  confirmed on 2026-08-24 that the `Goose.gifts` app is approved. The production
-  token refreshed with all five requested scopes; API v5 verified the correct
-  `goosegifts` BUSINESS account, real public boards, public metrics, and a full
-  dry-run create payload. The approval email thread was archived. This clears
-  the access blocker, not the exact-package approval gate or paid-spend gate.
-
-- 2026-08-25: Pinterest guarded production workflow. The owner-authorized
-  cleanup removed five old ad-style Pins, six Sandbox test Pins, and five empty
-  API Trial boards; at that cleanup checkpoint the account contained only six
-  product-faithful public Pins. Subsequent guarded daily cycles added raw
-  chicken, Butt Station, Lick'em cat brush, Pizza Boss, headline-format Bullshit
-  Button and Toilet Golf, clean-format Middle Management and medieval cat,
-  headline-format Wacky Waving Inflatable Tube Guy and Gratiator, the clean
-  Shark Coffee Mug and Fresh Memes squeaky dog toy, the headline-format My First
-  Fire prank box and Wiener Switch night light, the clean Mystic Pickle oracle
-  still, the clean American Mustache national-archive still, the annotated
-  Red the Crab steam-room field note, The Moon Ring courtship field note, the
-  playful Chia Pet Gnome barbershop poster, the mini tabletop bowling boardroom
-  poster, the crochet birthday-toast breakfast field note, and the Desktop
-  Therapist boardroom field note. The current total is twenty-eight. The
-  clean-versus-headline experiment completed inconclusively at twelve of
-  twelve, and the active v11 poster-versus-field-note mix is now six of
-  twelve: Arm F 4/6 and Arm P 2/6. All six remain at zero impressions and
-  actions, so there is no arm verdict. The publisher checks the exact owner
-  approval event and candidate state,
-  account, complete disclosed package, 2:3 artifact, and duplicate tracking URL;
-  it read-verifies success and records durable receipts. `npm run
-  pinterest:candidates` supplies current high-quality enriched products without
-  running the weekly catalog job.
 
 - 2026-07-16: Amazon Creators API application and v3.1 credential received.
   The clean migration is merged as PR #57; credentials are installed in Vercel
@@ -318,19 +226,6 @@ you'd rather get real email/Slack from me, connect a connector at
   but remains in place for GA4.
   `https://www.goose.gifts/sitemap.xml` is submitted with 38 URLs, 0 errors,
   and 0 warnings. Use `scripts/ops/gsc.sh` for repeatable checks.
-- 2026-07-05: Pinterest account and email alias. `goosegifts@37.technology`
-  is a verified Google Workspace alternate email for `cam@37.technology`;
-  it is the canonical public contact for Goose Gifts. Do not publish
-  `cam@37.technology` or the invalid `cameron@37.technology` as a Goose Gifts
-  contact.
-  `https://www.pinterest.com/goosegifts/` is live with profile name
-  `goose.gifts`, the site URL, and a short public bio. Pinterest shows
-  `goose.gifts` as a connected claimed website. Starter public boards exist for
-  funny white elephant gifts, funny coworker gifts, weird kitchen gadgets,
-  novelty desk toys, and weird home decor, and the profile avatar uses the
-  goose.gifts logo. OAuth Standard access is connected; the obsolete API Trial
-  Pins and boards were removed after approval. Posting remains exact-package
-  owner-approved only.
 - 2026-07-05: Google Analytics Data API read access for GA4 property
   `507421709` (`G-6RR3HPR747`). The dedicated goose service account has Viewer
   access to the property, Analytics Data/Admin APIs are enabled in

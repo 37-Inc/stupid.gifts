@@ -40,13 +40,13 @@ async function main() {
   if (process.argv.length !== 3) throw new Error('Usage: node scripts/ops/pinterest-destination-audit.mjs <measurement-receipt.json>');
   const report = JSON.parse(fs.readFileSync(path.resolve(process.argv[2]), 'utf8'));
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-approved-pins.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-measurement.json'), 'utf8'));
   const items = [];
   // Sequential product pairs, not 56 simultaneous site requests.
   for (const pin of report.metrics.pins) {
     const original = new URL(pin.link); const next = new URL(pin.link); next.hostname = 'stupid.gifts';
-    const draft = manifest.pins.find(item => item.livePinUrl?.includes(`/pin/${pin.id}`));
-    const packageLinkMatches = draft ? canonicalizeUrl(draft.trackingUrl) === canonicalizeUrl(pin.link) : null;
+    const published = manifest.pins.find(item => item.id === pin.id);
+    const packageLinkMatches = published?.trackingUrl ? canonicalizeUrl(published.trackingUrl) === canonicalizeUrl(pin.link) : null;
     const [oldSite, newSite] = await Promise.all([auditPinterestDestination(original.href), auditPinterestDestination(next.href)]);
     const matchingProduct = oldSite.retailerProductId && newSite.retailerProductId
       ? oldSite.retailerProductId === newSite.retailerProductId : null;

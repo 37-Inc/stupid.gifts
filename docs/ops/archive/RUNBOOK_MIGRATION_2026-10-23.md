@@ -388,7 +388,7 @@ after verified completion may normal pruning/publication resume. October 21's
 expiry-only live proof and its limits are recorded in `STUPID_GIFTS_STAGING.md`.
 
 The approved route and retirement decisions in
-[STUPID_GIFTS_LAUNCH_SPEC.md](STUPID_GIFTS_LAUNCH_SPEC.md) supersede older growth
+[STUPID_GIFTS_LAUNCH_SPEC.md](../STUPID_GIFTS_LAUNCH_SPEC.md) supersede older growth
 notes below. Pinterest is owner-paused for migration; preserve that pause and
 the completed measurement-only cohort, which does not authorize another Pin.
 Rebranding, provider/account
@@ -658,16 +658,7 @@ Before opening the weekly issue, run the weekly SEO publishing sprint:
 - Run desktop and mobile visual QA on at least one new or materially changed
   guide page. Fix formatting, overlap, image, empty-state, and awkward-copy
   issues before merging.
-- Prepare Pinterest/social/OG asset concepts for the newly published evergreen
-  pages, but do not post externally unless Cameron has approved the first
-  publishing workflow in `docs/ops/NEEDS.md`. The Pinterest account is
-  `https://www.pinterest.com/goosegifts/`.
-- For existing public Pinterest tests, run `npm run pinterest:metrics` read-only.
-  V3 is Sandbox-only and must not be included as a public cohort. Do not start
-  the active Pinterest Creative Lab experiment in `docs/ops/MARKETING.md`
-  beyond concept generation and internal review without explicit authorization.
-  Do not prepare or publish a public pilot yet. At the v2 checkpoint, compare impressions,
-  saves, Pin clicks, outbound clicks, and site-side Pinterest attribution.
+- The creative trial has ended. See [measurement only](../PINTEREST_STUDIO.md).
 - If fewer than 3 publishable clusters exist, document the exact blocker in the
   weekly issue and spend the sprint building candidates, enriching products, or
   improving price/search data instead of publishing thin SEO pages.
