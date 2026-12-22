@@ -1,5 +1,17 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-22 [owner+claude] — Project workspace and reporting
+
+Business reporting, show plans, brand sources and outreach now belong in
+the private workspace. Preserve the [campaign guide](CAMPAIGN_DIGEST.md)
+for the existing morning task. Public history still contains earlier revisions.
+
+Retired the Pinterest trial assets, logs, drafts and mutation commands.
+[Measurement](PINTEREST_STUDIO.md) still uses the 28 published IDs,
+verified cohort receipts and retained redirect destinations. Earlier entries
+describe historical commands only. This change requires no storefront release,
+schedule edit or provider action.
+
 ## 2026-12-20 UTC — Production release tooling
 
 The runtime application now packages its existing bundle for Cloudflare CLI.
@@ -519,125 +531,6 @@ daily prompt lags completed native recovery/current semantic release. Existing
 runtime, job, model budget or provider changed; owner selection/implementation
 remain pending. Public description coverage is separate from optional long articles.
 
-## 2026-10-29 evening — owner-directed Pinterest manager handoff
-
-[owner+claude] Cameron chose Mini Bowling-style playful editorial posters as
-the provisional direction and requested handing remaining review/checkpoint/
-next-phase planning to Stupid Gifts — Manager, then retiring this separate
-studio/chat. One validated learning preserves the choice without declaring a
-general acquisition winner or creating publication quota. V11 staysP6/F6,
-review undelivered until its exact October31 gate, policy unchanged/no new Pin.
-Existing `.8.1` and focused follow-ups own remaining work; actual central
-owners/dates and Doltrefd2d41389 verify. Old twice-daily heartbeat DELETED,
-app/local-config readback03:48:34UTC October30/October29Pacific; no replacement.
-Central/timer and requested final app-archive receipts:
-`pinterest-handoff-2026-10-29/receipt.json`.
-Operator/lock and all artifacts retained; no site/catalog/account mutation,
-deploy, spend or replacement growth job. Later ACTIVE/same-chat wording is
-historical under this new explicit owner retirement instruction.
-Handoff evidence PR[#302](https://github.com/37-Inc/stupid.gifts/pull/302),
-retained receipt32d51c8; focused24tests/lint pass, no runtime advancement/deploy.
-
-## 2026-10-29 PM — frozen Pinterest measurements unchanged
-
-[daily-ops] Actual23:28:26.510UTC verifies28 retained Pins/P6F6; all native
-metrics/IDs/links/boards match AM. P1489/23Pin clicks/3saves/2native outbound,
-F374/5/1/0; profile4216/64/9/2. Healthy explicit GA4/PostHog, but cohort site/
-retailer attribution remains unknown; direct/ChatGPT/Google events are not
-Pinterest/customer proof. No new checkpoint;13 validated events/1118 total.
-Receipt in `pinterest-measurements/2026-10-29-pm/`. Operator present/prior Git
-lock retained, no recovery or repeated alert. No public Pin created, runtime/
-instruction/account/catalog/site/Bead/schedule change, deploy or spend.
-Same ACTIVE cadence, exact October31 review and explicit post-review gate.
-Evidence PR[#300](https://github.com/37-Inc/stupid.gifts/pull/300), retained
-receipt7537424; this evidence merge is not runtime advancement/site publication.
-
-## 2026-10-29 AM — locked Pinterest checkout recovered; measurement complete
-
-[daily-ops] Checkout files missing a third time despite surviving Git registration,
-index and active-operator lock. Restored exact saved/remote61ae5a0 without unlock,
-reset or runtime advancement; same task reattached. Cause/remover unverified;
-exclude this active operator from filesystem cleanup too, not a root-cause fix.
-Actual16:35:45.617UTC verifies28 Pins/P6F6; P1489/23Pin clicks/3saves/2native
-outbound,F374/5/1/0. Only impressions rose; cohort downstream remains unknown
-under healthy explicit GA4/PostHog. No new checkpoint;14 validated events/1105
-total. Receipt/recovery in `pinterest-measurements/2026-10-29-am/`. No public Pin
-created, runtime/account/catalog/site/Bead/schedule change, deploy or spend.
-Production pins, exact October31 review and explicit post-review gate unchanged.
-Evidence PR[#299](https://github.com/37-Inc/stupid.gifts/pull/299), retained
-receipt96a3af5; this evidence merge is not runtime advancement/site publication.
-
-## 2026-10-28 PM — Pinterest distribution only; retained operator healthy
-
-[daily-ops] Actual23:27:39.775UTC verifies28 retained Pins/P6F6, IDs/links/boards
-intact. P1473/23Pin clicks/3saves/2native outbound,F369/5/1/0; +13P/+6F impressions,
-all native actions unchanged. Profile4133/64/9/2. Healthy explicit GA4/PostHog;
-cohort site/retailer attribution unknown. No new checkpoint;13 validated events,
-1091 total. Full receipt in `pinterest-measurements/2026-10-28-pm/`. Operator is
-present with prior Git lock retained; no recovery/new alert. No public Pin created
-or runtime/instruction/account/catalog/site/Bead/schedule change, deploy or spend.
-Same ACTIVE cadence, October31 review and post-review explicit approval gate.
-Evidence PR[#298](https://github.com/37-Inc/goose.gifts/pull/298), retained
-receiptb522e80; this merge is not runtime advancement or site publication.
-
-## 2026-10-28 AM — recurring Pinterest operator recovery and retention guard
-
-[daily-ops] Required checkout missing again despite active attachment; restored
-exact saved0f66c67 source, reattached and read back a Git worktree lock. Narrow
-CLAUDE/studio retention exception prevents treating this active operator as
-merged-PR cleanup. Remover/cause unverified; ordinary Git guard is not arbitrary
-filesystem protection. Actual16:34:19.997UTC measurement succeeds:28 public Pins,
-frozenP6F6, all native metrics/IDs/links/boards unchanged; P1460/23opens/3saves/
-2outbound,F363/5/1/0. Cohort downstream unknown under healthy bounded GA4/PostHog.
-No new checkpoint;14 validated events/1078 total, full receipt/recovery in
-`pinterest-measurements/2026-10-28-am/`. No public Pin created, runtime/account/
-catalog/site/Bead/schedule change, deployment or spend. Same ACTIVE cadence,
-October31 review/posting freeze. Notify only the recurring local availability
-issue and cleanup exclusion; canonical/catalog pins remain intact.
-Evidence PR[#297](https://github.com/37-Inc/goose.gifts/pull/297), retained
-receipt80c583a; this merge is not runtime advancement or site publication.
-
-## 2026-10-27 PM — unchanged Pinterest; other-source retailer events
-
-[daily-ops] Actual23:33:01.574UTC verifies28 retained Pins/P6F6; all native Pin
-metrics, IDs/links/boards match AM. Profile4063/64opens/9saves/2native outbound;
-P1460/23/3/2,F363/5/1/0. Bounded GA4/PostHog healthy; PostHog retailer rows are
-7chatgpt.com+1www.google.com/empty campaigns, not Pinterest or proven customers.
-Arm/Pin downstream unknown. No newly due checkpoint;13 validated events/1064 total.
-Full receipt: `pinterest-measurements/2026-10-27-pm/`. No public Pin created,
-source/creative/account/catalog/site/Bead/schedule mutation, deployment or spend.
-Same ACTIVE measurement cadence, exactOctober31 review and post-review approval gate.
-Evidence PR[#296](https://github.com/37-Inc/goose.gifts/pull/296), retained
-receipte6afe22; this merge is not runtime advancement or site publication.
-
-## 2026-10-27 AM — Pinterest attention, no new attributable acquisition
-
-[daily-ops] Actual16:29:28.429UTC verifies28 retained Pins/frozenP6F6.
-P1460/23Pin clicks/3saves/2native outbound,F363/5/1/0; Belly's first Pin open
-is attention, not site acquisition. Profile4063/64/9/2 includes an extra legacy
-Shark save. Bounded GA4/PostHog healthy; one PostHog retailer event is sourced
-www.google.com/empty campaign, not Pinterest. Arm/Pin downstream unknown.
-No checkpoint newly due.13 validated events/1051 total; full receipt in
-`pinterest-measurements/2026-10-27-am/`. No public Pin created, source/creative/
-account/catalog/site/Bead/schedule mutation, deployment or spend. Same ACTIVE
-measurement cadence, October31 review and explicit post-review approval gate.
-Evidence PR[#295](https://github.com/37-Inc/goose.gifts/pull/295), retained
-receipt6b18af8; this merge is not runtime advancement or site publication.
-
-## 2026-10-26 PM — frozen Pinterest measurement; operator restored
-
-[daily-ops] Actual23:32:09.721UTC verifies28 public Pins/P6F6. Profile4010/
-63opens/8saves/2native outbound; P1451/22/3/2,F359/5/1/0. Distribution grows,
-v11 actions unchanged; attributable site/retailer response unknown. Healthy
-bounded GA4/PostHog reads, no new checkpoint due.13 validated events/1038 total;
-receipt in `pinterest-measurements/2026-10-26-pm/`. Missing operator checkout
-restored at exact retained be034bf source; canonical/catalog pins untouched.
-Cause unverified; interrupted AM result unavailable, not backfilled. No public
-Pin created, creative/account/catalog/site/Bead/schedule change, deploy or spend.
-Same ACTIVE measurement cadence, exact October31 review/posting freeze unchanged.
-Evidence PR[#293](https://github.com/37-Inc/goose.gifts/pull/293), retained
-receipt9c89e89. This evidence merge is not runtime advancement/site publication.
-
 ## 2026-10-26 — remove unintended article-only product indexing gate
 
 [owner+codex] Search Console alert investigation found3,310of3,352public
@@ -692,19 +585,6 @@ the full authenticated plan using `prunedVectorIds`, but store only current/abse
 IDs in the new anchor, matching the original factory. Historical native groups
 remain unchanged. Added exact factory-equivalence and history-drift regressions;
 21tests, both strict types and lint pass. Same receipt/grant/ledger, no replay.
-
-## 2026-10-25 PM — routine Pinterest measurement; storage recovered
-
-[daily-ops] Actual23:32:34.852UTC verifies28 public Pins/v11P6/F6. Profile3959/
-60opens/8saves/2native outbound; P1448/22/3/2,F355/5/1/0, all native metrics and
-IDs/links/boards unchanged from AM. Bounded GA4/PostHog reads succeed; downstream
-attribution unknown. No new checkpoint due.13 validated events,1025-event log
-valid; full receipt in `pinterest-measurements/2026-10-25-pm/`. Storage now49GiB
-free without cleanup by this run; morning ENOSPC remains historical, no repeat
-alert. No public Pin created or creative/account/catalog/site/schedule/Bead
-mutation, deploy or spend. Same ACTIVE cadence and October31 review/freeze.
-Evidence PR[#286](https://github.com/37-Inc/goose.gifts/pull/286), retained
-operator receipt54139ea; this is not site publication or runtime advancement.
 
 ## 2026-10-25 — bounded receipt-only terminal settlement
 
@@ -761,21 +641,6 @@ No supplier deadline is renewed and no new build/upload/activation is permitted.
 Independent expiry, owner, lost-ack and receipt tests pass; ordinary expired reads
 still refuse. This is operator recovery code, not a claim of production acceptance.
 The existing daily writer remains held until actual recovery and catalog release.
-
-## 2026-10-25 AM — routine frozen Pinterest measurements
-
-[daily-ops] Actual16:31:42.267UTC:28 public Pins, v11P6/F6; P1448/22opens/3saves/
-2native outbound,F355/5/1/0. Only distribution increases; native actions unchanged.
-Explicit bounded GA4/PostHog reads succeed; attributable downstream remains
-unknown. No new checkpoint or lifecycle transition due.14 validated events,
-1012-event log valid; receipt/limits in `pinterest-measurements/2026-10-25-am/`.
-No public Pin created or creative/account/catalog/site/schedule/Bead mutation,
-deployment or spend. Same ACTIVE measurement cadence and October31 review/freeze.
-Fresh integration install hit ENOSPC. Removed only this run's incomplete525MB
-dependencies; reused byte-identical-lock shared install, focused gates pass.
-Host still has648MiB free; notify owner to free space, not to change the schedule.
-Evidence PR[#280](https://github.com/37-Inc/goose.gifts/pull/280); retained
-measurement receipt1408e67/storage recoverya86a0b1. No site publication implied.
 
 ## 2026-10-25 — final held review and complete private storefront acceptance
 
@@ -922,33 +787,6 @@ proposal (`EDITORIAL_REFRESH_RECOVERY_2026-10-24.md`). Local-only: no provider
 calls, merge/deployment, data repair, owner/counter/timer change or extra batch.
 Bead `roadmap-lbbz1.4.9` remains open; publication hold remains in place.
 
-## 2026-10-24 PM — routine Pinterest measurement; Hat seven-day observation
-
-[daily-ops] Actual23:34:34.807UTC:28 public Pins,v11P6/F6; profile3894/60opens/
-8saves/2native outbound,P1441/22/3/2,F353/5/1/0, unchanged from AM. Bounded
-GA4/PostHog reads succeed; attributable site/retailer actions stay unknown.
-Hat7day observed honestly late6h49m42.528s at four impressions/no native action;
-no exact-age history invented.14 validated events;998-event log valid. Full
-receipt/limits in `pinterest-measurements/2026-10-24-pm/`. No public Pin created,
-creative, account/catalog/site/schedule/Bead mutation or deployment. Same ACTIVE
-measurement-only cadence; exact October31 review and posting freeze unchanged.
-Evidence PR[#278](https://github.com/37-Inc/goose.gifts/pull/278), retained
-operator receipt commit0a6baa6; this merge is not a site publication.
-
-## 2026-10-24 AM — frozen Pinterest cohort, post-redirect measurements
-
-[daily-ops] Actual16:33:54.943UTC read verifies28 public Pins,v11P6/F6;
-P1441/22opens/3saves/2native outbound,F353/5/1/0. No new native acquisition;
-site/retailer attribution remains unknown. Bounded GA4/PostHog reads succeed.
-Recorded honest late Opossum7day observation; Hat7day snapshot is too early.
-14 validated events/full JSON in `pinterest-measurements/2026-10-24-am/`;
-984event log valid. New evidence explicitly retains the independently authorized
-Goose-to-Stupid redirect as a destination intervention, not a format effect.
-No public Pin/creative/account/catalog/site/schedule/Bead write or deployment.
-Exact October31 review and subsequent explicit posting-approval gate unchanged.
-Evidence PR[#277](https://github.com/37-Inc/goose.gifts/pull/277);
-retained-operator evidence commit434b85d. No site publication is implied.
-
 ## 2026-10-23 PM — Goose domain redirects and Google site moves
 
 [owner+codex] Took over existing redirect migration Bead. Cloudflare Free now
@@ -959,47 +797,6 @@ sitemap targets pass; holds/404s are preserved. Google TXT ownership, successful
 in `goose-redirect-2026-10-23/`. No new-site deploy, catalog/Pin/schedule mutation,
 provider deletion, renewal change or spend. v11 records the destination
 intervention; exact review deadline/posting freeze unchanged.
-
-## 2026-10-23 PM — resumed Pinterest task executes measurements only
-
-[daily-ops] First resumed scheduled read completed23:30:08.162UTC:28 public Pins,
-v11P6/F6, unchanged native outbound2P/0F and unknown attributable downstream.
-GA4/PostHog bounded reads succeed; previous504 remains a recorded gap. Added
-three honest late seven-day learnings (spider/belly/frog), with opossum/hat gates
-not closed early.16 validated append-only events and full run receipt are in
-`pinterest-measurements/2026-10-23-pm/`. No public Pin, creative, site/catalog/
-account/schedule/Bead mutation or spend. Existing task stays ACTIVE for metrics;
-review/posting freeze unchanged. Current channel wording now reflects restart.
-
-## 2026-10-23 — Pinterest Stupid.gifts integration; measurement-only restart
-
-[owner+codex] Read-only publication-bound D1 candidate source replaces retired
-Postgres; future canonical product-package validation targets Stupid.gifts while
-preserving historical Goose packages/receipts. Added fail-closed production/
-Sandbox freeze, bounded GA4/PostHog measurement, null-safe native metrics and
-receipt-derived review timing. Actual account/catalog/dry-run, all28 destinations
-and tagged QA receipts are in `pinterest-cutover-2026-10-23/`. The same task/cadence
-resumes measurement only after merge; no image, Pin, deployment, catalog job or
-provider-setting mutation. v11 stays P6/F6 until review and new owner approval.
-
-A running, human-readable log of the meaningful changes made to goose.gifts and
-what's planned next. Its job is to give Cameron and any Claude session shared
-context: **what we've done, and where we're going.**
-
-- This log is commingled on purpose: both interactive owner+Claude sessions and
-  the autonomous daily operator write here. Tag each entry with who did it —
-  `[owner+claude]` for a hands-on session with Cameron, `[daily-ops]` for an
-  autonomous run.
-- Keep it skimmable. One short block per change: **what shipped**, **why**, and
-  the PR/commit. Detailed operational metrics stay in `JOURNAL.md`; strategy
-  lives in `ROADMAP.md`; open asks live in `NEEDS.md`. This file is the
-  narrative thread across all of them.
-
-> **Convention (do not skip):** update this file as part of any working session
-> — append shipped work to the Changelog and keep "Upcoming / planned" honest —
-> *before ending the session*, without waiting to be asked. See `CLAUDE.md`.
-
----
 
 ## Upcoming / planned
 
@@ -1655,8 +1452,7 @@ See `JOURNAL.md`, `roadmap-lbbz1.4.3` and `roadmap-lbbz1.4.5`.
   for stupid.gifts at2026-10-22T01:02:30Z. Old Goose claim/Worker records remain.
 - Switched profile website to stupid.gifts and saved canonical app website/
   privacy links; live200/canonical/HTTP+www redirects and unchanged Standard
-  access/account IDs/28 Pins/five boards verify. Domain receipts/screenshots
-  are in `pinterest-rebrand-2026-10-21/`. Publishing remains PAUSED; no old Pin,
+  access/account IDs/28 Pins/five boards verify. Publishing remains PAUSED; no old Pin,
   content, catalog, analytics, credential, routing or schedule mutation.
 - Receipt/screenshot references,940-event creative validation, six creative/
   ten Pinterest tests, production build, lint and diff check pass on Node22.
@@ -1796,8 +1592,7 @@ See `STUPID_GIFTS_D1_ROLLBACK_2026-10-21.md`, `roadmap-lbbz1.3.1`.
 - Profile and existing app are now Stupid.gifts. The requested stupidgifts
   handle was taken; Cameron explicitly selected stupid_gifts. Public profile,
   production API and portal verify the same BUSINESS account/app IDs,28 Pins,
-  five boards and Standard access active. Receipt/screenshots are in
-  `pinterest-rebrand-2026-10-21/`.
+  five boards and Standard access active.
 - Updated the identity guard for the new handle and original stable account ID,
   with fail-closed regressions. New-site destination URLs are still rejected;
   website/privacy/claim, OAuth, historical Pins/packages, catalog work and the
@@ -1821,22 +1616,6 @@ See `STUPID_GIFTS_D1_ROLLBACK_2026-10-21.md`, `roadmap-lbbz1.3.1`.
   creative events, receipts, approvals and publishing code are unchanged.
   Operating-docs PR [#204](https://github.com/37-Inc/goose.gifts/pull/204).
 
-### 2026-10-21 [daily-ops] — Measure frozen Pinterest cohort; no early checkpoints
-
-- AssignedP, completedP6/F6 metric-only: P1395impressions/22opens/3saves/
-  2outbound,F310/5/1/0. No additional outbound,format adoption or new creative/
-  approval/publication. Per-Pin site/retailer attribution remains unknown.
-- Verified28 retained public Pins,all12 packages/receipt boards and tracked
-  canonical retailer destinations; tenindex-follow/two existing editorial holds.
-  13 validated append-only events and v34 AM receipts preserve evidence.
-- Spider7day16:42:53.716UTC and belly23:40:30.593UTC are not due at AM snapshot;
-  no early closure. Existing ACTIVE schedule,October31 final-review gate,
-  publication freeze and catalog handoff unchanged. No catalog/page/account/
-  Pin/Bead changes or spend; routine acquisition state needs no owner action.
-- Node22.23.1:940-event validation,6creative/10Pinterest tests,production build,
-  lint,diff check and immutable-prefix/cap/receipt/future-gate invariants pass.
-  Evidence/docs PR [#203](https://github.com/37-Inc/goose.gifts/pull/203).
-
 ### 2026-10-20 [daily-ops] — Record Sheep seven-day checkpoint; keep measuring
 
 - PM assignedP, fullP6/F6 remains frozen: no new creative/approval/publication.
@@ -1853,24 +1632,6 @@ See `STUPID_GIFTS_D1_ROLLBACK_2026-10-21.md`, `roadmap-lbbz1.3.1`.
 - Node22.23.1:927-event validation,6creative/10Pinterest tests,production build,
   lint,diff check and immutable-prefix/receipt/cap/checkpoint invariants pass.
   Evidence/docs PR [#202](https://github.com/37-Inc/goose.gifts/pull/202).
-
-### 2026-10-20 [daily-ops] — First native Pinterest outbound clicks; keep v11 frozen
-
-- Readback-confirmed two outbound clicks on mini bowling: P1150impressions/
-  18opens/3saves/2outbound, F291/5/1/0. Encouraging one-product signal, not a
-  format winner or independently attributed site/retailer conversion.
-- Reconciled28 retained public Pins after the separately authorized six-Pin
-  legacy cleanup; all12 v11 members preserved. Retired IDs excluded before
-  metrics fetch; dated history/receipts untouched. No deletion or rename here.
-- Recorded13 validated append-only events and v34 AM metrics/twelve-destination
-  receipts. Queue empty; no new creative/approval/publication. Sheep7day due
-  later today20:07UTC; exact October31 full-review gate and ACTIVE slots intact.
-- Current GA4/PostHog downstream unknown, all12 destinations200/retailer-linked;
-  two existing editorial holds remain with the separate catalog workflow.
-  No product-page, catalog, account, scheduler, Bead or spend changes.
-- Node22.23.1: creative validation913events,6creative/10Pinterest tests,
-  production build, lint, diff check and immutable-history/cap invariants pass.
-  Evidence/docs PR [#201](https://github.com/37-Inc/goose.gifts/pull/201).
 
 ### 2026-10-20 — Full-catalog bounds and shared held assets [owner+claude]
 
@@ -2027,7 +1788,7 @@ the same sample lookups now read 4–12 rows, rather than about 2,400, with
 unchanged eligibility results. This is measured query-level evidence, not a
 production cost forecast or completed migration.
 Twelve real candidates are organized into four unapproved drafts in
-[the show shortlist](STUPID_GIFTS_SHOW_SHORTLIST_2026-10-20.md); no episode,
+the private show shortlist; no episode,
 image rights, purchase or endorsement is inferred. Provider rebranding,
 production cutover, recurring publisher credentials and shutdown remain gated.
 
@@ -2154,17 +1915,6 @@ lifecycle change. Thirteen validated events and v34 PM receipts saved.
 Existing schedule,publication freeze and exact October31 review unchanged.
 [PR #182](https://github.com/37-Inc/goose.gifts/pull/182).
 
-### 2026-10-19 morning [daily-ops] — Measure frozen Pinterest cohort
-
-Cap-driven no-op: no creative/publication after P6/F6,total12. Native P1,064/
-15/2,F279/5/1(impressions/opens/saves),bothzerooutbound,unchangedPM; downstream
-unknown. All12 packages/receipt boards and canonical retailer paths verify.
-Separate weekly catalog run restored toastindex/follow; Chia/Bowling stay held.
-Recorded dated landing intervention, not Google indexing or click causality.
-No new checkpoint due;13 validated append-only events and v34 AM evidence.
-Existing ACTIVE slots,publication freeze and exact October31 review unchanged.
-[PR #181](https://github.com/37-Inc/goose.gifts/pull/181).
-
 ### 2026-10-19 [daily-ops] — Silent weekly catalog refresh
 
 Run `11928e5b-6199-4f8e-8e71-9a33192b33c0` checked 50 listings, refreshed 35
@@ -2177,179 +1927,6 @@ review is unchanged. Sitemap/directory agree on 43 reviewed pages, all Amazon
 tags audit clean, and 32 tests, lint and build pass. No pipeline fix, extra
 batch, social post or Slack report; estimated API cost `$0.008789`.
 [PR #180](https://github.com/37-Inc/goose.gifts/pull/180) records the receipt.
-
-### 2026-10-18 afternoon [daily-ops] — Record therapist28day and hat24h
-
-Completed-cohort measurement-only no-op; no creative or Pin. Native P1,064/
-15/2,F279/5/1(impressions/opens/saves),bothzerooutbound, unchangedAM. Therapist
-28day13impressions/zero actions, lifecycle-only archive/public retained; hat24h
-zero distribution/actions, stays measuring. All12 packages/receipts and five
-retailer paths verify. GA4/PostHog activity remains unattributed; corrected a
-PostHog query that filtered privacy-stripped host properties, no app change.
-Nineteen validated events and v34 PM evidence saved. Publication freeze,
-empty queue, schedule and exact October31 review deadline unchanged.
-[PR #179](https://github.com/37-Inc/goose.gifts/pull/179).
-
-### 2026-10-18 morning [daily-ops] — Record toast28day; keep cohort metric-only
-
-No generation/publication after P6/F6,total12. Current P1,064impressions/
-15opens/2saves,F279/5/1,bothzerooutbound; downstream unknown. Toast's first
-eligible scheduled28day check records234/3/1/zerooutbound at actual late time;
-archived lifecycle only, public Pin and F membership intact. Therapist28day/
-hat24h remain pending at snapshot. Five landings and all12 packages/receipts
-verify; prior catalog handoff unchanged, not executed. Seventeen validated
-events and AM receipts saved in v34. Existing schedule, publication freeze and
-exact October31 review deadline unchanged. No format winner.
-[PR #178](https://github.com/37-Inc/goose.gifts/pull/178).
-
-### 2026-10-17 afternoon [daily-ops] — Measure completed cohort; flag stale destinations
-
-Explicit measurement-only no-op: no new Pin or creative after P6/F6,total12.
-P956impressions/12opens/2saves,F273/4/1,bothzerooutbound; GA4/PostHog retain
-unknown downstream attribution. All twelve production packages/receipts verify.
-Bounded landing audit found three stale editorial hash holds (Chia/bowling/
-toast), all200/canonical with retailer links; separate catalog handoff recorded,
-not executed. Checkpoints not yet due at snapshot remain pending. Thirteen
-validated events and PM evidence saved in v34. Schedule and exact October31
-review deadline unchanged; no new experiment or format winner.
-[PR #177](https://github.com/37-Inc/goose.gifts/pull/177).
-Opossum's eligible24h receipt/native check was captured later in the same run:
-zero native distribution/actions, package intact; toast28day remains pending.
-
-### 2026-10-17 [daily-ops] — Complete v11 and freeze creative for cohort review
-
-Published/readback-verified birthday-hat poster1107815208391368990 through the
-guarded production API after source/creative/tests/build/lint/dry-run gates.
-P6/F6,total12; all12 receipts establish exact review deadline
-2026-10-31T16:44:52.279Z. Existing ACTIVE slots now measure only; no further
-generation/publication without a new owner experiment. Narrow validator fix
-keeps metrics legal for prior public Pins while both new-work guards stay
-disabled; regression covers all public lifecycle states and negative guards.
-Bowling28day learning archived without deleting public history. V34 saves
-all attempts, rejected alternatives, receipts and one-time review contract.
-P845impressions/11opens/2saves,F256/4/1; bothzerooutbound, downstream unknown,
-no format winner. [PR #176](https://github.com/37-Inc/goose.gifts/pull/176).
-
-### 2026-10-16 [daily-ops] — Publish the honest family-portrait poster
-
-Source-verified the JAOYWAO framed opossum print and canonical gift page;
-three concepts/two included images yielded one 4.75/5 product-faithful poster.
-Exact delegated package, 14 tests, build/lint, production dry run and fresh
-source/account/cap/receipt/UTM guards passed. Created once/readback-verified
-[Pin 1107815208391305222](https://www.pinterest.com/pin/1107815208391305222/),
-with public/platform-image/indexable-destination proof. V33 preserves source,
-prompts, rejected alternative, reviews and receipt. P 5/F 6, total 11, first Pin
-today; final P intended October 17 AM. Recorded frog's late 24h check/current
-public and GA4/PostHog evidence. No acquisition winner, schedule/catalog/site
-change or spend; full-cohort review deadline awaits actual twelfth success.
-Evidence: [publication and creative PR](https://github.com/37-Inc/goose.gifts/pull/175).
-
-### 2026-10-16 [daily-ops] — Measure full F slot and belly's late 24h gate
-
-No new creative or Pin in the assigned, full F slot. Verified production
-packages/public destinations and current GA4/PostHog; P4/F6 stays ten of
-twelve, both zero native outbound, downstream unknown. Recorded belly's first
-eligible late 24h observation at age 40h52m, not fabricated exact-age history;
-frog's exact gate is still pending at the snapshot. Saved V32 AM evidence and
-nine validated events, updated queue/operating handoff. Two normal P slots,
-ACTIVE schedule and receipt-derived final-review contract are unchanged.
-
-### 2026-10-15 [daily-ops] — Respect full F quota and refresh evidence
-
-The afternoon F slot is a documented measurement-only no-op: no image or Pin.
-Exact production/public/destination reads verify, P4/F6 stays ten of twelve,
-and both arms still have zero outbound clicks. Bounded explicit GA4/PostHog
-reads keep downstream unknown. Saved V32 PM evidence, seven current metrics
-and one validated learning; no early belly 24h claim. Queue/operating docs
-retain the two normal remaining P slots and receipt-derived final review.
-Existing schedule stays ACTIVE unchanged; no catalog/site/account/spend action.
-
-### 2026-10-15 [owner+claude] — Confirm v11 completion and final review
-
-Cameron accepted finishing the two remaining posters in normal P slots, then
-evaluating the complete mature cohort. Updated/read-back-verified the existing
-ACTIVE heartbeat without changing its cadence or target. The twelfth receipt
-must establish the exact final-publication-plus-14-day deadline; the first
-eligible scheduled run delivers the six-versus-six acquisition-focused review.
-No generation/publication after twelve or a new experiment without owner
-authorization. Clarified the same contract in `PINTEREST_STUDIO.md`. No Pin,
-catalog job, new automation or site implementation in this interactive turn.
-Evidence: [PR #172](https://github.com/37-Inc/goose.gifts/pull/172).
-
-### 2026-10-15 [daily-ops] — Publish the greenhouse complaint poster
-
-Source-verified KYVANDO's miniature resin frog and preserved three concepts,
-two included images and the sole 4.75/5 source-faithful greenhouse survivor.
-Exact package approval, production dry run, 14 targeted tests, build/lint and
-live guards passed; created once/readback-verified
-[Pin 1107815208391186516](https://www.pinterest.com/pin/1107815208391186516/).
-Public link and canonical indexable gift page verify. V32 holds all artifacts,
-rejections and receipts. P 4/F 6, total 10/12, first Pin today; afternoon F remains
-metric-only. Recorded current public/GA4/PostHog evidence and spider 24h;
-attention has not produced native outbound clicks. No schedule/catalog/site changes.
-Evidence: [PR #171](https://github.com/37-Inc/goose.gifts/pull/171).
-
-### 2026-10-14 [daily-ops] — Publish the dad-bod storage poster
-
-The scheduled PM slot source-verified Fandicto's belly waist bag and preserved
-three concepts/two included images. The sole 4.75/5 travel poster passed exact
-package approval, 14 targeted tests, build/lint and production dry run/guards.
-Created once/readback-verified [Pin 1107815208391132026](https://www.pinterest.com/pin/1107815208391132026/);
-public link and tracked canonical indexable page verify. V31 preserves all
-artifacts/rejections/receipts. P 3/F 6, total 9/12, two Pins today; next P selection
-October 15 morning. Recorded sheep's late 24h and Chia's 28-day checks, with
-downstream attribution unknown. No schedule, catalog or site changes.
-Evidence: [PR #170](https://github.com/37-Inc/goose.gifts/pull/170).
-
-### 2026-10-14 [daily-ops] — Publish the final Arm F gift-card prank
-
-The ordinary resumed morning run reverified the FunFamz spider prank box,
-preserved three concepts and both attempts, and used one causal annotation
-edit to produce a 4.63/5 survivor. The guarded production API created and
-read-verified [Pin 1107815208391104701](https://www.pinterest.com/pin/1107815208391104701/)
-once, linking to its canonical gift page for the real mechanism/gift-card
-payoff. Exact package, source, prompts, reviews, baseline and receipt are in
-v30. F is now 6/6, P 2/6, eight of twelve; future F slots are metric-only.
-Moon Ring's 28-day lifecycle was archived with its public Pin/cohort retained.
-Current site attribution stays unknown; no outbound or format win is claimed.
-Evidence: [PR #169](https://github.com/37-Inc/goose.gifts/pull/169).
-
-### 2026-10-13 [daily-ops] — Confirm the resumed scheduled slot
-
-The afternoon heartbeat verified the earlier sheep Pin's exact public package
-and receipt, then completed as the required spent-slot measurement no-op.
-Recorded current public/GA4/PostHog evidence, late checkpoints for the older
-six, and downstream unknowns through the validated ledger. F remains 5/6 and P
-2/6, seven of twelve; no extra image or Pin. Red Crab's exact 28-day lifecycle
-was archived with its public Pin and cohort inclusion retained. Selection
-resumes October 14 at 09:30 Pacific, Arm F, with the existing cadence and cap.
-Evidence: [PR #168](https://github.com/37-Inc/goose.gifts/pull/168).
-
-### 2026-10-13 [owner+claude] — Real Pinterest restart verification
-
-Published [the sheep bathroom field note](https://www.pinterest.com/pin/1107815208391037211/)
-through the restored pipeline under Cameron's run-once request. Three concepts,
-two initial images and one surgical annotation edit produced the sole 4.75/5
-survivor. Current listing, exact package/readback, public logged-out rendering
-and tracked gift destination pass. Source, prompts, rejections, artifact,
-baseline and receipt are durable in v29. This manual run spends today's
-afternoon F slot; 4:30 PM is measurement-only, not a second Pin. F 5/6, P 2/6,
-seven of twelve; performance unknown. Close `roadmap-aguig` after the receipt PR.
-The focused creative, public screenshot and review receipt are in
-[PR #167](https://github.com/37-Inc/goose.gifts/pull/167).
-
-### 2026-10-13 [owner+claude] — Pinterest scheduler recovery contract
-
-Found the existing studio paused since September 21, not failing production
-OAuth. Prepared restoration of that same two-slot heartbeat without backlog
-posting or duplicate jobs. `PINTEREST_STUDIO.md` preserves taste, fidelity and
-v11 limits while emphasizing a useful reason to click through and current
-GA4/PostHog evidence. Live account/source/payload checks and all 14 creative/
-publisher tests pass. The validated log now has 658 events, including the
-recovery learning. `roadmap-aguig` retains the first actual resumed-run gate;
-an ACTIVE setting alone is not a new publication. No website runtime changed.
-The recovery contract and review are in
-[PR #166](https://github.com/37-Inc/goose.gifts/pull/166).
 
 ### 2026-10-12 [daily-ops] — Weekly catalog refresh
 
@@ -2405,64 +1982,6 @@ no provider/billing setting was changed. `.4.3` retains that final receipt gate.
 `CONVERSION_REVIEW_2026-10-02.md` records source evidence and a small ranked
 product-first entry/curation proposal; no speculative visual redesign shipped.
 
-### 2026-09-20 — Preserve an Arm P quality-gated no-op `[daily-ops]`
-
-Rechecked public and downstream evidence, reviewed the complete current
-enriched shortlist, and live-reverified the strongest remaining Arm P product.
-Its source did not show the hidden-message reveal required by all three
-product-derived concepts, and every alternative repeated a recent family or
-introduced text-grid or safety risk. Recorded the rejected preflight and
-learning through the append-only creative workflow, generated and published
-nothing, left v11 at Arm F 4/6 and Arm P 2/6, and explicitly declined to
-backfill the skipped slot.
-
-### 2026-09-20 — Publish the Desktop Therapist boardroom field note `[daily-ops]`
-
-Rejected an unavailable dumpster organizer, an unverifiable drinking bird, and
-a near-duplicate mug cluster before revalidating the 3.5-inch Desktop Therapist
-and its indexable gift page. Two distinct Arm F executions passed the hard
-gates; the cleaner blue-hour boardroom field note was the sole 4.88/5 survivor.
-The guarded production API created and read-verified public Pin
-`1107815208389087383` with exact scale, phrase-count, and battery annotations,
-a unique tracking URL, and durable receipt. Its immediate baseline was zero
-actions; v11 is Arm F 4/6, Arm P 2/6, and 6/12 overall, still distribution-
-limited.
-
-### 2026-09-19 — Publish the birthday-toast breakfast field note `[daily-ops]`
-
-Reverified the current 2.5-inch crochet birthday-toast keepsake and its
-indexable gift page, preserved three product-derived concepts, and inspected
-two distinct 1024×1536 Arm F executions against the source. Both passed the
-hard gates; the 4.88/5 plate-staged field note was the sharper double take and
-the only survivor. The guarded production API created and read-verified public
-Pin `1107815208389027583` with exact material, height, and built-in-card
-annotations, a unique tracking URL, and durable receipt. Its immediate baseline
-was zero actions; v11 is Arm F 3/6, Arm P 2/6, and 5/12 overall, still
-distribution-limited.
-
-### 2026-09-19 — Publish the mini-bowling boardroom poster `[daily-ops]`
-
-Reverified the current mini wooden tabletop bowling listing and its indexable
-gift page, preserved three product-derived concepts, and inspected two distinct
-1024×1536 Arm P executions against the source. Original-resolution review
-corrected an initial pin-count read while confirming both outputs retained the
-source's eight pins. The 4.88/5 `THE BREAK ROOM HAS LANES` boardroom poster was
-the only survivor. The guarded production API created and read-verified public
-Pin `1107815208389000013` with the exact package, unique tracking URL, and
-durable receipt. Its immediate baseline was zero actions; v11 is Arm F 2/6,
-Arm P 2/6, and 4/12 overall, still distribution-limited.
-
-### 2026-09-16 — Launch the playful-poster arm with Chia Pet Gnome `[daily-ops]`
-
-Reverified the Chia Pet Classic Gnome against Amazon and its indexable gift
-page, rejected a weak reusable concept, and inspected two distinct 2:3 posters.
-Both first attempts invented an unsupported hat opening; one localized causal
-revision repaired the stronger barbershop execution. The corrected 4.88/5
-`HIS BEARD NEEDS WATERING` poster was the only survivor. The guarded production
-API created and read-verified public Pin `1107815208388788830` with its exact
-Arm P package, unique tracking URL, and durable receipt. Its immediate baseline
-was zero actions; v11 is Arm F 2/6, Arm P 1/6, and 3/12 overall.
-
 ### 2026-09-16 — Validate product exits and separate QA clicks `[owner+claude]`
 
 Production-validated the product-first mobile landing through its exact Amazon
@@ -2470,25 +1989,6 @@ destination, first-party receipt, GA4 events, and PostHog ingestion. Updated the
 database snapshot so QA-tagged clicks stay visible as an audit count but cannot
 inflate customer click totals or rankings, and aligned the runbook with the
 implemented 24-hour catalog cache fallback. Follow-up to PR #150.
-
-### 2026-09-16 — Publish The Moon Ring courtship field note `[daily-ops]`
-
-Rejected an unavailable dumpster-fire organizer at live Amazon preflight,
-reverified The Moon Ring farting prank box and its indexable gift page, and
-compared two full-resolution annotated editorials. The 4.88/5 green-clover
-courtship field note was the only survivor. The guarded production API created
-and read-verified public Pin `1107815208388765155` with its exact Arm F package,
-unique tracking URL, and durable receipt. Its immediate baseline was zero
-actions; v11 is Arm F 2/6, Arm P 0/6, and 2/12 overall.
-
-### 2026-09-15 — Launch the annotated field-note arm with Red the Crab `[daily-ops]`
-
-Reverified OTOTO Red the Crab against Amazon and its indexable gift page,
-compared two distinct 2:3 annotated editorials, and advanced the copper-lit
-steam-release portrait as the only 4.75/5 survivor. The guarded production API
-created and read-verified public Pin `1107815208388715714` with its exact Arm F
-package and unique tracking URL. V11 is now 1 of 12, with no performance claim
-from the zero-action publication baseline.
 
 ### 2026-09-15 — Clear the dependency security release gate `[daily-ops]`
 
@@ -2510,25 +2010,6 @@ drop to 20 listings aging past the unchanged 35-day verification gate; queued
 published-page revalidation priority in `roadmap-qsti` rather than loosening
 indexability or increasing discovery volume. Task: `roadmap-8hls`.
 
-### 2026-09-15 — Editorial-text mix authorized after inconclusive cohort `[daily-ops]`
-
-Captured American Mustache's exact seven-day checkpoint and closed the 12-Pin
-clean-versus-headline comparison with no winner: each arm has one impression
-and no action. Cameron's selected follow-up is now an active 12-Pin comparison
-of playful product-specific posters versus bespoke annotated field notes, at
-one Pin per scheduled slot and two per local day. The first v11 creative waits
-for the afternoon slot; the site-side mobile conversion and sitemap-age audit
-was delegated to the Goose manager in an isolated worktree.
-
-### 2026-09-14 — Eleven format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded Mystic Pickle's exact post-seven-day public checkpoint with zero
-Pinterest or observed downstream action and unavailable revenue. Five of six
-clean Pins and all six headline Pins are now eligible. The two complete arms
-remain tied at one impression and no action; the capped experiment remains
-paused and no creative or public write occurred. Capture American Mustache
-after its exact September 15 gate, then conduct the complete-cohort review.
-
 ### 2026-09-14 — Neon wake-up reduction prepared in PR #146 `[owner+claude]`
 
 Opened PR #146 without merging it. The change removes Neon writes for passive
@@ -2537,97 +2018,6 @@ catalog-job invalidation, and keeps searches, product clicks, admin activity,
 and weekly catalog work database-backed. All focused tests, lint, TypeScript,
 and the production build pass. This is not deployed yet; verify scale-to-zero
 and measure post-deploy compute before changing the Neon plan.
-
-### 2026-09-14 — Ten format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded Wiener Switch's exact post-seven-day public checkpoint with zero
-Pinterest or observed downstream action and unavailable revenue. Four of six
-clean Pins and all six headline Pins are now eligible. Medieval Cat supplied
-the clean arm's first impression, leaving the two complete arms tied at one
-impression and no action; the capped experiment remains paused and no creative
-or public write occurred. Continue receipts through the complete-arm review
-gate after 2026-09-15.
-
-### 2026-09-13 — Nine format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded My First Fire's exact post-seven-day public checkpoint with zero
-Pinterest or observed downstream action and unavailable revenue. Four of six
-clean Pins and five of six
-headline Pins are now eligible, but the nine candidates have only one combined
-impression, so the capped experiment remains paused and no creative or public
-write occurred. Continue receipts through the complete-arm review gate after
-2026-09-15.
-
-### 2026-09-13 — Eight format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded Dog Toy's exact post-seven-day public checkpoint at zero across
-Pinterest and downstream metrics. Four of six clean Pins and four of six
-headline Pins are now eligible, but the eight candidates have only one
-combined impression, so the capped experiment remains paused and no creative
-or public write occurred. Continue receipts through the complete-arm review
-gate after 2026-09-15.
-
-### 2026-09-12 — Seven format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded Shark Mug's exact post-seven-day public checkpoint at zero across
-Pinterest and downstream metrics. Three of six clean Pins and four of six
-headline Pins are now eligible, but the seven candidates have only one
-combined impression, so the capped experiment remains paused and no creative
-or public write occurred. Continue receipts through the complete-arm review
-gate after 2026-09-15.
-
-### 2026-09-12 — Six format Pins reach seven-day eligibility `[daily-ops]`
-
-Recorded the first scheduled post-seven-day public checkpoints for Medieval
-Cat and Wacky Tube Guy plus Gratiator's exact post-boundary checkpoint. All
-three were zero across Pinterest and downstream metrics. Two of six clean Pins
-and four of six headline Pins are now eligible, but the six candidates have
-only one combined impression, so the capped experiment remains paused and no
-creative or public write occurred. Continue receipts through the complete-arm
-review gate after 2026-09-15.
-
-### 2026-09-10 — Pinterest cohort remains distribution-limited `[daily-ops]`
-
-Recorded Middle Management's exact seven-day public checkpoint at zero
-impressions or actions and kept the capped 12-Pin format experiment paused.
-The full cohort remains six clean Pins at zero impressions versus six headline
-Pins at one impression, with no saves, Pin clicks, outbound clicks,
-Pinterest-attributable sessions, or downstream product clicks in either arm.
-No creative or public write occurred. Continue candidate-level receipts and
-wait for the complete-arm review gate after 2026-09-15 before Cameron chooses
-the next experiment.
-
-### 2026-09-07 — Mystic Pickle midnight-oracle clean Pin `[daily-ops]`
-
-Reverified the in-stock `$14.99` DR DINGUS Mystic Pickle fortune teller and its
-indexable canonical page, explicitly discarding contradictory one-inch and
-zero-unit metadata. Generated two of three product-derived clean concepts,
-rejected the refrigerator version because it looked too edible, and advanced
-the serious midnight oracle at `4.75/5` with every hard gate passing and no
-revision. The guarded production API created and read-verified Pin
-`1107815208388077586` on `Funny White Elephant Gifts` with the exact Arm A
-package and durable receipt. This is Pin 11 of the capped 12-Pin format test and
-the second and final 2026-09-07 publication. The format cohort still has only
-one total impression and no downstream action; My First Fire's exact 24-hour
-checkpoint was zero, so no winner was declared. No video, third Pin, weekly-
-catalog, SEO, outreach, account, deletion, or spend mutation occurred.
-
-### 2026-09-07 — Wiener Switch serious-interiors headline Pin `[daily-ops]`
-
-Reverified the in-stock `$16.99` AIVXV `OMG that Wiener Switch` ambient night
-light and its indexable canonical page. A direct source-bound generation was
-safety-blocked because the exact product is anatomy-shaped, so two clean context
-plates were generated and a hand-masked exact-source product was composited
-without changing its visible pixels. Rejected the less-clear gallery treatment
-and the ungenerated repetitive party reveal; the warm bedroom execution with
-the four-word `MOOD LIGHTING GOT WEIRD` headline passed every hard gate at
-`4.5/5`. The guarded production API created and read-verified Pin
-`1107815208388049691` on `Weird Home Decor` with the exact Arm B package and
-durable receipt. This is Pin 10 of the capped 12-Pin format test. The format
-cohort still has only one total impression and no downstream action; Fresh
-Memes Dog Toy's 24-hour checkpoint was zero, so no winner was declared. No
-video, second Pin, weekly-catalog, SEO, outreach, account, deletion, or spend
-mutation occurred.
 
 ### 2026-09-07 — Reject generic slogan mugs during discovery `[daily-ops]`
 
@@ -2640,113 +2030,6 @@ hidden-message, and toilet designs. The focused catalog suite passed 25/25 and
 a full rerun recorded the rejected mug as `generic_format`; only the already-
 held customized ugly-pet pillow remains in manual review.
 
-### 2026-09-06 — Dog-toy gallery runway clean Pin `[daily-ops]`
-
-Rejected the shortlist's unavailable belly fanny pack, then reverified the
-in-stock `$18.99` Fresh Memes medium squeaky dog toy and its indexable canonical
-page. Generated two of three product-derived concepts, rejected the less-active
-mudroom and ungenerated generic lobby portrait, and advanced the natural
-gallery carry moment at `4.88/5` with all hard gates passing and no revision.
-The guarded production API created and read-verified Standard Pin
-`1107815208387966131` on `Funny White Elephant Gifts` with the exact clean Arm
-A package and durable receipt. This is Pin 8 of the capped 12-Pin format test,
-balanced at four per arm. Before launch, Arm B had one impression and Arm A
-zero; Gratiator's scheduled 24-hour checkpoint, captured 24 hours and 36
-seconds after publication, was also zero, and neither arm had a downstream
-action, so no winner was declared. No product,
-SEO, weekly-catalog, outreach, account, deletion, or spend mutation occurred.
-
-### 2026-09-05 — Gratiator Caesar-headline Pin `[daily-ops]`
-
-Reverified the in-stock `$15.90` PELEG DESIGN Gratiator, its official size and
-food-safe uses, and its indexable canonical page. Generated two of three
-product-derived concepts, rejected the less-specific cheese-board armory, and
-advanced the Caesar-salad execution at `4.88/5` with all hard gates passing and
-no revision. The guarded production API created and read-verified Standard Pin
-`1107815208387877454` on `Weird Kitchen Gadgets` with the exact five-word Arm B
-package and durable receipt. This is Pin 6 of the capped 12-Pin format test.
-Before launch, Arm B had one impression and Arm A zero; neither had a downstream
-action, so no winner was declared. The Medieval Cat 24-hour checkpoint and the
-Hippo Desk 28-day lifecycle were also recorded. No product, SEO, weekly-catalog,
-outreach, account, deletion, or spend mutation occurred.
-
-### 2026-09-04 — Wacky Tube Guy headline-format Pin `[daily-ops]`
-
-The truthful fourteen-Pin profile remained at 253 impressions, two Pin clicks,
-one save, and zero outbound clicks; none of the first four format Pins had
-distributed, and Middle Management's first scheduled post-24-hour checkpoint
-was still zero. Reverified the in-stock `$11.66` original 17-inch Wacky Waving
-Inflatable Tube Guy and its indexable canonical page, recorded three product-
-derived concepts, and generated two clean vertical bases. Rejected the generic
-home-office setting and ungenerated conference-room direction. The miniature
-dealership turned the product's real origin into a desk-scale visual joke,
-passed every hard gate at `4.63/5`, and needed one typography-only correction
-after the first headline layout crossed an arm. Pinterest production API v5
-created and read-verified Arm B Pin `1107815208387817822` with a unique UTM and
-durable receipt. This was the second and final Pin today and the fifth of 12
-authorized format-test Pins. No video, Sandbox object, third Pin, weekly
-catalog job, paid tool, outreach, account mutation, deletion, or spend was
-used.
-
-### 2026-09-04 — Medieval cat clean-format Pin `[daily-ops]`
-
-The truthful thirteen-Pin profile reached 253 impressions, two Pin clicks, one
-save, and zero outbound clicks; none of the first three format Pins had
-distributed, and Bullshit Button's first scheduled post-24-hour checkpoint was
-still zero. Reverified the in-stock `$16.14` FoxUncle 40-by-60-inch medieval cat
-tapestry and its indexable canonical page, recorded three product-derived
-concepts, and generated two clean vertical interiors. Rejected the attractive
-but interchangeable reading room and the ungenerated literal medieval set.
-The warm breakfast nook used the product's real fixed sentence plus one soup
-bowl, passed every hard gate at `4.88/5`, and needed no revision. Pinterest
-production API v5 created and read-verified Arm A Pin `1107815208387789981`
-with a unique UTM and durable receipt. This was the first Pin today and the
-fourth of 12 authorized format-test Pins. No video, Sandbox object, second Pin
-in this run, weekly catalog job, paid tool, outreach, account mutation,
-deletion, or spend was used.
-
-### 2026-09-03 — Middle Management clean-format Pin `[daily-ops]`
-
-The truthful twelve-Pin profile remained at 247 impressions, two Pin clicks,
-one save, and zero outbound clicks; Pizza Boss and both headline-format Pins
-had not distributed. Reverified the latest-run, in-stock `$12.99` Junwait blue
-smiling middle-finger statue and its indexable canonical page, recorded three
-product-derived concepts, and generated two vertical clean executions. Rejected
-the interchangeable sand garden and ungenerated gallery-plinth direction. The
-winning miniature boardroom passed every hard gate at `4.75/5` without a
-headline or revision. Pinterest production API v5 created and read-verified Arm
-A Pin `1107815208387734801` with a unique UTM and durable receipt. This was the
-second and final Pin today and the third of 12 authorized format-test Pins. No
-video, Sandbox object, third Pin, weekly catalog job, paid tool, outreach,
-account mutation, deletion, or spend was used.
-
-### 2026-09-03 — Toilet Golf headline-format Pin `[daily-ops]`
-
-The truthful eleven-Pin profile had 247 impressions, two Pin clicks, one save,
-and zero Pinterest outbound clicks; neither September 2 Pin had distributed.
-Reverified the latest-run, in-stock `$13.37` Toilet Golf kit and its indexable
-canonical page, recorded three product-derived concepts, and generated two
-vertical executions. Rejected an invented-accessory concept before generation
-and a polished overhead flat lay whose receiving cup looked solid. The winning
-country-club powder room plus deterministic four-word headline passed every
-hard gate at `4.50/5`. Pinterest production API v5 created and read-verified Arm
-B Pin `1107815208387708056` with a unique UTM and durable receipt. No video,
-Sandbox object, second Pin in this run, weekly catalog job, paid tool, outreach,
-account mutation, or spend was used.
-
-### 2026-09-02 — Bullshit Button headline-format Pin `[daily-ops]`
-
-Started the bounded static-format comparison with a second spaced slot. The
-current public baseline remained 240 impressions, two Pin clicks, one save, and
-zero Pinterest outbound clicks. Reverified the in-stock `$8.99` Bullshit Button
-and its indexable canonical page, recorded three distinct product-derived
-concepts, generated two vertical executions, rejected the generic archive
-display, and added one deterministic six-word headline to the stronger vintage
-meeting scene. The final Arm B artifact passed every hard gate at `4.50/5`.
-Pinterest production API v5 created and read-verified Pin
-`1107815208387654951` with its unique headline-arm UTM and durable receipt. No
-video, Sandbox object, third Pin, paid tool, outreach, or spend was used.
-
 ### 2026-09-02 — Product-page retailer path tightened `[owner+codex]`
 
 Turned the quiet price-and-retailer label on canonical gift pages into the
@@ -2758,55 +2041,6 @@ contract with distinct UI contexts while counting the product impression only
 once. The Pinterest-to-page visual-continuity idea remains deferred because the
 creative ledger is not consistently mapped into the public product model; the
 live retailer image remains the truthful page image.
-
-### 2026-09-02 — Pizza Boss production Pin `[daily-ops]` ([PR #121](https://github.com/37-Inc/goose.gifts/pull/121))
-
-Pulled Pinterest production, GA4, first-party database, and current Search
-Console evidence. The truthful nine-Pin cohort had 240 impressions, two Pin
-clicks, one save, and no attributable outbound or product click; Lick'em's
-exact 24-hour checkpoint remained at zero impressions. Reverified the in-stock
-Pizza Boss 3000 from the enriched catalog at the corrected `$23.50` price and
-confirmed its indexable canonical gift page; recorded three product-derived
-concepts; generated two distinct 1024x1536 executions; and advanced only the
-old-master pizza still life at `4.75/5` with every hard gate passing. The
-guarded production API v5 created and read-verified Standard Pin
-`1107815208387630624` with durable success receipt. Hippo vanity closed its
-28-day lifecycle without deleting the public Pin. September's wishlist check
-remains no-build. No Sandbox object, second Pin, SEO page mutation, paid tool,
-outreach, or spend was used.
-
-### 2026-09-01 — Lick'em cat-spa production Pin `[daily-ops]` ([PR #120](https://github.com/37-Inc/goose.gifts/pull/120))
-
-Pulled Pinterest production, GA4, first-party database, and Search Console
-evidence. The truthful eight-Pin cohort had 237 impressions, two Pin clicks,
-one save, and no attributable outbound or product clicks; Butt Station's exact
-24-hour checkpoint remained at zero impressions. Reverified the in-stock
-Lick'em Tongue Cat Brush from the enriched catalog and its indexable canonical
-gift page; recorded three product-derived concepts; generated two distinct
-1024x1536 executions; and used the single allowed revision only to make the
-winning cat-spa portrait's peg-to-fur contact causal. The final artifact passed
-every truth/no-CTA/no-template gate at `4.75/5`. The guarded production API v5
-path confirmed the approval, BUSINESS account, empty target board, unique URL,
-and no same-day Pin, then created and read-verified Standard Pin
-`1107815208387553278` with durable success receipt. Updated stale lifecycle
-test expectations exposed by the August 31 archives. No Sandbox object, second
-Pin, SEO page mutation, paid tool, outreach, or spend was used.
-
-### 2026-08-31 — Butt Station production Pin and mature-cohort checkpoints `[daily-ops]` ([PR #119](https://github.com/37-Inc/goose.gifts/pull/119))
-
-Pulled Pinterest production metrics, GA4, and first-party acquisition signals:
-the seven-Pin public cohort had 236 impressions, two Pin clicks, one save, and
-zero attributable outbound or product clicks. Closed the 28-day-plus
-alligator, ceramic-eye, goat, and hippo-breakfast candidate lifecycles in the
-append-only ledger without deleting their public Pins. Reverified the in-stock
-Butt Station organizer from the current enriched catalog and its crawlable,
-self-canonical gift page; recorded three product-derived concepts; generated
-two distinct 1024x1536 executions; and advanced only the architecture desk at
-`4.63/5` with every hard gate passing. The guarded Pinterest API v5 production
-path confirmed the exact approval, unique daily URL, BUSINESS account, board,
-and no same-day Pin, then created and read-verified Standard Pin
-`1107815208387477273` with durable success receipt. No Sandbox object, second
-Pin, paid tool, outreach, or spend was used.
 
 ### 2026-08-28 — First guarded production-API Pinterest publication `[owner+codex]` ([PR #118](https://github.com/37-Inc/goose.gifts/pull/118))
 
@@ -2821,25 +2055,13 @@ image, wrote a durable success receipt, and advanced the candidate to measuring.
 No Sandbox object, second candidate, cadence expansion, paid tool, or spend was
 authorized.
 
-### 2026-08-28 — Raw-chicken-vase Pinterest survivor `[daily-ops]` ([PR #117](https://github.com/37-Inc/goose.gifts/pull/117))
-
-Used the new enriched-catalog bridge to select and reverify the in-stock pink
-ceramic raw-chicken vase from the latest weekly run. Recorded three divergent
-product-derived concepts, generated and fully inspected one 1024x1536 formal-
-dinner execution, and advanced it at `4.75/5` with every truth, single-idea,
-no-CTA, and no-template gate passing. The exact canonical `Weird Home Decor`
-package is in owner review; it is not approved or published. Public truthful
-Pins now total 231 impressions, two Pin clicks, one save, and no outbound. The
-coworker guide stayed unchanged because Google's recorded crawl still predates
-its first edit despite the 28-day window rising to 457 impressions.
-
 ### 2026-08-25 — Pinterest clean baseline, catalog feed, and guarded publisher `[owner+claude]` ([PR #116](https://github.com/37-Inc/goose.gifts/pull/116))
 
 Preserved the final metrics for the old five-Pin ad-style cohort, then deleted
 those five public Pins, all six remaining Sandbox/API-trial Pins, and all five
 empty API Trial boards. Pinterest API readback now shows only the six recent
 product-faithful production Pins and zero Sandbox objects. Added a read-only
-`pinterest:candidates` shortlist from current, verified, enriched catalog data
+candidate shortlist from current, verified, enriched catalog data
 with published product-family suppression. Hardened production create with
 exact Cameron-approval and candidate-state checks, account/package/2:3/
 disclosure validation, duplicate preflight and crash recovery, create readback,
@@ -3093,19 +2315,6 @@ pages. Historical slugs are also preserved if an editor renames a gift later.
 If a pinned product is later deactivated, its page remains available as a
 `noindex` historical record without a stale retailer button.
 
-### 2026-08-07 — Hippo desk Pin published `[owner+codex]` ([PR #84](https://github.com/37-Inc/goose.gifts/pull/84))
-
-Cameron approved the exact hippo desk package, which was browser-published as
-[Pin `1107815208385562809`](https://www.pinterest.com/pin/1107815208385562809/)
-on `Funny Gifts for Coworkers` with the approved creative, copy, tracked link,
-affiliate disclosure, AI-modified label, alt text, and similar-product
-recommendations disabled. Pinterest API v5 confirmed the public Pin at a zero-
-distribution publication baseline. The destination audit also confirmed that
-Goose Gifts currently has no product-detail route: `?gift=` selects a product
-inside `/random-gift`, whose variants canonicalize to the base utility. A true
-canonical product landing route is now the recommended pre-campaign design
-decision; no product-page implementation was mixed into this publication.
-
 ### 2026-08-07 — Desk survivor revalidated; public metrics advanced `[daily-ops]` ([PR #83](https://github.com/37-Inc/goose.gifts/pull/83))
 
 Rechecked all public-only Pinterest, GA4, Vercel/database, and Search Console
@@ -3115,17 +2324,6 @@ and full-resolution desk artifact still pass every truth and taste gate, so the
 desk remains the only owner-ready package and no replacement was generated.
 The already edited coworker and white-elephant pages remain on their 14/28-day
 holds; no SEO page or public Pin changed.
-
-### 2026-08-04 — Hippo vanity Pin published `[owner+codex]`
-
-Cameron approved the exact hippo vanity package and delegated whether to post
-one or both remaining hippo concepts. Published only the stronger lipstick-
-derived vanity scene to keep the tiny same-product cohort interpretable:
-[Pin `1107815208385331910`](https://www.pinterest.com/pin/1107815208385331910/)
-is live on `Weird Kitchen Gadgets` with the tracked Goose Gifts destination,
-affiliate disclosure, Pinterest AI-modified label, exact alt text, and similar-
-product recommendations disabled. Pinterest API v5 confirmed the public Pin at
-a zero-distribution publication baseline. The desk remains unapproved.
 
 ### 2026-08-04 — White-elephant guide + complete public Pin metrics `[daily-ops]` ([PR #80](https://github.com/37-Inc/goose.gifts/pull/80))
 
@@ -3162,7 +2360,7 @@ editorial V3: a smaller signature goose, quiet warm-orange rule, and sturdier
 literary serif that keeps “The internet's least serious gift catalog” legible
 and confident at social-preview size. Preserved the rejected thin-serif V2,
 approved V3, exact prompt, and review rationale under
-`docs/ops/brand-explorations/` so future iterations build on the typography
+the private brand archive so future iterations build on the typography
 learning instead of repeating it.
 
 ### 2026-07-30 — Warm-orange brand system unified `[owner+claude]` ([PR #75](https://github.com/37-Inc/goose.gifts/pull/75))
@@ -3175,37 +2373,6 @@ random-gift card now use the orange system. Semantic error and destructive
 states remain red. The existing goose stays a restrained header, footer, and
 default-share signature rather than becoming a larger mascot treatment.
 
-### 2026-07-28 — Twice-weekly Pinterest and organic growth studio `[owner+codex]`
-
-Kept the deterministic Monday catalog-quality job separate and added a
-high-reasoning Tuesday/Friday creative-and-organic studio. It reuses the
-installed Pinterest-native skill, produces at most one excellent survivor per
-run, maintains an exact owner-review queue, and only publishes candidates with
-explicit package-level approval and confirmed production API access. The first
-queue contains the unpublished hippo vanity and desk survivors; the goat remains
-a source-fidelity revision, and the false eye-rug premise remains rejected. The
-first weekly run may also improve one of five Search Console opportunity pages
-with distinctive editorial content instead of creating more URLs. Wishlist and
-Secret Santa expansion is now a monthly evidence check, not a build commitment.
-The automation is verified visible and active in Codex Scheduled Tasks for
-Tuesday and Friday at 9:30 a.m. The Pinterest Standard-access application has
-now been submitted; unattended runs must queue candidates, while any approved
-public Pin is posted through the signed-in browser until production API access
-is approved and verified.
-
-### 2026-07-18 — Pinterest-native creative V5 forward test `[owner+codex]`
-
-Ran the reusable creative skill on a newly verified product, rejected two
-misleading or weak catalog candidates before generation, and produced three
-product-faithful 2:3 editorial scenes for the black personalized hippo mug
-`B0F9DZMQBL`. All passed the truth, single-idea, no-CTA, and no-ad-template
-gates; the Memphis breakfast direction scored highest internally. The complete
-source references, prompts, artifacts, contact sheet, reviews, and failures are
-preserved under `docs/ops/pinterest-creative-lab/v5-concepts/` and in the
-validated append-only experiment log. The skill now explicitly makes visible
-source evidence override catalog wordplay and tests whether a hook is genuinely
-derived from the product. Nothing was published.
-
 ### 2026-07-18 — First Weird Gift Index distribution wave prepared `[owner+codex]`
 
 Moved the first two Index outreach actions to the exact owner-review boundary:
@@ -3214,7 +2381,7 @@ Both use the live edition's checkable straight-faced-novelty finding (2,377 of
 3,314 listings, or 71.7%, contain none of ten published humor signals), clean
 canonical links, explicit ownership/affiliate disclosure, and freshly verified
 routes. Exact copy and per-action authorization boundaries live in
-`docs/ops/acquisition/INDEX_WAVE_1_APPROVAL.md`. Nothing was submitted or sent.
+the private acquisition workspace. Nothing was submitted or sent.
 Beads `roadmap-6611` reminds Cameron to approve or reject each action separately.
 
 ### 2026-07-18 — Weird Gift Index editorial pass + review fixes `[owner+claude]`
@@ -3231,17 +2398,6 @@ bug — the root layout's `<main>` wrapper nested every page's own `<main>`; it'
 now a `div`, so each document has exactly one main landmark. Verified against
 live catalog data: full build + lint green, JSON-LD parses, desktop + mobile
 rendering checked.
-
-### 2026-07-17 — Growth goal + Pinterest creative skill preserved `[owner+claude]`
-
-Saved the autonomous traffic/acquisition goal at
-`docs/ops/goals/GOOSE-GROWTH-GOAL.md` and distilled the successful v4 creative
-method into the versioned `$create-pinterest-native-product-images` skill. The
-skill makes source-product verification, concept divergence, reference roles,
-hard truth/taste gates, causal revisions, and append-only learning reusable
-instead of relying on session memory. It is installed in Cameron's personal
-Codex skills directory; Beads `roadmap-dfas` tracks independent forward-testing
-and iterative refinement. This work does not authorize public posting.
 
 ### 2026-07-17 — IndexNow submission tooling + initial seed `[owner+claude]`
 
@@ -3279,7 +2435,7 @@ prioritized batch.
   `roadmap-vpmm.1.1` and filed the push task `roadmap-fkvo`. Gave the owner exact
   GSC "Request Indexing" steps.
 - **Pinterest Standard access packaged** (item #2): wrote the full ready-to-submit
-  application (`docs/ops/pinterest-standard-access.md`) and filed Beads
+  application (historical application notes) and filed Beads
   `roadmap-fd1h`. Verified prereqs. Owner records the demo + clicks "Upgrade".
 
 ### 2026-07-16 — Site-wide design unification `[owner+claude]`

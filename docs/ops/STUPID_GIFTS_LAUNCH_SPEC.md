@@ -196,8 +196,7 @@ share-card handler is required. Ordinary product URLs and static preview images
 remain; Random links directly to the selected product page. Obsolete bookmarks
 are not a compatibility contract. Cameron authorized removal of the six legacy
 Pinterest Pins that used this format; all six are deleted and the other 28 Pins
-are unchanged. Receipt:
-`pinterest-creative-lab/legacy-share-retirement-2026-10-19.json`.
+are unchanged. See [measurement and exclusion evidence](PINTEREST_STUDIO.md).
 
 ## Serving architecture
 
@@ -757,7 +756,7 @@ checkout or credential namespaces simply to match the public brand.
 | Existing owner | Current behavior | Required migration and acceptance |
 | --- | --- | --- |
 | `goose-gifts-daily-ops` | Daily Catalog Care; daily 08:30 Pacific, Monday-only discovery; Neon until cutover | Preserve ID/thread and the ten-product daily reservation, use the tested daily command with explicit backend, replace Vercel bootstrap only after protected replacement works, and verify real publication receipts. Keep Free-only/renewed-approval guard. No separate Slack report. |
-| `goose-gifts-pinterest-growth-studio` | Daily 09:30/16:30 Pacific; now measurement-only after P6/F6 | Preserve target thread, completed cohort and exact October 31 16:44:52.279 UTC review gate; update name, brand/destination config and cross-domain analytics at cutover. Verify one measurement-only run. No restart of posting without a new experiment authorization. |
+| Pinterest | Historical creative workflow retired | Preserve [measurement only](PINTEREST_STUDIO.md) and existing redirect evidence. |
 | Daily portfolio pulse | Consolidated owner metrics; local `37cli` Goose adapter still reads historical database events | Replace the retired database click/search source with existing GA4/PostHog receipts, update display/domain filters and preserve property IDs/historical Goose data. Coordinate with its owner; the inspected `37cli` files are unrelated dirty work. Verify one report without waking Neon, double-counting redirects or creating a separate report job. |
 | Publication freshness check | Part of the same Codex catalog task | Reuse its workspace/lock; test unchanged, expiring, failed and interrupted publication and prove the deployed revision. Cloudflare Cron/Builds remains an optional later migration, not another job. |
 

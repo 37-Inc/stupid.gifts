@@ -198,7 +198,7 @@ marginal cost per visitor drops to ~zero. This is the main margin lever.
   clear target query, H1, meta title/description, canonical, ItemList/Product
   schema where eligible, internal links to sibling clusters, and at least one
   product grid that is useful without JavaScript.
-- Recurring cadence: on the first Pinterest/organic studio run each week,
+- When reviewing organic growth,
   materially improve at most one existing Search Console opportunity from
   current page/query evidence. Do not create more guide URLs while the current
   priority pages and first product cohort are still establishing crawl and
@@ -238,13 +238,7 @@ Priority order:
 
 ## Phase 3 — Growth loops & revenue depth
 
-- **Active experiment — Pinterest Creative Lab**: use the reference,
-  concepting, AI-scene generation, taste-review, and owner-approval pipeline in
-  `docs/ops/MARKETING.md` to develop the next creative version. The goal is
-  Pinterest-native, save-worthy editorial content that earns a double take—not
-  another branded product-grid template. Concept generation and the learning
-  loop are active; subscriptions, public-pilot preparation, public posting, and
-  spend remain unauthorized until the creative and product fidelity are ready.
+- Existing Pinterest links support [measurement only](PINTEREST_STUDIO.md).
 - **Shareability foundation shipped 2026-08-07**: campaign destinations can now
   use canonical `/gifts/<slug>` pages backed by Goose-owned UUIDs. `/random-gift`
   remains the discovery utility, old `?gift=<retailer-id>` links permanently
@@ -253,15 +247,14 @@ Priority order:
   than turning the entire catalog into thin SEO pages.
 - Creative acquisition experiments: maintain a backlog of low-cost tests that
   could bring qualified shoppers without waiting for Google, such as themed
-  Pinterest batches, linkable "ridiculous find of the day" pages, embeddable
+  linkable "ridiculous find of the day" pages, embeddable
   mini-roundups, creator/blogger pitch lists, seasonal PR hooks, and catalog
   data stories. Prepare assets and tracking first; get approval only for the
   outward-facing post/send/spend.
 - Email capture + weekly "dumbest gifts this week" newsletter
   once Cameron approves email collection and outbound content.
 - Owned social distribution once Cameron approves channels: X/Twitter for
-  daily ridiculous finds, TikTok/Reels/Shorts for vertical product roundups,
-  and Pinterest pins for evergreen gag-gift searches. Generate assets from the
+  daily ridiculous finds, TikTok/Reels/Shorts for vertical product roundups. Generate assets from the
   catalog, track tagged links, and avoid spammy posting or fake engagement.
 - Conversion and retention loops: test homepage ranking, product-card copy,
   guide CTA placement, outbound-click instrumentation, saved/favorite concepts,
@@ -270,8 +263,7 @@ Priority order:
   earnings are manual-report-only in the current setup and Awin is not
   configured; see `docs/ops/AFFILIATE_DATA.md`.
 
-The durable channel strategy, creative standards, tool evaluation, and running
-experiment log live in `docs/ops/MARKETING.md`.
+See [marketing references](MARKETING.md) for current reporting.
 The legitimate link-earning and referral-acquisition workflow lives in
 `docs/ops/ACQUISITION.md`.
 

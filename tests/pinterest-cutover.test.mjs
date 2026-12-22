@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { assertStudioCommandAllowed, publicMetric, sumPublicMetric } from '../scripts/ops/pinterest-studio-policy.mjs';
-import { validateDraftPackage, validatePinReadback } from '../scripts/ops/pinterest-publishing.mjs';
 import { catalogUtc, normalizePinterestCatalogRow, readPinterestCatalog, verifyPinterestPublication } from '../scripts/ops/pinterest-catalog.mts';
 import { reviewPinterestCohort } from '../scripts/ops/pinterest-cohort.mjs';
 import { auditPinterestDestination } from '../scripts/ops/pinterest-destination-audit.mjs';
@@ -14,13 +13,13 @@ const root = path.resolve(import.meta.dirname, '..');
 test('measurement policy blocks every mutating CLI before credentials, including Sandbox and misleading dry-run deletes', () => {
   for (const command of ['create-pin', 'delete-pin', 'delete-board', 'generate', 'prepare']) {
     assert.throws(() => assertStudioCommandAllowed(command, { root }), /measurement-only/);
-    if (command !== 'create-pin') assert.throws(() => assertStudioCommandAllowed(command, { root, dryRun: true }), /measurement-only/);
+    assert.throws(() => assertStudioCommandAllowed(command, { root, dryRun: true }), /measurement-only/);
   }
-  assert.doesNotThrow(() => assertStudioCommandAllowed('create-pin', { root, dryRun: true, preview: true }));
-  assert.throws(() => assertStudioCommandAllowed('create-pin', { root, preview: true }), /dry-run only/);
+  assert.throws(() => assertStudioCommandAllowed('unreviewed', { root }), /measurement-only/);
   for (const argv of [['scripts/ops/pinterest-api.mjs', 'create-pin', '--sandbox'],
+    ['scripts/ops/pinterest-api.mjs', 'create-pin', '--dry-run', '--destination-preview'],
     ['scripts/ops/pinterest-api.mjs', 'delete-pin', '--dry-run'],
-    ['scripts/ops/post-pinterest-v3-trial.mjs'], ['scripts/ops/prepare-pinterest-pins.mjs'], ['scripts/ops/generate-pinterest-v3-assets.mjs']]) {
+    ['scripts/ops/pinterest-api.mjs', 'delete-board']]) {
     const result = spawnSync(process.execPath, argv, { cwd: root, encoding: 'utf8', env: { PATH: '/nonexistent' }, timeout: 3000 });
     assert.equal(result.status, 1); assert.match(result.stderr, /measurement-only/);
     assert.doesNotMatch(result.stderr, /Missing Pinterest app secret/);
@@ -32,25 +31,6 @@ test('missing public metrics remain unknown and contaminate aggregates, not meas
   assert.equal(publicMetric(0), 0); assert.equal(publicMetric(12), 12);
   assert.equal(sumPublicMetric([{ count: 0 }, { count: null }], 'count'), null);
   assert.equal(sumPublicMetric([{ count: 0 }, { count: 3 }], 'count'), 3);
-});
-
-test('new destinations are exact canonical Stupid product pages while published Goose packages retain readback', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-approved-pins.json'), 'utf8'));
-  const old = manifest.pins.find(pin => pin.candidateId && pin.livePinUrl && /\/gifts\//.test(pin.targetPage));
-  const before = JSON.stringify(old);
-  assert.throws(() => validateDraftPackage(old), /canonical/);
-  assert.doesNotThrow(() => validateDraftPackage(old, { root, historicalReadback: true }));
-  const target = new URL(old.targetPage); target.hostname = 'stupid.gifts';
-  const tracking = new URL(old.trackingUrl); tracking.hostname = 'stupid.gifts';
-  const next = { ...old, targetPage: target.href, trackingUrl: tracking.href };
-  assert.doesNotThrow(() => validateDraftPackage(next, { root }));
-  for (const bad of ['https://www.stupid.gifts/gifts/example', 'https://stupid.gifts/', 'https://stupid.gifts/random-gift',
-    'https://evil.test/gifts/example', 'https://stupid.gifts:8443/gifts/example', 'https://user@stupid.gifts/gifts/example'])
-    assert.throws(() => validateDraftPackage({ ...next, targetPage: bad }), /canonical/);
-  assert.throws(() => validateDraftPackage({ ...old, livePinUrl: undefined }, { historicalReadback: true }), /already published/);
-  assert.doesNotThrow(() => validatePinReadback({ id: '1', board_id: '2', title: old.title, description: old.description,
-    alt_text: old.altText, media: { media_type: 'image' }, link: old.trackingUrl }, old, '2'));
-  assert.equal(JSON.stringify(old), before);
 });
 
 const identity = { release_id: 'live-r1', catalog_revision: 'revision-1', code_sha: 'a'.repeat(40),
@@ -90,7 +70,7 @@ test('catalog binds the public release to its actual receipt with SELECT-only re
 });
 
 test('complete cohort review waits for the latest actual success plus 14 full days and never unlocks posting', () => {
-  const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-creative-lab/v34-concepts/verification/full-cohort-operating-ledger.json')));
+  const ledger = JSON.parse(fs.readFileSync(path.join(root, 'docs/ops/pinterest-measurement.json'))).ledger;
   const receipts = fs.readFileSync(path.join(root, 'docs/ops/pinterest-publication-receipts.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   const metrics = { pins: ledger.members.map(pin => ({ id: pin.pinId, impressions: 0, pinClicks: 0, saves: 0, outboundClicks: 0 })) };
   const before = reviewPinterestCohort({ ledger, receipts, metrics, now: new Date('2026-10-31T16:44:52.278Z') });
