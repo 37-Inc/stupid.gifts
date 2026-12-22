@@ -7,6 +7,12 @@ export const alternatives = new Map([
 // Newest first. Keep anchors stable for show notes.
 export const episodes = [
   {
+    anchor:'flula-borg', guest:'Flula Borg', date:'December 22, 2026',
+    video:'wqLswi4VKtI', start:290,
+    story:'Howie offered Flula a sausage stuffer, ring-shaped soap or a Black Forest weather house. Flula already had plenty of soap. He picked the weather house.',
+    gifts:[['B0024USJ98','Trenkle Black Forest weather house']],
+  },
+  {
     anchor:'rick-glassman', guest:'Rick Glassman', date:'December 15, 2026',
     video:'429tXvV-kQM', start:3679,
     story:'Howie offered Rick a black-and-brown wig for his dog. Rick thought it was cute. He was less sure the dog would agree.',
