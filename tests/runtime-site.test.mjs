@@ -311,6 +311,20 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   assert.doesNotMatch(elephant,/How to Grow Your Pencil/);
 });
 
+test('White Elephant copy stands alone when a pick is missing and its note returns with the gift',async t=>{
+  const f=await runtimeFixture(t);
+  const page=async()=>(await f.request('/gift-guides/white-elephant-gifts')).text();
+  const absent=await page();
+  assert.match(absent,/The steal test/);
+  assert.doesNotMatch(absent,/chicken vase|the chicken|flowers in the vase|tortilla blanket|<em>Bring it with one long-stemmed rose/i);
+  const id='B0G9M9XPSX';
+  Object.assign(f.products[0],{id,title:'Raw chicken vase',affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  f.head.version++;f.time.now+=6000;await f.publish();
+  const restored=await page();
+  assert.ok(restored.includes('href="/gifts/'+f.products[0].slug+'"'));
+  assert.match(restored,/<em>Bring it with one long-stemmed rose. Say nothing\.<\/em>/);
+});
+
 test('coworker guide renders search metadata and guide-only notes alongside shared product copy',async t=>{
   const f=await runtimeFixture(t),office='/gift-guides/funny-gifts-for-coworkers';
   const id='B0H2WPYYF4',product=f.products[0];
