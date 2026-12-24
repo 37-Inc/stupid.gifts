@@ -52,6 +52,12 @@ catalog over successive days. Verified campaign gifts and up to 20 source-matche
 previously reviewed standouts also get direct consideration; none are guaranteed
 placement. Unknown creation dates are not labelled new.
 
+The hosted editor can use a current Amazon photo when the accepted gift
+has a placeholder. It matches the approved copy, identity and image rights
+in the existing candidate query. Staff edits and visibility still apply.
+Photos must last through the request timeout and match at final validation.
+Only IDs are saved. Local briefs and previews omit temporary photos.
+
 **Daily mix rule: funny first.** The photo editor sees the previous 24 picks,
 photos and copy, not money. It chooses four weekly favorites and nominates
 20–30 daily jokes in groups of equal comic merit. Fill 20 places strongest

@@ -19,7 +19,7 @@ async function fixture(t){
     isActive:true,qualityScore:.5,eligibleUntil:null,indexable:true}));
   const rows=products.map(p=>({public_display_json:JSON.stringify(p)}));
   const db={prepare(query){return{bind(){return this;},async all(){return{results:query.includes('AS intake_copy')?[]:
-    query.includes('SELECT public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
+    query.includes('SELECT v.public_display_json')?rows:products.map(p=>({product_id:p.id}))};}};},
     async batch(){return[{results:rows},{results:[]},{results:[]},{results:[]},{results:[]}];},metrics(){return{};}};
   const prior={schemaVersion:1,day,anchors:products.slice(0,4).map(p=>p.id),rotation:products.slice(4).map(p=>p.id)};
   const runtime={base,care:path.join(base,'care'),workspace:path.join(base,'workspace'),state:createOperatorStateStore(base)};
