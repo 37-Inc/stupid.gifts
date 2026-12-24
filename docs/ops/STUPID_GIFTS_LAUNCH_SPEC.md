@@ -1133,7 +1133,7 @@ Production remains on Vercel/Neon until the acceptance gates pass.
 - [SerpApi Amazon product response fields](https://serpapi.com/amazon-product-api)
 - [Pinterest website claim requirements](https://help.pinterest.com/en/business/article/claim-your-website)
 - [Scheduled task host requirements](https://learn.chatgpt.com/docs/automations?surface=app)
-- Existing approved brand foundations: `~/roadmap/marketing/goose-gifts/BRAND.md`
+- Existing approved brand foundations: `~/thirty-seven/roadmap/marketing/goose-gifts/BRAND.md`
   and `STRATEGY.md`. This launch brief changes the name/priority, not factual
   product standards or privacy boundaries.
 
