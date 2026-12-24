@@ -339,7 +339,22 @@ test('the weather house has an independent retailer only during a stock hold',as
     return f.request(path+'?utm_medium=qa');
   };
   const response=await load(),html=await response.text();
+  const flula=async()=>{
+    const archive=await(await f.request('/howies-picks')).text();
+    assert.match(archive,/href="#flula-borg">Flula Borg/);
+    const order=Array.from(archive.matchAll(/<section id="([^"]+)" class="podcast-pick"/g),m=>m[1]);
+    assert.ok(order.includes('flula-borg')&&order.indexOf('flula-borg')<order.indexOf('rick-glassman'));
+    const entry=archive.split('<section id="flula-borg"')[1].split('</section>')[0];
+    assert.match(entry,/December 22, 2026/);
+    assert.match(entry,/He picked the weather house/);
+    assert.match(entry,/watch\?v=wqLswi4VKtI&amp;t=290s/);
+    assert.match(entry.replaceAll('<!-- -->',''),/Watch on YouTube at 4:50/);
+    assert.doesNotMatch(entry,/undefined|NaN|Alternative:/);
+    return entry;
+  };
   assert.equal(response.status,200);
+  assert.match(html,/href="\/howies-picks#flula-borg"/);
+  assert.match(await flula(),/href="\/gifts\/trenkle-black-forest-weather-house"[^>]*>Trenkle Black Forest weather house.*TU 0814/s);
   assert.match(response.headers.get('X-Robots-Tag'),/noindex/);
   assert.match(html,/<h1>Trenkle Black Forest weather house<\/h1>/);
   assert.match(html,/href="https:\/\/www\.cuckooclocks\.com\/[^"]*TU-0814\.asp\?AID=1312&amp;lang=e"/);
@@ -348,16 +363,23 @@ test('the weather house has an independent retailer only during a stock hold',as
   for(const reason of ['editorial_hold','expired','inactive','duplicate','rights_unverified']){
     held.reason=reason;
     assert.doesNotMatch(await(await load()).text(),/cuckooclocks/i);
+    assert.doesNotMatch(await flula(),/href="\/gifts\/|TU 0814/);
   }
   held.reason='unavailable';
   f.collections.push({name:'/products/'+held.publicId,revision:1,payload_json:'{"visibility":"unlisted"}'});
   assert.doesNotMatch(await(await load()).text(),/cuckooclocks/i);
+  assert.doesNotMatch(await flula(),/href="\/gifts\/|TU 0814/);
   f.collections.pop();
   f.data.snapshot.heldProducts=[];
   f.products.push({...f.products[1],publicId:held.publicId,id,slug,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
   f.data.productOrder.push(held.publicId);
   const restored=await(await load()).text();
+  assert.match(restored,/href="\/howies-picks#flula-borg"/);
+  const listed=await flula();
+  assert.match(listed,/href="\/gifts\/trenkle-black-forest-weather-house" aria-label="Trenkle Black Forest weather house"/);
+  assert.match(listed,/data-analytics-id="B0024USJ98".*data-analytics-context="howies-picks:flula-borg"/);
   assert.match(restored,/amazon\.com\/dp\/B0024USJ98\?tag=goose-gifts-37-20/);
+  assert.match(restored,/We may earn a commission if you buy/);
   assert.doesNotMatch(restored,/cuckooclocks/i);
 });
 

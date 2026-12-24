@@ -216,8 +216,9 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   else if(path==='/howie'){props.kind='howie';title='From the show';description='Find the gifts from the podcast.';indexable=false;}
   else if(path==='/howies-picks'){
     props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
-    description='Find Rick Glassman’s dog wig, Trisha Paytas’s raw chicken vase and the gifts Howie offered Jeff Dunham’s Walter. Jump to each moment on YouTube.';
+    description='Find Flula Borg’s weather house, Rick Glassman’s dog wig, Trisha Paytas’s raw chicken vase and the gifts Howie offered Jeff Dunham’s Walter.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
+    props.retailerNotes=p.snapshot.heldProducts.filter(h=>ids.has(h.id)).flatMap(h=>retailerNote(h,view)??[]);
     for(const alternative of alternatives.values())ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
   }
@@ -240,7 +241,7 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
       if(held||p.snapshot.products.some(item=>'/gifts/'+item.slug===path)){
         props.kind='held';indexable=false;
         const note=held&&retailerNote(held,view);
-        if(note)props.retailerNote=note;
+        if(note)props.retailerNotes=[note];
         title=note?.title??'Gift currently unavailable';
         description=note?.description??'This gift is not currently available in the curated catalog.';
       }

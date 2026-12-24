@@ -31,7 +31,7 @@ export interface RuntimePageProps {
   analytics:boolean;disclosures:Record<string,string>;
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
   initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
-  retailerNote?:RetailerNote;
+  retailerNotes?:RetailerNote[];
 }
 function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean}){
   return <>{analytics&&<StaticAnalytics/>}<a className="skip-link" href="#main">Skip to content</a>
@@ -53,7 +53,7 @@ function episodeTime(seconds:number){
   const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
   return (hours?hours+':'+String(minutes).padStart(2,'0'):minutes)+':'+String(seconds%60).padStart(2,'0');
 }
-function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
+function HowiesPicks({products,retailerNotes}:Pick<RuntimePageProps,'products'|'retailerNotes'>){
   return <><a className="back-link" href="/gift-guides">← Gift guides</a>
   <div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
     <h1>Howie’s Picks</h1><p>Find the gifts from the podcast, see what each guest wanted, or skip straight to the joke.</p>
@@ -67,12 +67,24 @@ function HowiesPicks({products}:{products:PublicCatalogProduct[]}){
     </a>
     <div className="catalog-grid">{e.gifts.map(([id,name])=>{
       const original=products.find(p=>p.id===id);
+      const note=retailerNotes?.find(n=>n.id===id);
+      if(!original&&note)return <p key={id} className="quiet">
+        <a href={'/gifts/'+note.slug} className="text-action">{name} · {note.model}<Icon name="arrow"/></a>
+      </p>;
       const product=original??products.find(p=>p.id===alternatives.get(id));
       if(!product)return <p key={id} className="quiet">{name} · Not currently listed</p>;
       return <ProductCard key={id} product={product} context={'howies-picks:'+e.anchor}
         displayName={original?name:'Alternative: '+shortProductName(product.title)}/>;
     })}</div>
   </section>)}</>;
+}
+function FeaturedIn({id,guides=[]}:{id:string;guides?:RuntimePageProps['guides']}){
+  const episode=episodes.find(e=>e.gifts.some(([giftId])=>giftId===id));
+  if(!episode&&!guides.length)return null;
+  return <nav className="related-guide-links" aria-label="Featured in">
+    {episode&&<a className="guide-reference" href={'/howies-picks#'+episode.anchor}><GuideIcon slug="howies-picks"/>Howie’s Picks: {episode.guest}</a>}
+    {guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}
+  </nav>;
 }
 function OtherRetailer({note}:{note:RetailerNote}){
   return <><GiftBackLink/>
@@ -86,11 +98,10 @@ function OtherRetailer({note}:{note:RetailerNote}){
         </a>
         <p className="quiet">Check price, availability and shipping with the retailer.</p>
       </div>
-    </article></>;
+    </article><FeaturedIn id={note.id}/></>;
 }
 function Detail({product,related=[],guides}:{product:PublicCatalogProduct;related?:PublicCatalogProduct[];guides:RuntimePageProps['guides']}){
   const retailer=product.source==='amazon'?'Amazon':'Etsy';
-  const episode=episodes.find(e=>e.gifts.some(([id])=>id===product.id));
   return <><GiftBackLink/><article className="product-detail">
     <div className="detail-art retailer-art"><CatalogImage id={product.id} imageUrl={product.imageUrl} alt={product.title} className="object-contain" sizes="(max-width: 700px) 90vw, 55vw" priority/></div>
     <div className="detail-copy"><h1><GiftName name={shortProductName(product.title)}/></h1><CatalogDisclosure source={product.source} id={product.id}/>
@@ -101,10 +112,7 @@ function Detail({product,related=[],guides}:{product:PublicCatalogProduct;relate
         <p className="quiet">We may earn a commission if you buy.</p></div>
       {product.editorialWriteup&&<details className="editorial"><summary>More about this gift</summary>{product.editorialWriteup.split(/\n\s*\n/).map((p,i)=><p key={i}>{p}</p>)}</details>}
     </div></article>
-    {(episode||guides.length>0)&&<nav className="related-guide-links" aria-label="Featured in">
-      {episode&&<a className="guide-reference" href={'/howies-picks#'+episode.anchor}><GuideIcon slug="howies-picks"/>Howie’s Picks: {episode.guest}</a>}
-      {guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}
-    </nav>}
+    <FeaturedIn id={product.id} guides={guides}/>
     {related.length>0&&<section className="section-block"><div className="section-heading"><h2>You might also like</h2><a href="/random-gift" className="text-action">Surprise me</a></div><Grid products={related} context="gift_related"/></section>}</>;
 }
 export function RuntimeApp(props:RuntimePageProps){
@@ -122,7 +130,7 @@ export function RuntimeApp(props:RuntimePageProps){
             <a href="/random-gift"><Icon name="dice" className="guide-icon"/>Surprise me<Icon name="chevron"/></a></div></section></>}
     </Search></>;
   else if(props.kind==='product')content=<Detail product={props.products[0]} related={props.related} guides={props.guides}/>;
-  else if(props.kind==='held'&&props.retailerNote)content=<OtherRetailer note={props.retailerNote}/>;
+  else if(props.kind==='held'&&props.retailerNotes?.[0])content=<OtherRetailer note={props.retailerNotes[0]}/>;
   else if(props.kind==='random')content=<><div className="page-heading"><h1>Something stupid, just for you.</h1></div>
     <RandomSelection initial={props.cards[0]} poolSize={props.poolSize} poolPath={`/catalog/${props.version}/random.json`} catalogRevision={props.catalogRevision} version={props.version}/></>;
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>
@@ -136,7 +144,7 @@ export function RuntimeApp(props:RuntimePageProps){
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
     <div className="guide-links"><GuideLink slug="howies-picks" title="Howie’s Picks" subtitle="See what Howie offered his guests and jump straight to the joke."/>
       {props.guides.map(g=><GuideLink key={g.slug} {...g}/>)}</div></>;
-  else if(props.kind==='picks')content=<HowiesPicks products={props.products}/>;
+  else if(props.kind==='picks')content=<HowiesPicks products={props.products} retailerNotes={props.retailerNotes}/>;
   else if(props.kind==='privacy')content=<div className="prose"><h1>Privacy Policy</h1><p className="quiet">Last updated {privacyPolicyUpdated}</p><p>{privacyPolicyIntro.replaceAll('goose.gifts','stupid.gifts')}</p>
     {privacyPolicySections.map(s=><section key={s.title}><h2>{s.title}</h2>{s.body.map(p=><p key={p}>{p.replaceAll('goose.gifts','stupid.gifts')}</p>)}</section>)}</div>;
   else if(props.kind==='howie')content=<div className="page-heading"><h1>From the show</h1><a className="button" href="/howies-picks"><GuideIcon slug="howies-picks"/>See Howie’s Picks</a></div>;
