@@ -124,6 +124,23 @@ function homepage(){
     imageUrl:`https://example.invalid/${i}.jpg`,lanes:['rediscovery'],merchandising:{}}));
   return{day:'2026-11-06',previous:{schemaVersion:1,day:'2026-11-05',anchors:candidates.slice(0,4).map(p=>p.id),rotation:candidates.slice(4,24).map(p=>p.id)},candidates};
 }
+test('homepage photo proof expires before dispatch and stays out of prompts and stored journal records',async()=>{
+  const brief=homepage(),item=brief.candidates[0];
+  item.photoUntil=new Date(Date.now()+120000).toISOString();
+  brief.candidates[28].photoUntil=new Date(Date.now()-1000).toISOString();
+  brief.candidates[29].photoUntil=new Date(Date.now()+60000).toISOString();
+  const f=editor(async request=>{
+    assert.doesNotMatch(JSON.stringify(request),/photoUntil|rights_json|photo_proof/);
+    assert.doesNotMatch(request.messages[1].content[0].text,/example.invalid|imageUrl/);
+    assert.equal(request.messages[1].content.filter(c=>c.image_url?.url===item.imageUrl).length,1);
+    const ids=request.response_format.json_schema.schema.$defs.candidate.enum;
+    assert.equal(ids.length,28);assert.ok(!ids.includes('p28')&&!ids.includes('p29'));
+    return completion({anchors:brief.previous.anchors,rotationTiers:[brief.previous.rotation],anchorReplacements:[]});
+  });
+  await f.editor.selectHomepage(brief);
+  assert.doesNotMatch(JSON.stringify([...f.store.records]),/example.invalid|photoUntil|rights_json|photo_proof/);
+});
+
 test('homepage selects only accepted candidate IDs and preserves weekly anchors absent a concrete replacement',async()=>{
   const brief=homepage(),choice={anchors:brief.previous.anchors,rotationTiers:[brief.candidates.slice(10,30).map(p=>p.id)],anchorReplacements:[]};
   const f=editor(async request=>{

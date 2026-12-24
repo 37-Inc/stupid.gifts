@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs';
 import {openRunWorkspace} from './run-workspace.ts';
 import {canonicalJson,sha256} from './migration.ts';
 import {resolveCatalogCredential} from './check-cloudflare-runner.ts';
-import {createCatalogEditorial,createEditorialStages} from './catalog-editorial.mjs';
+import {createCatalogEditorial,createEditorialStages,HOMEPAGE_REQUEST_TIMEOUT_MS} from './catalog-editorial.mjs';
 import {automatedHomepage} from './homepage-editor.mjs';
 import {CATALOG_SCOPE} from './automation-runtime.mjs';
 import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
@@ -50,7 +50,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
         await save({...state,entries:{...state.entries,[key]:ref}});},
     });
     if(!complete){const {default:OpenAI}=await import('openai');
-      const client=new OpenAI({apiKey:await resolveCatalogCredential(runtime.credentials.openai),maxRetries:0,timeout:90000});
+      const client=new OpenAI({apiKey:await resolveCatalogCredential(runtime.credentials.openai),maxRetries:0,timeout:HOMEPAGE_REQUEST_TIMEOUT_MS});
       complete=request=>client.chat.completions.create(request);}
     const editor=createCatalogEditorial({complete,stages});
     const result=existingEdition?{state:'already_curated',edition:existingEdition}:await automatedHomepage({

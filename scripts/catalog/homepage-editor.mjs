@@ -7,6 +7,9 @@ import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {homepageFallbackReason,readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {resolvePublicProduct} from '../../lib/catalog/display.ts';
+import {publicProductRightsExpiry} from '../../lib/catalog/snapshot.ts';
+import {isPurchasableAvailability} from '../../lib/gift-slugs.ts';
+import {checkCurrent} from './export-d1-snapshot.ts';
 import {pacificCatalogCalendar} from '../ops/catalog-daily.mjs';
 import {resolveLocalCloudflareToken} from './check-cloudflare-runner.ts';
 import {createCatalogD1ReadOnlyRest} from './d1-write-rest.ts';
@@ -43,12 +46,46 @@ export function candidateSweep(ids,day,limit=72){
   return [...ordered.slice(offset),...ordered.slice(0,offset)].slice(0,limit);
 }
 
+// The accepted projection keeps a permanent placeholder under temporary
+// supplier photos. Fetch proof only for those candidates, in the existing
+// batch. Never select a source record or use current rows for membership.
+const placeholder='/images/gift-placeholder.svg';
+const proofFields=['id','public_id','slug','source','is_active','duplicate_of_product_id','quality_score',
+  'availability_status','editorial_status','source_facts_hash','editorial_source_hash','eligible_until','public_display_json','rights_json'];
+const photoProof=`CASE WHEN json_extract(v.public_display_json,'$.imageUrl')='${placeholder}'
+  AND v.public_id=p.public_id AND v.slug=p.slug AND v.source_facts_hash=p.source_facts_hash
+  AND p.source_facts_hash=p.editorial_source_hash AND p.source='amazon' AND p.eligible_until IS NOT NULL
+  THEN json_object(${proofFields.map(key=>`'${key}',p.${key}`).join(',')}) END AS photo_proof`;
+const candidateQuery=hosted=>`SELECT v.public_display_json${hosted?', v.source_facts_hash, '+photoProof:''}
+  FROM catalog_public_products v LEFT JOIN products p ON p.id=v.product_id`;
+
+// Reuse the publisher's current-identity, active/duplicate, exact persistent
+// base and grant checks. The finite grant has its own observedAt and expiry.
+function editorProduct(row,now,edits){
+  const base=resolvePublicProduct(JSON.parse(row.public_display_json),now);
+  const product=base&&runtimePresentation({products:[productPresentation(base)],heldProducts:[]},edits).snapshot.products[0];
+  if(!product?.description?.trim())return;
+  if(!product.imageUrl.includes('gift-placeholder'))return product;
+  if(!row.photo_proof||base.eligibleUntil!==null||base.imageUrl!==placeholder)return;
+  try{
+    const current=JSON.parse(row.photo_proof),at=new Date(now);
+    if(!/^[a-f0-9]{64}$/.test(current.source_facts_hash)||!isPurchasableAvailability(current.availability_status)
+      ||!['short_ready','generated_ready','manual_locked'].includes(current.editorial_status))return;
+    checkCurrent(base,row,current,at);
+    const overlay=JSON.parse(current.public_display_json),rights=JSON.parse(current.rights_json);
+    if(!overlay.persistent||!overlay.imageUrl.startsWith('https://')||rights.imageUrl?.basis!=='merchant'
+      ||overlay.eligibleUntil!==current.eligible_until||overlay.eligibleUntil!==rights.imageUrl.expiresAt
+      ||publicProductRightsExpiry(overlay,rights,at)!==Date.parse(overlay.eligibleUntil))return;
+    return {...product,imageUrl:overlay.imageUrl,eligibleUntil:overlay.eligibleUntil};
+  }catch{/* Invalid or expired proof cannot turn a placeholder into a photo. */}
+}
+
 /** Read accepted public presentation only. Newest, prior favorites and a
  * calendar-driven sweep cover the WHOLE catalog, without category keywords. */
-export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchandising={},edits={}){
+export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchandising={},edits={},hosted=false){
   const ids=(await db.prepare('SELECT product_id FROM catalog_public_products WHERE catalog_revision=?').bind(revision).all()).results.map(p=>p.product_id);
   const sample=candidateSweep(ids,day),count=ids.length;
-  const query='SELECT v.public_display_json FROM catalog_public_products v';
+  const query=candidateQuery(hosted);
   const previous=[...prior.anchors,...prior.rotation];
   const signals=Object.entries(merchandising);
   const reviewed=new Set(candidateSweep(signals.filter(([,item])=>item.appeal==='standout').map(([id])=>id),day,20));
@@ -60,7 +97,7 @@ export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchan
     return pacificCatalogCalendar(seven).day===seven.toISOString().slice(0,10)?seven.toISOString():new Date(+seven+3600000).toISOString();
   });
   const [newest,favorites,sweep,direct,closings]=await db.batch([
-    db.prepare(query+' JOIN products p ON p.id=v.product_id WHERE v.catalog_revision=? AND p.created_at IS NOT NULL ORDER BY p.created_at DESC,v.product_id LIMIT 20').bind(revision),
+    db.prepare(query+' WHERE v.catalog_revision=? AND p.created_at IS NOT NULL ORDER BY p.created_at DESC,v.product_id LIMIT 20').bind(revision),
     db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify(previous)),
     db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify(sample)),
     db.prepare(query+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))').bind(revision,JSON.stringify([...directIds])),
@@ -75,9 +112,8 @@ export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchan
   });
   const candidates=new Map();
   for(const [lane,batch] of [['newest',newest],['previous',favorites],['rediscovery',sweep],['direct',direct]])for(const row of batch.results){
-    const raw=resolvePublicProduct(JSON.parse(row.public_display_json),now);
-    const p=raw&&runtimePresentation({products:[productPresentation(raw)],heldProducts:[]},edits).snapshot.products[0];
-    if(!p||!p.description?.trim()||p.imageUrl.includes('gift-placeholder'))continue;
+    const p=editorProduct(row,now,edits);
+    if(!p)continue;
     const matched=merchandisingForProduct(p,merchandising);
     const signal=matched?.sourceTitle&&matched.sourceDescription?matched:undefined;
     const commissionPriority=usableCommissionPriority(signal,now);
@@ -86,7 +122,7 @@ export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchan
     if(!lanes.length)continue;
     const item=candidates.get(p.id)||{id:p.id,title:p.title,
       description:p.description,
-      imageUrl:new URL(p.imageUrl,'https://stupid.gifts').href,url:'https://stupid.gifts/gifts/'+p.slug,
+      imageUrl:new URL(p.imageUrl,'https://stupid.gifts').href,photoUntil:p.eligibleUntil,url:'https://stupid.gifts/gifts/'+p.slug,
       merchandising:{appeal:signal?.appeal,variantGroup:signal?.variantGroup},commissionPriority,
       daysFeatured:history.filter(ids=>ids.has(p.id)||ids.has(p.publicId)).length,lanes:[]};
     item.lanes.push(...lanes);candidates.set(p.id,item);
@@ -99,13 +135,19 @@ export function previewHtml(brief){
   return'<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Stupid Gifts — Editorial candidates</title><style>body{font:15px system-ui;margin:24px;background:white}main{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}article{border:1px solid #ddd;padding:10px}img{width:100%;height:170px;object-fit:contain}h2{font-size:14px}code{font-size:11px}p{font-size:12px}</style><h1>Editorial candidates — '+escape(brief.day)+'</h1><p>Choose actual funny, attractive gifts, not categories. Existing public catalog only. No product mutations.</p><main>'+brief.candidates.map(p=>'<article><img loading="lazy" src="'+escape(p.imageUrl)+'"><h2>'+escape(p.title)+'</h2><code>'+escape(p.id)+'</code><p>'+escape(p.description)+'</p><small>'+escape(p.lanes.join(', '))+'</small></article>').join('')+'</main>';
 }
 
-export async function validateSelection(db,revision,edition,edits={}){
+export async function validateSelection(db,revision,edition,edits={},reviewed){
   const ids=[...edition.anchors,...edition.rotation];
-  const rows=(await db.prepare('SELECT public_display_json FROM catalog_public_products WHERE catalog_revision=? AND product_id IN (SELECT value FROM json_each(?))')
+  const rows=(await db.prepare(candidateQuery(Boolean(reviewed))+' WHERE v.catalog_revision=? AND v.product_id IN (SELECT value FROM json_each(?))')
     .bind(revision,JSON.stringify(ids)).all()).results;
-  const available=new Set(rows.flatMap(row=>{const raw=resolvePublicProduct(JSON.parse(row.public_display_json),Date.now());
-    const p=raw&&runtimePresentation({products:[raw],heldProducts:[]},edits).snapshot.products[0];
-    return p&&p.description?.trim()&&!p.imageUrl.includes('gift-placeholder')?[p.id]:[];}));
+  const now=Date.now();
+  const available=new Set();
+  for(const row of rows){
+    const p=editorProduct(row,now,edits);
+    if(!p)continue;
+    const seen=reviewed?.find(item=>item.id===p.id);
+    if(reviewed&&(!seen||seen.imageUrl!==new URL(p.imageUrl,'https://stupid.gifts').href||seen.photoUntil!==p.eligibleUntil))continue;
+    available.add(p.id);
+  }
   if(ids.some(id=>!available.has(id)))throw Error('homepage_selection_not_public_or_missing_photo');
 }
 
@@ -116,11 +158,11 @@ export async function automatedHomepage({db,revision,prior,day,merchandising={},
   if(typeof editor?.selectHomepage!=='function'||typeof save!=='function')throw Error('homepage_editor_capability');
   let phase='brief';
   try{
-    const brief=await homepageBrief(db,revision,prior,day,now,merchandising,edits);
+    const brief=await homepageBrief(db,revision,prior,day,now,merchandising,edits,true);
     phase='selection';
     const edition=await editor.selectHomepage(brief);
     phase='validation';
-    await validateSelection(db,revision,edition,edits);
+    await validateSelection(db,revision,edition,edits,brief.candidates);
     phase='save';
     await save(edition);
     const rotation=new Set(edition.rotation);
