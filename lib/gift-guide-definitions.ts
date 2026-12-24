@@ -115,7 +115,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     h1: 'Funny white elephant gifts worth stealing',
     keywords: ['white elephant', 'secret santa', 'party', 'exchange', 'holiday', 'funny', 'gag'],
     ...reviewedPicks(
-      'A chicken vase for the host. A tortilla blanket for the couch. These white elephant gifts get a laugh without making anyone at the party the punchline.',
+      'The best white elephant gifts make the whole room laugh. Then someone who swore they didn’t want one steals it on the very next turn.',
       [
         ['B0G9M9XPSX', 'Bring it with one long-stemmed rose. Say nothing.'],
         ['B082SHCSH6', 'The first person to wrap up in it will be very hard to negotiate with.'],
@@ -132,7 +132,7 @@ export const giftGuides: GiftGuideDefinition[] = [
       {
         title: 'The steal test',
         paragraphs: [
-          'Can you picture two people fighting over it for different reasons? One wants the chicken because it’s ridiculous. The other already knows which flowers to put in it.',
+          'Picture two people reaching for the same gift. One wants to see the look on a friend’s face. The other already knows where it’s going in the kitchen.',
         ],
         links: [
           { slug: 'funny-gifts-for-coworkers', label: 'Shopping for the office?' },
@@ -145,11 +145,11 @@ export const giftGuides: GiftGuideDefinition[] = [
     faqs: [
       {
         question: 'What if I barely know anyone at the swap?',
-        answer: 'Pick a useful gift that looks ridiculous. A crab holding a spoon makes sense across the room, and nobody has to explain an inside joke.',
+        answer: 'Pick a useful gift that looks ridiculous. The joke should work from across the room, even for the new hire.',
       },
       {
         question: 'How much should I spend?',
-        answer: 'Ask the host for the limit and check the current price before buying. Count any extras, like the flowers in the vase, toward the limit.',
+        answer: 'Ask the host for the limit and check the current price before buying. If you tuck a gift card inside, count that too.',
       },
     ],
   },
