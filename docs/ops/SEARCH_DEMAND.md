@@ -42,6 +42,43 @@ Acceptance: [deployment and ingestion evidence](evidence/2026-11-05-search-deman
 - Verify one clearly labeled synthetic search directly against an isolated local DB first. After production approval, verify a permitted observation and report readback, then check opt-out/QA emits nothing and search still works with telemetry unavailable. Ordinary QA (`utm_medium=qa`) intentionally produces no record; do not pretend a QA search proves ingestion. Use no real private recipient text.
 - Rollback is code-only: previous serving code ignores this additive table; catalog and indexes are unchanged. Do not delete catalog/history or reset publication receipts to disable optional telemetry.
 
+## Offline relevance check
+
+Run the [Worker replay](../../tests/catalog-hybrid-ranking.test.mjs) with the
+repository Node version and installed dependencies.
+
+```sh
+node --import tsx --test --test-name-pattern='offline relevance' tests/catalog-hybrid-ranking.test.mjs
+```
+
+The fixed catalog and queries are invented. Aggregate demand motivated
+including sparse and empty lists alongside fuller results. The mix gives each
+case equal weight. The Worker runs keyword search alone, then combines it
+with hand-picked semantic neighbors using [offline bindings](../../tests/helpers/derived-search-fixture.mjs).
+This tests how the ranker handles those candidates. Live retrieval quality
+and vector size are outside the comparison.
+
+| Synthetic baseline | Useful first | Useful within five | Useful cards among first five shown | Empty |
+| --- | ---: | ---: | ---: | ---: |
+| Keyword | 7/10 | 8/10 | 12/26 | 2/12 |
+| With simulated neighbors | 8/10 | 9/10 | 15/33 | 1/12 |
+
+The first three columns cover cases with a suitable gift in stock. Count
+only displayed slots, up to five per case. The empty rate uses all twelve
+completed searches, including the two without suitable stock. An unavailable
+response fails the replay separately.
+
+**Keep the ranking unchanged.** Test more object synonyms first. Keyword
+search missed “necktie” entirely. For “cat tumbler” the kitten travel cup
+came sixth behind five cat accessories even as the strongest simulated
+neighbor. “Golf umbrella” produced matches despite missing inventory.
+
+Aggregate demand shows both empty searches and selections beyond the
+first five. A single example changes the fixture's empty rate substantially,
+and a late selection alone cannot establish that earlier gifts were
+irrelevant. Compare future runs on the same cases and review the private
+aggregates separately.
+
 ## Verification
 
 - `npm run test:search-demand` covers normalization, strict schema, settlement/edit/submit/click cancellation, opt-out, dependency/transport failures, SQLite migration/upsert/idempotence, original retention, report math and slow bodies.

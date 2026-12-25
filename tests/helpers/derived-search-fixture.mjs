@@ -7,9 +7,9 @@ import { prepareSemanticCatalog } from '../../scripts/catalog/prepare-semantic-c
 import { createSiteWorker } from '../../workers/site/index.ts';
 
 export const digest = text => createHash('sha256').update(text).digest('hex');
-export async function derivedFixture() {
+export async function derivedFixture(products) {
   const snapshot = JSON.parse(readFileSync(new URL('../../static-site/fixtures/catalog.snapshot.json', import.meta.url)));
-  snapshot.products = snapshot.products.map(p => ({ ...p, eligibleUntil: null, indexable: false }));
+  snapshot.products = (products ?? snapshot.products).map(p => ({ ...p, eligibleUntil: null, indexable: false }));
   const receipt = { schemaVersion: 1, kind: 'embedding-response', model: 'text-embedding-3-small',
     observedAt: '2026-10-26T15:00:00.000Z', products: snapshot.products.map((product,i) => {
       const nativeBase64 = encodePgvectorSendBase64(Array.from({length:1536},(_,n) => Math.fround(((n+i)%11-5)/100)));
