@@ -58,8 +58,14 @@ in the existing candidate query. Staff edits and visibility still apply.
 Photos must last through the request timeout and match at final validation.
 Only IDs are saved. Local briefs and previews omit temporary photos.
 
-**Daily mix rule: funny first.** The photo editor sees the previous 24 picks,
-photos and copy, not money. It chooses four weekly favorites and nominates
+**Funny first.** Look at the thumbnail before reading the
+subtitle. Can you see the joke and picture someone who would laugh opening it?
+For a friend who hosts taco night, a dinosaur carrying tacos has a visible
+twist that an ordinary stand with a witty title lacks. Vary the objects,
+recipients and punchlines across the opening rows.
+
+The photo editor sees the previous 24 picks, photos and copy. Commercial
+signals stay out of the prompt. It chooses four weekly favorites and nominates
 20–30 daily jokes in groups of equal comic merit. Fill 20 places strongest
 group first. If the last group has spares, aim for 12 daily picks absent
 from the previous 24, never reaching into a weaker group for novelty.
@@ -139,6 +145,20 @@ Preparation pins the saved edition into the existing publication config. Build,
 static HTML, JSON shards, route policy and independent verification use the
 same edition, which is also bound into the release manifest. Final acceptance
 saves the last good ID-only edition next to the normal catalog receipt.
+
+## Compare two selections offline
+
+Run `node --import tsx scripts/catalog/compare-homepage.mjs < pair.json`.
+Supply one private JSON object with a `brief` from `homepageBrief` and two
+decisions `a` and `b`, each with `anchors`, `rotationTiers` and
+`anchorReplacements`. Use fixtures or approved inputs only. For a model
+comparison, check both saw the same prompt, copy and photos. Hide the model
+names until you have judged the first eight cards and then all 24.
+
+The command checks both decisions against one photo pool and prints IDs in
+planned slot order, before live substitutions. It never fetches photos, calls
+a model or saves an edition. Run the fixture check with
+`node --import tsx --test tests/catalog-visual-editor.test.mjs`.
 
 ## Fallback and scope
 

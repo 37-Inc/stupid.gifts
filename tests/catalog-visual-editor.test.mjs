@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createCatalogEditorial,createEditorialStages,validateHomepageDecision} from '../scripts/catalog/catalog-editorial.mjs';
 import {automatedHomepage} from '../scripts/catalog/homepage-editor.mjs';
+import {compareHomepage} from '../scripts/catalog/compare-homepage.mjs';
 import {editorialSourceHash} from '../scripts/ops/catalog-editorial-core.mjs';
 
 function storage(){
@@ -124,6 +125,37 @@ function homepage(){
     imageUrl:`https://example.invalid/${i}.jpg`,lanes:['rediscovery'],merchandising:{}}));
   return{day:'2026-11-06',previous:{schemaVersion:1,day:'2026-11-05',anchors:candidates.slice(0,4).map(p=>p.id),rotation:candidates.slice(4,24).map(p=>p.id)},candidates};
 }
+test('one Luna request asks about the thumbnail, recipient and opening variety without commercial signals',async()=>{
+  const brief=homepage(),requests=[];
+  Object.assign(brief.candidates[24],{title:'Dinosaur taco stand',commissionPriority:8,daysFeatured:4});
+  const choice={anchors:brief.previous.anchors,rotationTiers:[['p24'],brief.previous.rotation],anchorReplacements:[]};
+  const f=editor(async request=>{requests.push(request);return completion(choice);});
+  const selected=await f.editor.selectHomepage(brief);
+  assert.equal(selected.rotation[0],'p24');
+  assert.deepEqual(await f.editor.selectHomepage(brief),selected);
+  assert.equal(requests.length,1);
+  const [{model,reasoning_effort,max_completion_tokens,messages}]=requests;
+  assert.equal(model,'gpt-6-luna');assert.equal(reasoning_effort,'none');assert.equal(max_completion_tokens,2200);
+  const prompt=messages[1].content[0].text;
+  assert.match(prompt,/thumbnail/i);assert.match(prompt,/specific recipient/i);
+  assert.match(prompt,/vary .*opening rows/i);
+  assert.doesNotMatch(prompt,/commissionPriority|daysFeatured|rediscovery/);
+});
+
+test('offline comparison shows planned card order using one photo pool and the normal weekly anchors',()=>{
+  const brief=homepage(),{anchors,rotation}=brief.previous;
+  const a={anchors,rotationTiers:[rotation],anchorReplacements:[]};
+  const b={...a,rotationTiers:[['p24'],rotation]};
+  const rows=compareHomepage({brief,a,b});
+  assert.equal(rows.length,24);
+  assert.deepEqual(rows[0],{slot:1,A:'p4',B:'p24'});
+  assert.deepEqual(rows[3],{slot:4,A:'p0',B:'p0'});
+  assert.deepEqual(rows[23],{slot:24,A:'p23',B:'p22'});
+  brief.candidates[24].photoUntil=new Date(Date.now()+60000).toISOString();
+  assert.ok(compareHomepage({brief,a,b}).every(row=>row.A===row.B));
+  assert.throws(()=>compareHomepage({brief,a,b:{...b,rotationTiers:[['p24'],rotation.slice(1)]}}),/too_few_picks/);
+});
+
 test('homepage photo proof expires before dispatch and stays out of prompts and stored journal records',async()=>{
   const brief=homepage(),item=brief.candidates[0];
   item.photoUntil=new Date(Date.now()+120000).toISOString();
