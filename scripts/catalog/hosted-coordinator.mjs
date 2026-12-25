@@ -92,7 +92,7 @@ export function hostedInvocationDay(mode,now=new Date()){
   return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'})
     .format(now);
 }
-export function hostedCommandEnvironment(environment=process.env,{credentials=true,providers=true}={}){
+export function hostedCommandEnvironment(environment=process.env,{credentials=true,providers=true,prepare=false}={}){
   const clean={HOME:'/home/runner',PATH:[path.dirname(process.execPath),'/usr/local/bin','/usr/bin','/bin'].join(':'),
     LANG:'C.UTF-8',TZ:'UTC',CI:'true'};
   if(!credentials)return clean;
@@ -102,6 +102,8 @@ export function hostedCommandEnvironment(environment=process.env,{credentials=tr
     'R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY']){
     const key='STUPID_GIFTS_'+name;if(environment[key]!==undefined&&(providers||!/(?:AMAZON|OPENAI)/.test(name)))clean[key]=environment[key];
   }
+  if(prepare&&environment.STUPID_GIFTS_HOMEPAGE_INTEREST)
+    clean.STUPID_GIFTS_HOMEPAGE_INTEREST=environment.STUPID_GIFTS_HOMEPAGE_INTEREST;
   return clean;
 }
 function parsedOutput(stdout){
@@ -275,7 +277,7 @@ function defaults(runtime,environment){
       console.log(JSON.stringify({state:'progress',step:'operator',command:args[0]}));
       let progress;
       try{const child=exec(process.execPath,['--import','tsx','scripts/catalog/daily-operator.mjs',...args],{
-        cwd:directory,env:hostedCommandEnvironment(environment,{providers:args[0]!=='code-only'}),maxBuffer:5*1024*1024});
+        cwd:directory,env:hostedCommandEnvironment(environment,{providers:args[0]!=='code-only',prepare:['stage','prepare'].includes(args[0])}),maxBuffer:5*1024*1024});
         progress=hostedProgressReader(child.child.stdout,value=>console.log(JSON.stringify(value)));
         const result=await child;return parsedOutput(result.stdout);}
       catch(error){return hostedOperatorFailure(error);}

@@ -127,7 +127,7 @@ function homepage(){
 }
 test('one Luna request asks about the thumbnail, recipient and opening variety without commercial signals',async()=>{
   const brief=homepage(),requests=[];
-  Object.assign(brief.candidates[24],{title:'Dinosaur taco stand',commissionPriority:8,daysFeatured:4});
+  Object.assign(brief.candidates[24],{title:'Dinosaur taco stand',commissionPriority:8,interestPriority:9,daysFeatured:4});
   const choice={anchors:brief.previous.anchors,rotationTiers:[['p24'],brief.previous.rotation],anchorReplacements:[]};
   const f=editor(async request=>{requests.push(request);return completion(choice);});
   const selected=await f.editor.selectHomepage(brief);
@@ -139,7 +139,7 @@ test('one Luna request asks about the thumbnail, recipient and opening variety w
   const prompt=messages[1].content[0].text;
   assert.match(prompt,/thumbnail/i);assert.match(prompt,/specific recipient/i);
   assert.match(prompt,/vary .*opening rows/i);
-  assert.doesNotMatch(prompt,/commissionPriority|daysFeatured|rediscovery/);
+  assert.doesNotMatch(prompt,/commissionPriority|interestPriority|daysFeatured|rediscovery|Aim for 12/);
 });
 
 test('offline comparison shows planned card order using one photo pool and the normal weekly anchors',()=>{
@@ -199,21 +199,20 @@ test('homepage selects only accepted candidate IDs and preserves weekly anchors 
   assert.throws(()=>validateHomepageDecision({...padded,anchors:['unknown',...choice.anchors.slice(1)]},brief),/homepage_anchors_invalid/);
   assert.throws(()=>validateHomepageDecision({...choice,anchorReplacements:[{id:'p0',reason:'Bad photo.'}]},brief),/homepage_replacements_invalid/);
 });
-test('a legacy week can move to four anchors and 12 new peers, with four in the first six rotations',()=>{
+test('opening rows stay in merit order, with shopper interest then verified bonuses breaking ties',()=>{
   const brief=homepage(),{anchors,rotation}=brief.previous;
-  const fresh=Array.from({length:12},(_,i)=>'new'+i);
-  brief.candidates.push(...fresh.map(id=>({id})));
   brief.previous={...brief.previous,anchors:[...anchors,...rotation.slice(0,2)],rotation:rotation.slice(2)};
   const choose=rotationTiers=>validateHomepageDecision({anchors,rotationTiers,anchorReplacements:[]},brief);
-  const result=choose([rotation.slice(0,14).concat(fresh)]);
+  const fresh=brief.candidates.slice(24).map(p=>p.id);
+  for(const p of brief.candidates.slice(4,24))p.daysFeatured=7;
+  Object.assign(brief.candidates[24],{commissionPriority:99,merchandising:{appeal:'ordinary'}});
+  brief.candidates[25].commissionPriority=4;
+  brief.candidates[23].interestPriority=3;
+  const result=choose([rotation.slice(0,6),[...fresh,...rotation.slice(6)]]);
   assert.deepEqual(result.anchors,anchors);
-  assert.equal(result.rotation.filter(id=>fresh.includes(id)).length,12);
-  assert.equal(result.rotation.slice(0,6).filter(id=>fresh.includes(id)).length,4);
-  // Only the final two slots are contested: stronger jokes are never evicted for novelty.
-  const scarce=choose([rotation.slice(0,18),[...rotation.slice(18),...fresh]]);
-  assert.equal(scarce.rotation.length,20);
-  assert.equal(scarce.rotation.filter(id=>fresh.includes(id)).length,2);
-  assert.deepEqual(choose([rotation,fresh]).rotation,rotation);
+  assert.deepEqual(result.rotation.slice(0,8),[...rotation.slice(0,6),'p23','p25']);
+  assert.ok(!result.rotation.includes('p24'));
+  assert.deepEqual(choose([rotation.slice(0,19),['p23'],fresh]).rotation,rotation);
 });
 test('an empty tier or a surplus nomination cannot discard a complete judged edition',()=>{
   const brief=homepage(),ids=brief.previous.rotation;

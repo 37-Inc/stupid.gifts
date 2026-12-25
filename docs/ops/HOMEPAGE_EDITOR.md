@@ -30,8 +30,8 @@ which gifts are visible without changing the saved selection.
 3. For rotation overlap use the actual saved format. Before #515, six weekly
    favorites occupied positions 1, 2, 5, 9, 14 and 20; the other 18 rotated.
    New editions use four moving favorites and 20 rotations. Report both
-   denominators during a transition. Roughly 4 fresh in the first 8 and
-   10–12 in the first 24 are review targets, not quotas.
+   denominators during a transition. Use turnover to explain changes in
+   exposure. There is no target number of replacements.
 
 Evaluate the result with [homepage-attributed exits per 100 visits](../SEARCH_ANALYTICS.md)
 when measurable. Freshness is useful when people see different **good** jokes,
@@ -64,18 +64,18 @@ For a friend who hosts taco night, a dinosaur carrying tacos has a visible
 twist that an ordinary stand with a witty title lacks. Vary the objects,
 recipients and punchlines across the opening rows.
 
+A source-matched ordinary review takes a gift out of homepage consideration,
+even a weekly favorite. It remains available elsewhere in the catalog.
+
 The photo editor sees the previous 24 picks, photos and copy. Commercial
 signals stay out of the prompt. It chooses four weekly favorites and nominates
 20–30 daily jokes in groups of equal comic merit. Fill 20 places strongest
-group first. If the last group has spares, aim for 12 daily picks absent
-from the previous 24, never reaching into a weaker group for novelty.
-Within these constraints, prefer:
-
-1. Higher currently verified Creator Connections priority (not an estimate of dollars).
-2. Fewer appearances in the last seven Pacific end-of-day lineups.
-3. The editor's original order.
-
-The judge chooses from the actual candidate IDs. A repeated or unknown spare
+group first, including the opening rows. Within a group, prefer the stronger
+source-matched appeal assessment, then recent shopper interest, then verified
+Creator Connections priority, then fewer appearances in the last seven Pacific
+closing lineups. Preserve the editor's order on ties. A familiar winner can
+keep its position while it performs. No gift can buy placement in a stronger
+group. Keep at most one gift per verified design. A repeated or unknown spare
 is skipped, never guessed. Empty groups or surplus nominations alone do not
 invalidate a complete selection. During the week, eligible favorites stay
 unless the editor reports a presentation problem; moving an anchor into the
@@ -83,11 +83,33 @@ daily nominations does not remove it. If that leaves too few rotations, other
 gifts the judge nominated as anchors are the last spares. Without 24 distinct
 eligible picks, keep the last good edition.
 
-One weekly favorite per six cards moves one place per edition day. Arrange
-the selected 20 so four of the first six rotations are different from the
-previous 24 when possible. That puts at least four fresh picks in the first
-eight cards. Reloads do not shuffle. Existing six-favorite editions keep
-their original positions until the next successful selection.
+One weekly favorite per six cards moves one place per edition day. Reloads
+do not shuffle. Existing six-favorite editions keep their original positions
+until the next successful selection.
+
+### Optional weekly shopper interest
+
+On the authorized reporting machine, run `node scripts/ops/homepage-interest.mjs YYYY-MM-DD`
+using the last complete Pacific day. It reads four weeks of QA-excluded PostHog
+aggregates. The output contains only that date and up to ten ranked IDs.
+After review, supply the JSON as the protected catalog environment secret
+`STUPID_GIFTS_HOMEPAGE_INTEREST`. Keep it out of logs and source control.
+No analytics credentials go to the hosted editor. An absent, malformed or
+outdated list has no effect. Remove the input to stop using it on future runs.
+A retry keeps the original selection inputs.
+
+Each older week counts half as much. Use the smaller of homepage selections
+and sitewide retailer exits per gift, divided by the square root of weighted
+homepage card renders plus 100. This balances volume and response per render,
+discounting a lone click on a rarely seen product. Renders include cards below
+the fold. These are separate event totals, with no shopper or purchase linkage.
+
+For the next seven Pacific dates the list adds candidates to the same photo
+review and breaks ties between peers. The existing model call can see up to ten more photos.
+No slots are reserved. The model receives neither rank nor counts.
+To evaluate a refresh, compare *following* week selection rates per render and
+retailer exits against the rest of the homepage. Check position and availability
+before attributing changes to the ordering.
 
 History comes from applied collection revisions, not drafts: one closing lineup
 per day, including carryovers, excluding today. Missing history is not a measured
