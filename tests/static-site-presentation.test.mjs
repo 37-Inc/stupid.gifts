@@ -14,7 +14,6 @@ import homepage from "../content/homepage.json" with { type: "json" };
 test("merchant names get a concise, factual presentation without changing the source", () => {
   const title = "OTOTO Jar Scraper Spatula - Silicone Scraper, Cute Kitchen Accessories, Gifts for Foodies";
   assert.equal(shortProductName(title), "OTOTO Jar Scraper Spatula");
-  assert.equal(title.includes("Gifts for Foodies"), true);
   assert.equal(shortProductName("The Moon Ring®© | Prank ring box"), "The Moon Ring");
   assert.equal(shortProductName("Small mug, red ceramic coffee mug"), "Small mug, red ceramic coffee mug");
   const long = "A useful ceramic coffee mug with a very long retailer title and a whole assortment of search terms attached";
@@ -42,9 +41,9 @@ test("related gifts prefer meaningful object and interest matches over generic g
   ];
   const before = JSON.stringify(products);
   const select = createRelatedGiftSelector(products);
-  assert.deepEqual(select(subject).map(p => p.id), ["frog3", "frog2", "goat"]);
-  assert.deepEqual(select(subject).map(p => p.id), select(subject).map(p => p.id));
-  assert.equal(select(subject).some(p => p.id === subject.id), false);
+  const related=select(subject).map(p => p.id);
+  assert.deepEqual(related, ["frog3", "frog2", "goat"]);
+  assert.deepEqual(select(subject).map(p => p.id), related);
   assert.equal(JSON.stringify(products), before);
   // Encountering a word first must not win a tie. Repeats count only once.
   const ranked = [make("first", "Statue", []), make("second", "Frogs", [])];

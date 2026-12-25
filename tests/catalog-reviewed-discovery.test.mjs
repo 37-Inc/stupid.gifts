@@ -76,8 +76,10 @@ test('a past rejection can be reviewed again, but cannot override a source hold'
   assert.throws(()=>dailyOptions(12,{recentRejects:['not-an-id']}),/catalog_automation_invalid/);
 });
 
-test('new discovery saves collection before judgment, ignores title taste/score and admits only actual reviewed candidates',async t=>{
-  const products=[item(1,'Alligator oven mitts'),item(2,'Alligator oven mitts with a different design'),item(3,'Funny household cup'),item(4,'Existing private identity')];
+test('discovery saves collection before review and admits visual picks regardless of price or score',async t=>{
+  const products=[{...item(1,'Alligator oven mitts'),price:350},
+    {...item(2,'Alligator oven mitts with a different design'),price:.5},
+    item(3,'Funny household cup'),item(4,'Existing private identity')];
   let supplier=0,models=0;const saved=stages(),written=[];
   t.mock.method(amazon,'searchItems',async()=>{supplier++;return products;});
   t.mock.method(globalThis,'fetch',async()=>{models++;throw Error('no model calls in this skip-enrichment fixture');});
@@ -86,6 +88,7 @@ test('new discovery saves collection before judgment, ignores title taste/score 
     discoveryEditor:{async reviewDiscovery(candidates){
       assert.ok([...saved.records.keys()].some(key=>key.startsWith('discovery-collect-')&&key.endsWith('-result')));
       assert.deepEqual(candidates.map(p=>p.id),products.slice(0,3).map(p=>p.id));
+      assert.ok(candidates.every(p=>p.qualityScore===0));
       return candidates.map(p=>({id:p.id,decision:p.id===products[2].id?'reject':'admit',appeal:'giftable',
         imageMatches:true,reason:p.id===products[2].id?'Ordinary cup without a distinctive visual gag.':'A distinctive alligator mouth design turns a kitchen tool into a visual joke.'}));
     }}};
@@ -126,17 +129,6 @@ test('reviewed discovery refuses missing saved-stage capability before a supplie
   let calls=0;t.mock.method(amazon,'searchItems',async()=>{calls++;return[];});
   await assert.rejects(executeCatalog({...parseArgs([]),discoveryEditor:{reviewDiscovery:async()=>[]}},undefined,usage(),{}),/discovery_editor_capability_required/);
   assert.equal(calls,0);
-});
-test('visual admission, not a legacy price band or keyword score, decides expensive and cheap gifts',async t=>{
-  const products=[{...item(5,'Odd mechanical animal sculpture'),price:350},{...item(6,'Tiny ridiculous desk object'),price:.5}],saved=stages(),written=[];
-  t.mock.method(amazon,'searchItems',async()=>products);
-  const options={...parseArgs(['--themes','one','--max-new','1','--backfill-limit','0','--skip-enrichment']),
-    discoveryNewOnly:true,discoveryRunKey:'price-not-taste',editorialStages:saved.stage,
-    discoveryEditor:{async reviewDiscovery(candidates){assert.equal(candidates.length,2);assert.ok(candidates.every(p=>p.qualityScore===0));
-      return candidates.map(p=>({id:p.id,decision:'admit',appeal:'giftable',imageMatches:true,reason:'The actual visible object has a distinctive gift-worthy joke.'}));}}};
-  await executeCatalog(options,undefined,usage(),{getActiveCatalogIdentities:async()=>[],getExistingEditorialWriteups:async()=>[],
-    upsertProduct:async p=>{written.push(p.id);return{inserted:true};},recordEditorialEvent:async()=>{}});
-  assert.deepEqual(written,products.map(p=>p.id));
 });
 test('contradictory same-run observations defer only that identity instead of blocking good unrelated gifts',async t=>{
   const first=item(1,'Alligator oven mitts'),good=item(2,'Chicken-leg socks');let calls=0;const written=[];

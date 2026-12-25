@@ -1562,14 +1562,19 @@ test('consecutive production publications forward only pinned public analytics t
   assert.equal(f.counts().uploadCalls,2);assert.equal(f.counts().activateCalls,2);
   for(const uploaded of f.uploadedConfigs)assert.equal(Object.keys(uploaded.vars).some(key=>/ANALYTICS|POSTHOG/.test(key)),false);
 });
-test('omitted and disabled analytics never inherit ambient public values; staging always receives none',async t=>{
+test('disabled publication settings exclude ambient analytics and retired search budget variables',async t=>{
   const ambient={NEXT_PUBLIC_STATIC_ANALYTICS_ENABLED:'true',NEXT_PUBLIC_POSTHOG_KEY:'phc_ambient_project',
     NEXT_PUBLIC_POSTHOG_HOST:'https://ambient.example.invalid',NEXT_PUBLIC_ANALYTICS_TEST_SECRET:'not-forwarded'};
   const previous=Object.fromEntries(Object.keys(ambient).map(key=>[key,process.env[key]]));Object.assign(process.env,ambient);
   t.after(()=>{for(const [key,value]of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
   const disabled={enabled:false,posthogKey:'phc_reviewed_public_project',posthogHost:'https://us.i.posthog.com'};
-  for(const [environment,publicAnalytics]of [['production',undefined],['production',disabled],['staging',disabled]]){
-    const f=await setup(t,{environment,publicAnalytics});assert.equal((await f.execute()).state,'published');
+  const off={enabled:false,dailyRequestCap:7,dailyTokenCap:256};
+  for(const [environment,publicAnalytics,semanticSearch] of [
+    ['production',undefined,undefined], ['production',disabled,off], ['staging',disabled,off],
+  ]){
+    const f=await setup(t,{environment,publicAnalytics,semanticSearch});
+    assert.equal((await f.execute()).state,'published');
+    assert.deepEqual(f.uploadedConfigs[0].vars,{ENVIRONMENT:environment,SEMANTIC_SEARCH_ENABLED:'false'});
     for(const command of f.commandEnvironments)assert.deepEqual(
       Object.fromEntries(Object.entries(command.env).filter(([key])=>key.startsWith('NEXT_PUBLIC_'))),{NEXT_PUBLIC_STATIC_ANALYTICS_ENABLED:'false'});
   }
@@ -1590,13 +1595,6 @@ test('consecutive production publications preserve exact reviewed search policy 
   for(const uploaded of f.uploadedConfigs){
     assert.equal(uploaded.workers_dev,false);
     assert.deepEqual(uploaded.vars,{ENVIRONMENT:'production',SEMANTIC_SEARCH_ENABLED:'true'});
-  }
-});
-test('old production configs remain off and retired budget vars are never deployed',async t=>{
-  const lower={enabled:false,dailyRequestCap:7,dailyTokenCap:256};
-  for(const [environment,semanticSearch]of [['production',undefined],['production',lower],['staging',lower]]){
-    const f=await setup(t,{environment,semanticSearch});assert.equal((await f.execute()).state,'published');
-    assert.deepEqual(f.uploadedConfigs[0].vars,{ENVIRONMENT:environment,SEMANTIC_SEARCH_ENABLED:'false'});
   }
 });
 test('current cap-free semantic policy survives a complete production publication',async t=>{

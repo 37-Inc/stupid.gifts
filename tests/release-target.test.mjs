@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { matchesGlob } from 'node:path';
+import { globSync } from 'node:fs';
 import test from 'node:test';
 
 test('legacy Vercel Git deployments stay disabled for every branch', async () => {
@@ -15,8 +15,14 @@ test('full staging gate runs durable publication proofs once, after parallel fix
   assert.equal(phases.at(-1), 'npm run test:staging:durable');
   const parallel = phases.find(command => command.startsWith('node --import tsx --test '));
   assert.ok(parallel);
-  const patterns = parallel.split(/\s+/).slice(4);
-  assert.ok(patterns.length > 20);
-  assert.ok(patterns.every(pattern => pattern.startsWith('tests/') && !matchesGlob(durableFile, pattern)));
+  const patterns = parallel.split(/\s+/).slice(4).filter(arg => !arg.startsWith('--'));
+  const files = patterns.flatMap(pattern => {
+    const matches = globSync(pattern);
+    assert.ok(matches.length, pattern);
+    return matches;
+  });
+  assert.ok(files.includes('tests/catalog-publication-read-fetch.test.mjs'));
+  assert.equal(new Set(files).size, files.length, 'parallel staging tests must be unique');
+  assert.ok(!files.includes(durableFile));
   assert.equal(scripts['test:staging:durable'], `node --import tsx --test ${durableFile}`);
 });
