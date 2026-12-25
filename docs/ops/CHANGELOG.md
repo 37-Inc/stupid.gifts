@@ -1,5 +1,11 @@
 # goose.gifts — Running Changelog & Plan
 
+## 2026-12-25 [owner+claude] — Focused catalog checks
+
+Consolidated repeated catalog fixtures in `df5e07c5`. The
+[PR and local checks](HOSTED_CATALOG.md#verification) now share a change
+mapping. Full staging remains a release check. No deployment change.
+
 ## 2026-12-22 [owner+claude] — Project workspace and reporting
 
 Business reporting, show plans, brand sources and outreach now belong in
