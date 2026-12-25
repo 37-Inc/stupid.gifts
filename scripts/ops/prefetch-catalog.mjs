@@ -270,6 +270,7 @@ function selectRotatingThemes(themePool, limit, date = new Date(), runKey) {
 const DAILY_REVIEW_LIMIT = 18;
 function dailyReviewOrder(products, recentRejects) {
   const recent = new Set(recentRejects);
+  const families = new Set();
   const ordered = [];
   // First take one from each source in supplier order, then seconds, etc.
   // Previously rejected ASINs can still fill unused review capacity.
@@ -278,7 +279,17 @@ function dailyReviewOrder(products, recentRejects) {
     const groups = Map.groupBy(pool, p => p.sourceQuery);
     const rounds = [];
     for (const group of groups.values()) group.forEach((p, i) => (rounds[i] ??= []).push(p));
-    ordered.push(...rounds.flat());
+
+    // A shared supplier parent affects review order only. Siblings can be
+    // distinct gifts, so keep them ahead of previously rejected offers.
+    const siblings = [];
+    for (const product of rounds.flat()) {
+      const parent = product.sourceFacts?.parentAsin;
+      const family = typeof parent === 'string' && /^[A-Z0-9]{10}$/.test(parent) ? parent : product.id;
+      (families.has(family) ? siblings : ordered).push(product);
+      families.add(family);
+    }
+    ordered.push(...siblings);
   }
   return ordered;
 }
