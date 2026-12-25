@@ -1041,11 +1041,43 @@ test('per-run cadence is bound to the exact configured run and ignores historica
   for(const name of ['getItems','search','chat','embedding','modelHttp','merchantAuthHttp','merchantApiHttp',
     'upsert','delete','activate','upload','build','finish'])assert.equal(f.calls[name],calls[name],name);
 });
-test('staging requires an explicit identity-auth reference; production auth optionality is unchanged',async t=>{
-  const f=await setup(t);const {stagingAuthSecret,...credentials}=f.config.credentials;assert.ok(stagingAuthSecret);
-  assert.throws(()=>validateCloudflareWeeklyConfig({...f.config,credentials}),/^Error: weekly_configuration_invalid$/);
-  assert.doesNotThrow(()=>validateCloudflareWeeklyConfig({...f.config,environment:'production',credentials,
-    publication:{...f.config.publication,environment:'production',sourceMode:'goose-production',identityOrigin:'https://www.goose.gifts'}}));
+test('weekly configuration enforces credential roles, finite row limits and explicit automation',async t=>{
+  // These are pure validations. Only the integration tests need independent workspaces.
+  const {config}=await setup(t);
+  const {stagingAuthSecret,...withoutAuth}=config.credentials;assert.ok(stagingAuthSecret);
+  assert.throws(()=>validateCloudflareWeeklyConfig({...config,credentials:withoutAuth}),/^Error: weekly_configuration_invalid$/);
+  assert.doesNotThrow(()=>validateCloudflareWeeklyConfig({...config,environment:'production',credentials:withoutAuth,
+    publication:{...config.publication,environment:'production',sourceMode:'goose-production',identityOrigin:'https://www.goose.gifts'}}));
+
+  const before=JSON.stringify(config);
+  const names={cloudflare:'STUPID_GIFTS_CLOUDFLARE_API_TOKEN',amazonId:'STUPID_GIFTS_AMAZON_CREDENTIAL_ID',
+    amazonSecret:'STUPID_GIFTS_AMAZON_CREDENTIAL_SECRET',openai:'STUPID_GIFTS_OPENAI_API_KEY',
+    stagingAuthSecret:'STUPID_GIFTS_STAGING_AUTH_SECRET'};
+  const credentials={...config.credentials,...Object.fromEntries(Object.entries(names).map(([role,name])=>[role,{type:'environment',name}]))};
+  assert.doesNotThrow(()=>validateCloudflareWeeklyConfig({...config,credentials}));
+  for(const role of Object.keys(names))assert.throws(()=>validateCloudflareWeeklyConfig({...config,
+    credentials:{...credentials,[role]:{type:'environment',name:role==='cloudflare'?names.openai:names.cloudflare}}}),
+    /weekly_configuration_invalid|runner_check_config_invalid/);
+  assert.equal(JSON.stringify(config),before);
+
+  const limits={requests:3000,statements:12000,reportedRowsRead:2_000_000,reportedRowsWritten:35_000};
+  assert.deepEqual(validateCloudflareWeeklyConfig({...config,limits}).limits,limits);
+  assert.equal(validateCloudflareWeeklyConfig({...config,limits:{...limits,reportedRowsRead:3_000_000}}).limits.reportedRowsRead,3_000_000);
+  for(const invalid of [{...limits,reportedRowsRead:3_000_001},{...limits,reportedRowsWritten:50_001},
+    {...limits,reportedRowsRead:0},{requests:3000,statements:12000,reportedRowsRead:2_000_000},
+    {...limits,reportedRowsWritten:NaN},{...limits,reportedRowsWritten:undefined},{...limits,unbounded:true},null,1,[]])
+    assert.throws(()=>validateCloudflareWeeklyConfig({...config,limits:invalid}),/weekly_configuration_invalid/);
+  assert.deepEqual(config.limits,{requests:1000,statements:4000});
+
+  const cadence={day:'2026-10-20',featuredIds:[],runKey:config.runId,
+    automation:{schemaVersion:1,refreshIds:[ID],discovery:false}};
+  assert.deepEqual(validateCloudflareWeeklyConfig({...config,backfillLimit:0,cadence}).cadence,cadence);
+  for(const changed of [
+    {...cadence,runKey:undefined}, {...cadence,admitAsins:[ID]},
+    {...cadence,automation:{...cadence.automation,refreshIds:[ID,ID]}},
+    {...cadence,automation:{...cadence.automation,extra:true}},
+    {...cadence,photosOnly:true,automation:{...cadence.automation,discovery:true}},
+  ])assert.throws(()=>validateCloudflareWeeklyConfig({...config,backfillLimit:0,cadence:changed}),/cadence_invalid|automation_invalid/);
 });
 test('preflight reads exact schema/scope without workspace writes or merchant/model credentials',async t=>{
   const f=await setup(t);const refs=[];const before=f.sql.prepare('SELECT total_changes() n').get().n;
@@ -1069,18 +1101,6 @@ test('weekly OAuth is Cloudflare-only and preflight preserves no-owner/no-worksp
   assert.equal(oauth,1);assert.equal(result.status,'checks_passed_execution_unavailable');assert.equal(result.executionAvailable,false);
   assert.equal(f.sql.prepare('SELECT total_changes() n').get().n,before);
   await assert.rejects(fs.stat(f.options.workspace),{code:'ENOENT'});assert.equal(f.calls.search+f.calls.embedding+f.calls.activate,0);
-});
-test('hosted credentials require role-specific explicit names; old saved config bytes are unchanged',async t=>{
-  const f=await setup(t),before=JSON.stringify(f.config);
-  const names={cloudflare:'STUPID_GIFTS_CLOUDFLARE_API_TOKEN',amazonId:'STUPID_GIFTS_AMAZON_CREDENTIAL_ID',
-    amazonSecret:'STUPID_GIFTS_AMAZON_CREDENTIAL_SECRET',openai:'STUPID_GIFTS_OPENAI_API_KEY',
-    stagingAuthSecret:'STUPID_GIFTS_STAGING_AUTH_SECRET'};
-  const credentials={...f.config.credentials,...Object.fromEntries(Object.entries(names).map(([role,name])=>[role,{type:'environment',name}]))};
-  assert.doesNotThrow(()=>validateCloudflareWeeklyConfig({...f.config,credentials}));
-  for(const role of Object.keys(names))assert.throws(()=>validateCloudflareWeeklyConfig({...f.config,
-    credentials:{...credentials,[role]:{type:'environment',name:role==='cloudflare'?names.openai:names.cloudflare}}}),
-    /weekly_configuration_invalid|runner_check_config_invalid/);
-  assert.equal(JSON.stringify(f.config),before);
 });
 test('weekly OAuth start keeps merchant/model credentials on their exact Keychain refs and awaits approval before publication',async t=>{
   const f=await setup(t);f.config.credentials.cloudflare={type:'wrangler_oauth'};
@@ -1110,16 +1130,6 @@ test('driver rejects an already-accounted publication sender before opening or a
   assert.equal(f.sql.prepare('SELECT phase FROM catalog_mutation_scopes').get().phase,'idle');
 });
 
-test('driver accepts explicit finite row ceilings only as a complete immutable configuration, without changing defaults',async t=>{
-  const f=await setup(t),limits={requests:3000,statements:12000,reportedRowsRead:2_000_000,reportedRowsWritten:35_000};
-  assert.deepEqual(validateCloudflareWeeklyConfig({...f.config,limits}).limits,limits);
-  assert.equal(validateCloudflareWeeklyConfig({...f.config,limits:{...limits,reportedRowsRead:3_000_000}}).limits.reportedRowsRead,3_000_000);
-  for(const invalid of [{...limits,reportedRowsRead:3_000_001},{...limits,reportedRowsWritten:50_001},
-    {...limits,reportedRowsRead:0},{requests:3000,statements:12000,reportedRowsRead:2_000_000},
-    {...limits,reportedRowsWritten:NaN},{...limits,reportedRowsWritten:undefined},{...limits,unbounded:true},null,1,[]])
-    assert.throws(()=>validateCloudflareWeeklyConfig({...f.config,limits:invalid}),/weekly_configuration_invalid/);
-  assert.deepEqual(f.config.limits,{requests:1000,statements:4000});
-});
 
 test('driver never adopts a separately accounted uploader or foreign ledger',async t=>{
   const f=await setup(t),before=structuredClone(f.calls);
@@ -1356,18 +1366,6 @@ test('oversized original input still binds reviewed RAW hash; config keeps its m
   assert.equal(f.calls.http,http);
 });
 
-test('automation is strict opt-in and cannot broaden old cadence or combine admission authorities',async t=>{
-  const f=await setup(t);f.config.backfillLimit=0;
-  const cadence={day:'2026-10-20',featuredIds:[],runKey:f.config.runId,
-    automation:{schemaVersion:1,refreshIds:[ID],discovery:false}};
-  assert.deepEqual(validateCloudflareWeeklyConfig({...f.config,cadence}).cadence,cadence);
-  for(const changed of [
-    {...cadence,runKey:undefined}, {...cadence,admitAsins:[ID]},
-    {...cadence,automation:{...cadence.automation,refreshIds:[ID,ID]}},
-    {...cadence,automation:{...cadence.automation,extra:true}},
-    {...cadence,photosOnly:true,automation:{...cadence.automation,discovery:true}},
-  ])assert.throws(()=>validateCloudflareWeeklyConfig({...f.config,cadence:changed}),/cadence_invalid|automation_invalid/);
-});
 
 test('automation driver resumes an exact saved preparation without another supplier/model batch',async t=>{
   const f=await setup(t,{permanent:22,held:2,authenticPrior:true});f.config.backfillLimit=0;delete f.config.credentials.openai;

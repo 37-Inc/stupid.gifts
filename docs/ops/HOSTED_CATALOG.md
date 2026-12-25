@@ -305,14 +305,36 @@ never enrollment. See [CAMPAIGN_DIGEST.md](CAMPAIGN_DIGEST.md).
 
 ## Verification
 
-The Catalog core PR check runs two groups on one runner, with two test files
-at a time per group. Full automation coverage includes hosted index delivery
-and workspace durability. The other group applies the union of the named
-recovery cases to its files. Each file runs once. Keep full suites out of the
-filtered list and include new test paths in the workflow triggers.
+Start with `npm run test:changed`. Append `-- --list` to preview test files.
+Local selection includes committed changes since the branch split from
+`origin/main`, tracked edits and untracked files. Refresh the remote ref before
+review. GitHub tests the PR merge tree against its base parent. Both use the
+[same mapping](../../scripts/ops/test-changed.mjs). Review both sides of a
+rename. A missing base falls back to Catalog core. If the copy evidence test
+is selected, CI also fetches its pinned source commit. A shallow local checkout
+needs that same [fetch step](../../.github/workflows/catalog-core.yml).
 
-Use `test:catalog-automation`, `test:catalog-ops`, `test:catalog-availability`,
-`test:homepage`, `test:search-demand`, `test:staging`, both strict typechecks and
-lint. Secret-free Linux isolation tests exercise the actual pinned Wrangler
+| Change | Checks |
+| --- | --- |
+| Only Markdown in docs or at the root | Skip the Node job |
+| Campaign operator or reconciliation | Campaign and ranking behavior |
+| Homepage selection or presentation | Editor, display and related storefront checks |
+| Shared editorial decisions | Homepage, visual review, discovery and title repairs |
+| Search ranking, query tracking or derived fixtures | Relevant search, ranking or fixture consumers |
+| Product discovery | Candidate selection, provider, storage and accounting behavior |
+| Individual test | That file, with the integration exceptions below |
+| Shared code, migrations, recovery, tooling or unknown paths | Catalog core, with migration or recovery suites for those paths |
+
+Mixed changes run the union once. Focused checks lint edited files. Core lints
+the repository. TypeScript changes and core also run both strict typechecks. Use `npm run test:core` to
+force broad checks. Core runs the native runtime checks, then two groups of
+two test processes. The eight long integration files use named recovery cases
+even when edited directly. Run any new or changed scenarios outside that
+selection explicitly with `node --import tsx --test --test-name-pattern='…' tests/FILE.test.mjs`.
+Keep the separate Linux uploader isolation proof in place.
+
+Run `npm run test:staging` once on the integrated release candidate. Keep the
+durable proof after the parallel checks. A passing PR alone does not qualify a
+release. Secret-free Linux isolation tests exercise the actual pinned Wrangler
 against a simulated provider; that is not a live hosted publication. Record live
 canary, cutover and subsequent scheduled evidence separately in canonical Beads.
