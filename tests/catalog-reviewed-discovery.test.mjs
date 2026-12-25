@@ -115,6 +115,25 @@ test('siblings across sources still fill spare slots ahead of recent rejects', a
   assert.deepEqual(ids.slice(0,6), [1,6,10,14,18,22].map(n => item(n).id));
 });
 
+test('distinct offers sharing a catalog or batch photo yield to unseen pictures without vetoing siblings', async t => {
+  let id = 0;
+  t.mock.method(amazon,'searchItems',async () => Array.from({length:4}, () => {
+    const p = item(++id, 'Cat socks');
+    if (id === 1) p.imageUrl = item(99).imageUrl;
+    if (id === 5) p.imageUrl = item(9).imageUrl;
+    if (id <= 2) p.sourceFacts.parentAsin = item(100).id;
+    return p;
+  }));
+  const result = await executeCatalog({...dailyOptions(12),dryRun:true}, undefined, usage(), {
+    getActiveCatalogIdentities:async () => [item(99,'Other print')],
+  });
+  const ids = result.candidates.map(p=>p.id);
+  assert.equal(ids.length,18);
+  assert.ok(ids.includes(item(2).id));
+  assert.ok(ids.includes(item(5).id));
+  assert.ok(!ids.includes(item(1).id)&&!ids.includes(item(9).id));
+});
+
 test('a past rejection can be reviewed again, but cannot override a source hold',async t=>{
   const gift=item(1,'Fish sandals'), held={...item(2,'Fish boots'),availabilityStatus:'OUT_OF_STOCK'};
   t.mock.method(amazon,'searchItems',async ()=>[gift,held]);

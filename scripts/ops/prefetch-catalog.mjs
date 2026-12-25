@@ -268,9 +268,10 @@ function selectRotatingThemes(themePool, limit, date = new Date(), runKey) {
 
 // 128 visual judgments over seven normal mornings. Bound review work, never approvals.
 const DAILY_REVIEW_LIMIT = 18;
-function dailyReviewOrder(products, recentRejects) {
+function dailyReviewOrder(products, recentRejects, catalog) {
   const recent = new Set(recentRejects);
   const families = new Set();
+  const photos = new Set(catalog.map(p => p.imageUrl).filter(Boolean));
   const ordered = [];
   // First take one from each source in supplier order, then seconds, etc.
   // Previously rejected ASINs can still fill unused review capacity.
@@ -280,16 +281,21 @@ function dailyReviewOrder(products, recentRejects) {
     const rounds = [];
     for (const group of groups.values()) group.forEach((p, i) => (rounds[i] ??= []).push(p));
 
-    // A shared supplier parent affects review order only. Siblings can be
-    // distinct gifts, so keep them ahead of previously rejected offers.
-    const siblings = [];
+    // A shared photo or parent affects attention only. The editor still
+    // decides if two offers are actually the same design.
+    const repeats = [];
     for (const product of rounds.flat()) {
       const parent = product.sourceFacts?.parentAsin;
       const family = typeof parent === 'string' && /^[A-Z0-9]{10}$/.test(parent) ? parent : product.id;
-      (families.has(family) ? siblings : ordered).push(product);
+      if (families.has(family) || photos.has(product.imageUrl)) {
+        repeats.push(product);
+        continue;
+      }
+      ordered.push(product);
       families.add(family);
+      if (product.imageUrl) photos.add(product.imageUrl);
     }
-    ordered.push(...siblings);
+    ordered.push(...repeats);
   }
   return ordered;
 }
@@ -2156,7 +2162,7 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
   const duplicatesFiltered = asinDuplicates + deduplicated.duplicates + catalogDuplicates;
   if (!Number.isSafeInteger(options.maxNew) || options.maxNew < 0) throw new Error('Invalid maximum new products');
   if (daily && candidates.length > DAILY_REVIEW_LIMIT) {
-    candidates.splice(0, candidates.length, ...dailyReviewOrder(candidates, daily.recentRejects));
+    candidates.splice(0, candidates.length, ...dailyReviewOrder(candidates, daily.recentRejects, discoveryCatalog));
   }
   const overflow = daily ? candidates.splice(DAILY_REVIEW_LIMIT) : reviewedDiscovery ? [] : candidates.splice(options.maxNew);
   overflow.forEach(product => telemetry.items.record(product, {
