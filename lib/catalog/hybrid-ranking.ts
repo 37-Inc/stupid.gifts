@@ -1,5 +1,5 @@
 import type { PublicCatalogProduct } from './types.ts';
-import { catalogSearchTerms } from './search-terms.ts';
+import { catalogIndexTerms, catalogTermGroups } from './search-terms.ts';
 import { appealPriority, usableCommissionPriority, merchandisingForProduct } from './merchandising.ts';
 import type { Merchandising } from './merchandising.ts';
 
@@ -23,16 +23,18 @@ export function rankHybridResults<T extends RankedProduct>(query:string,lexical:
       candidates.set(product.id,entry);
     });
   }
-  const terms=catalogSearchTerms(query),needle=normalized(query);
+  const groupsForQuery=catalogTermGroups(query),needle=normalized(query);
   const ranked=[...candidates.values()].map(entry=>{
-    const title=normalized(entry.product.title),description=normalized(entry.product.description);
-    const titleCoverage=terms.filter(t=>title.includes(t)).length/Math.max(1,terms.length);
-    const fullCoverage=terms.every(t=>title.includes(t)||description.includes(t));
-    // Literal objects/variants cannot be displaced by an unrelated campaign.
-    const exact=title===needle || terms.length>1&&title.includes(needle);
-    // Retrieval agreement breaks ties after the approved business tiers. It
-    // must not elevate an ordinary object above an equally relevant gag gift.
-    const relevance=exact?100:fullCoverage?30:titleCoverage>=.5?20:10;
+    const title=normalized(entry.product.title);
+    const names=new Set(catalogIndexTerms(title));
+    const words=new Set([...names,...catalogIndexTerms(entry.product.description)]);
+    const exact=title===needle || groupsForQuery.length>1&&(' '+title+' ').includes(' '+needle+' ');
+    const literal=groupsForQuery.every(([term])=>words.has(term));
+    const related=groupsForQuery.every(group=>group.some(term=>words.has(term)));
+    const titleMatches=groupsForQuery.filter(group=>group.some(term=>names.has(term))).length;
+    // Keep full literal coverage ahead of synonyms, and synonyms ahead of
+    // partial matches. Appeal and economics can only break ties within a tier.
+    const relevance=exact?100:literal?40:related?30:titleMatches*2>=groupsForQuery.length?20:10;
     const signal=merchandisingForProduct(entry.product,merchandising);
     return{...entry,exact,relevance,appeal:appealPriority(signal?.appeal),
       commission:usableCommissionPriority(signal,now),group:signal?.variantGroup};

@@ -23,3 +23,17 @@ export function catalogSearchTerms(query: string): string[] {
   const topics = terms.filter(term => !GENERIC.has(term));
   return topics.length ? topics : terms;
 }
+
+// Expand the query only. Each group still represents one requested concept.
+// Put the literal term first so a related object cannot outrank an exact one.
+const RELATED = new Map([
+  ['cat', 'kitten'], ['dog', 'puppy'], ['rabbit', 'bunny'],
+  ['necktie', 'tie'], ['tumbler', 'cup'], ['prank', 'gag'], ['bbq', 'barbecue'],
+]);
+
+export function catalogTermGroups(query: string): string[][] {
+  return catalogSearchTerms(query).map(term => {
+    const related = RELATED.get(term);
+    return related ? [term, related] : [term];
+  });
+}

@@ -3,7 +3,7 @@ import type { CatalogD1 } from './storage/d1.ts';
 import { validateCatalogSnapshot, validatePublicCatalogProduct } from './snapshot.ts';
 import { legacyMutationBatch } from './mutation-fence.ts';
 import { resolvePublicProduct, persistentPublicProduct } from './display.ts';
-import { catalogSearchTerms } from './search-terms.ts';
+import { catalogTermGroups } from './search-terms.ts';
 import { originalEditorialEquivalenceSql } from './editorial-equivalence.ts';
 
 type Row = Record<string, string | number | null>;
@@ -287,7 +287,7 @@ export async function keywordSearchRevision(db: CatalogD1, query: string, limit:
   const normalized = query.normalize('NFKC').trim();
   if (!revision || !Number.isInteger(limit) || limit < 1 || limit > 240) throw new Error('Revision and 1..240 candidate limit required');
   if (normalized.length < 2 || normalized.length > 200) return [];
-  const words = catalogSearchTerms(normalized);
+  const words = [...new Set(catalogTermGroups(normalized).flat())];
   if (!words.length) return [];
   const result = await db.prepare(`SELECT ${LISTED_DISPLAY} public_display_json FROM catalog_public_products_fts
     CROSS JOIN catalog_public_products v ON v.rowid=catalog_public_products_fts.rowid ${JOIN}

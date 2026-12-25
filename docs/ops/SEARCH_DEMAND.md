@@ -58,20 +58,30 @@ with hand-picked semantic neighbors using [offline bindings](../../tests/helpers
 This tests how the ranker handles those candidates. Live retrieval quality
 and vector size are outside the comparison.
 
-| Synthetic baseline | Useful first | Useful within five | Useful cards among first five shown | Empty |
+| Synthetic replay | Useful first | Useful within five | Useful cards among first five shown | Empty |
 | --- | ---: | ---: | ---: | ---: |
-| Keyword | 7/10 | 8/10 | 12/26 | 2/12 |
-| With simulated neighbors | 8/10 | 9/10 | 15/33 | 1/12 |
+| Original keyword | 7/10 | 8/10 | 12/26 | 2/12 |
+| Original with simulated neighbors | 8/10 | 9/10 | 15/33 | 1/12 |
+| Revised keyword | 10/10 | 10/10 | 14/28 | 1/12 |
+| Revised with simulated neighbors | 10/10 | 10/10 | 16/34 | 1/12 |
 
 The first three columns cover cases with a suitable gift in stock. Count
 only displayed slots, up to five per case. The empty rate uses all twelve
 completed searches, including the two without suitable stock. An unavailable
 response fails the replay separately.
 
-**Keep the ranking unchanged.** Test more object synonyms first. Keyword
-search missed “necktie” entirely. For “cat tumbler” the kitten travel cup
-came sixth behind five cat accessories even as the strongest simulated
-neighbor. “Golf umbrella” produced matches despite missing inventory.
+The original keyword search missed “necktie” entirely. For “cat tumbler”
+the kitten travel cup came sixth behind five cat accessories even as the
+strongest simulated neighbor. Both now rank first. Query expansion considers
+a small set of related terms. A cat and a kitten cover the same requested
+concept. Complete literal matches outrank related matches, which outrank
+partial coverage. Keep each concept's weight once. The deployed catalog and
+fallback database both use the same query vocabulary.
+
+Treat these examples as regression tests. They informed the vocabulary and
+cannot predict overall lift. “Golf umbrella” still returns other golf gifts
+when the catalog has no umbrella. Check the actual stock behind apparent
+successes and review other related words before expanding the vocabulary.
 
 Aggregate demand shows both empty searches and selections beyond the
 first five. A single example changes the fixture's empty rate substantially,

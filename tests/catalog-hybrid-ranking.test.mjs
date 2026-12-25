@@ -18,6 +18,14 @@ test('generic humor cannot crowd out a topic at retrieval or win through merchan
   assert.equal(rankHybridResults('funny golf gifts', [golf], [brush], signals, now.getTime())[0].id, 'golf');
 });
 
+test('related words cover one concept, with complete literals first and no substring credit',()=>{
+  const literal=p('a','Dog Travel Tumbler'),related=p('b','Puppy Cup'),partial=p('c','Dog Puppy Poster');
+  const unrelated=p('d','Hotdog Tumbler');
+  const signals={b:{appeal:'standout'},d:{appeal:'standout',commissionPriority:12,commissionUntil:'2027-01-01T00:00:00Z'}};
+  const ranked=rankHybridResults('dog tumbler',[partial,literal,related],[unrelated,related],signals,Date.parse('2026-12-01'));
+  assert.deepEqual(ranked.slice(0,2).map(p=>p.id),['a','b']);
+});
+
 test('full ANN page cannot bury an exact literal product; overlap strengthens rank fusion',()=>{
   const exact=p('vase','Raw chicken vase'),generic=p('mug','Chicken mug');
   assert.equal(rankHybridResults('raw chicken vase',[exact],[generic,exact])[0].id,'vase');
@@ -134,7 +142,7 @@ test('offline relevance of early search results on a fixed catalog', async t => 
       assert.notEqual(row.outcome, 'unavailable', `${mode} unavailable for ${query}`);
       const cards = row.shown ? `useful ${row.hits}/${row.shown}` : 'empty';
       t.diagnostic(`${mode} | ${query} | ${row.outcome} | first ${row.first ?? '-'} | ${cards}`);
-      if (catalog.some(([, title]) => title === query) || query === 'funny golf gifts') {
+      if (useful.length) {
         assert.equal(row.first, 1, query);
       }
       const semantic = reply.body.results.filter(p => p.matchType === 'semantic').map(p => p.id);

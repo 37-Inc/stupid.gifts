@@ -47,6 +47,8 @@ test('long queries discard conversational filler without losing literal short qu
   assert.equal(params[0], '"dad"* OR "golf"*');
   await keywordSearchRevision(db, 'funny golf gifts', 36, new Date(), 'test');
   assert.equal(params[0], '"golf"*');
+  await keywordSearchRevision(db, 'cat tumbler', 36, new Date(), 'test');
+  assert.equal(params[0], '"cat"* OR "kitten"* OR "tumbler"* OR "cup"*');
   await keywordSearchRevision(db, '" OR * NOT /', 36, new Date(), 'test');
   assert.doesNotMatch(params[0], /\* NOT|\/|\bOR\s+\*/);
 });
