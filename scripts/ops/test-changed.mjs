@@ -157,7 +157,10 @@ async function main(args) {
   const all = broad ? [...tests, ...expand([...native, ...recovery])] : tests;
   console.log(broad ? 'Catalog core + recovery' : 'Focused checks', all.length, 'test files');
   if (args.includes('--list')) {
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `core=${broad}\n`);
+    if (process.env.GITHUB_OUTPUT) {
+      const history = tests.includes('tests/catalog-authored-copy-evidence.test.mjs');
+      appendFileSync(process.env.GITHUB_OUTPUT, `core=${broad}\nhistory=${history}\n`);
+    }
     console.log(all.join('\n'));
     return;
   }

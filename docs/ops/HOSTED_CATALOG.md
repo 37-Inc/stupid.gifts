@@ -310,7 +310,9 @@ Local selection includes committed changes since the branch split from
 `origin/main`, tracked edits and untracked files. Refresh the remote ref before
 review. GitHub tests the PR merge tree against its base parent. Both use the
 [same mapping](../../scripts/ops/test-changed.mjs). Review both sides of a
-rename. A missing base falls back to Catalog core.
+rename. A missing base falls back to Catalog core. If the copy evidence test
+is selected, CI also fetches its pinned source commit. A shallow local checkout
+needs that same [fetch step](../../.github/workflows/catalog-core.yml).
 
 | Change | Checks |
 | --- | --- |

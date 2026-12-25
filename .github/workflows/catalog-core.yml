@@ -33,6 +33,9 @@ jobs:
       - name: Select checks
         id: plan
         run: npm run test:changed -- --list
+      - name: Fetch the pinned source for the historical copy check
+        if: steps.plan.outputs.history == 'true'
+        run: git fetch --no-tags --depth=1 origin 7223ead2619eb3f5937d5a826639603f50a13fdf
       - name: Install the reviewed isolated uploader runtime
         if: steps.plan.outputs.core == 'true'
         run: |
