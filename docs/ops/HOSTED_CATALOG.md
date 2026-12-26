@@ -333,8 +333,9 @@ even when edited directly. Run any new or changed scenarios outside that
 selection explicitly with `node --import tsx --test --test-name-pattern='…' tests/FILE.test.mjs`.
 Keep the separate Linux uploader isolation proof in place.
 
-Run `npm run test:staging` once on the integrated release candidate. Keep the
-durable proof after the parallel checks. A passing PR alone does not qualify a
-release. Secret-free Linux isolation tests exercise the actual pinned Wrangler
-against a simulated provider; that is not a live hosted publication. Record live
+Run `npm run test:staging` once on the integrated release candidate. This is
+the local release suite. Hosted staging was retired in December 2026. Keep
+the durable proof after the parallel checks. A passing PR alone does not
+qualify a release. The separate Linux tests run the pinned Wrangler uploader
+against a simulated provider without credentials. Record live
 canary, cutover and subsequent scheduled evidence separately in canonical Beads.

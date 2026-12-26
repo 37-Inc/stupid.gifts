@@ -189,7 +189,7 @@ test('actual sandbox allows only the exact IPv4 bridge port and descendants inhe
 
 for(const [single,stall]of [[false,false],[true,false],[false,true]])test(`pinned Wrangler actual ${single?'single':'bulk'} asset/version upload retries share this ledger without activation${stall?' after8s synchronous hashing':''}`,actualUpload,async t=>{
   assert.equal(createHash('sha256').update(await readFile(new URL('../node_modules/wrangler/wrangler-dist/cli.js',import.meta.url))).digest('hex'),
-    'fdc72018f9cdd5cecff191ec00876825ac90620113996c9bf7d343914fbc842d');
+    '1396203e3f9818316b8c5ef5be2df5afe5f761989a231e16f210f1a75d67825a'); // wrangler@4.171.0
   const dir=await mkdtemp(path.join(os.tmpdir(),'owned-wrangler-upload-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const runtime=linuxUpload?path.join(dir,'runtime'):dir;
   if(linuxUpload)await mkdir(runtime,{mode:0o700});

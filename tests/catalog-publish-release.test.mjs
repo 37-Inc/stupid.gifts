@@ -1227,8 +1227,8 @@ test('identity-only prior cannot bypass exact stored manifest identity or histor
     if(changed==='manifest')f.config.prior.manifestSha256='e'.repeat(64);
     else f.sql.prepare('DELETE FROM publication_receipts WHERE release_id=?').run(f.config.prior.releaseId);
     const result=await f.execute();assert.equal(result.state,'pending');assert.equal(f.counts().activateCalls,0);
-    if(changed==='receipt')assert.equal(result.errorCode,'publication_build_not_claimed');
-    else assert.match(result.errorCode,/^publication_(prior_changed|pending)$/); // activation adapter sanitizes failed prior observations
+    // The activation observer sanitizes the manifest mismatch. A missing receipt stops the claim earlier.
+    assert.equal(result.errorCode,changed==='receipt'?'publication_build_not_claimed':'deployment_observation_failed');
   });
 });
 
