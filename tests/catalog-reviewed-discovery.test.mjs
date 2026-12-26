@@ -67,6 +67,73 @@ test('daily review balances unseen offers after holds; overflow is deferred, not
   assert.equal(result.catalogDuplicates,1);
 });
 
+test('daily review spreads the same 18 slots across supplier families', async t => {
+  let searches = 0;
+  t.mock.method(amazon, 'searchItems', async ({itemCount}) => {
+    const start = ++searches * 10;
+    // The first three results per source are variants of one design.
+    return Array.from({length:itemCount}, (_, i) => ({
+      ...item(start + i, 'Animal oven mitts'),
+      sourceFacts:{parentAsin:item(100 + start + Math.floor(i / 3)).id},
+    }));
+  });
+  const options = dailyOptions(12);
+  const reviewed = [], written = [];
+  const favorites = [10,20,30,40,50,60].map(n => item(n).id);
+  options.discoveryEditor.reviewDiscovery = async products => {
+    reviewed.push(...products);
+    return products.map(p => favorites.includes(p.id)
+      ? {id:p.id, decision:'admit', appeal:'giftable', imageMatches:true, reason:'A distinctive toothy animal design.'}
+      : {id:p.id, decision:'reject', reason:'No clear visual joke.'});
+  };
+  const result = await executeCatalog(options, undefined, usage(), {
+    getActiveCatalogIdentities:async () => [],
+    upsertProduct:async p => { written.push(p.id); return {inserted:true}; },
+    recordEditorialEvent:async () => {},
+  });
+  assert.equal(searches, 6);
+  assert.equal(result.discoveredCandidates, 60);
+  assert.equal(reviewed.length, 18);
+  assert.equal(result.deferredCandidates, 42);
+  assert.deepEqual(written, favorites);
+  assert.equal(new Set(reviewed.map(p => p.sourceFacts.parentAsin)).size, 18);
+});
+
+test('siblings across sources still fill spare slots ahead of recent rejects', async t => {
+  let id = 0;
+  t.mock.method(amazon, 'searchItems', async () => Array.from({length:4}, () => ({
+    ...item(++id, 'Animal oven mitts'),
+    sourceFacts:{parentAsin:id % 4 === 2 ? 'unknown' : 'B000000100'},
+  })));
+  const options = dailyOptions(12, {recentRejects:[item(2).id]});
+  const result = await executeCatalog({...options,dryRun:true}, undefined, usage(), {
+    getActiveCatalogIdentities:async () => [],
+  });
+  const ids = result.candidates.map(p => p.id);
+  assert.equal(ids.length, 18);
+  assert.ok(!ids.includes(item(2).id));
+  assert.deepEqual(ids.slice(0,6), [1,6,10,14,18,22].map(n => item(n).id));
+});
+
+test('distinct offers sharing a catalog or batch photo yield to unseen pictures without vetoing siblings', async t => {
+  let id = 0;
+  t.mock.method(amazon,'searchItems',async () => Array.from({length:4}, () => {
+    const p = item(++id, 'Cat socks');
+    if (id === 1) p.imageUrl = item(99).imageUrl;
+    if (id === 5) p.imageUrl = item(9).imageUrl;
+    if (id <= 2) p.sourceFacts.parentAsin = item(100).id;
+    return p;
+  }));
+  const result = await executeCatalog({...dailyOptions(12),dryRun:true}, undefined, usage(), {
+    getActiveCatalogIdentities:async () => [item(99,'Other print')],
+  });
+  const ids = result.candidates.map(p=>p.id);
+  assert.equal(ids.length,18);
+  assert.ok(ids.includes(item(2).id));
+  assert.ok(ids.includes(item(5).id));
+  assert.ok(!ids.includes(item(1).id)&&!ids.includes(item(9).id));
+});
+
 test('a past rejection can be reviewed again, but cannot override a source hold',async t=>{
   const gift=item(1,'Fish sandals'), held={...item(2,'Fish boots'),availabilityStatus:'OUT_OF_STOCK'};
   t.mock.method(amazon,'searchItems',async ()=>[gift,held]);
@@ -76,8 +143,10 @@ test('a past rejection can be reviewed again, but cannot override a source hold'
   assert.throws(()=>dailyOptions(12,{recentRejects:['not-an-id']}),/catalog_automation_invalid/);
 });
 
-test('new discovery saves collection before judgment, ignores title taste/score and admits only actual reviewed candidates',async t=>{
-  const products=[item(1,'Alligator oven mitts'),item(2,'Alligator oven mitts with a different design'),item(3,'Funny household cup'),item(4,'Existing private identity')];
+test('discovery saves collection before review and admits visual picks regardless of price or score',async t=>{
+  const products=[{...item(1,'Alligator oven mitts'),price:350},
+    {...item(2,'Alligator oven mitts with a different design'),price:.5},
+    item(3,'Funny household cup'),item(4,'Existing private identity')];
   let supplier=0,models=0;const saved=stages(),written=[];
   t.mock.method(amazon,'searchItems',async()=>{supplier++;return products;});
   t.mock.method(globalThis,'fetch',async()=>{models++;throw Error('no model calls in this skip-enrichment fixture');});
@@ -86,6 +155,7 @@ test('new discovery saves collection before judgment, ignores title taste/score 
     discoveryEditor:{async reviewDiscovery(candidates){
       assert.ok([...saved.records.keys()].some(key=>key.startsWith('discovery-collect-')&&key.endsWith('-result')));
       assert.deepEqual(candidates.map(p=>p.id),products.slice(0,3).map(p=>p.id));
+      assert.ok(candidates.every(p=>p.qualityScore===0));
       return candidates.map(p=>({id:p.id,decision:p.id===products[2].id?'reject':'admit',appeal:'giftable',
         imageMatches:true,reason:p.id===products[2].id?'Ordinary cup without a distinctive visual gag.':'A distinctive alligator mouth design turns a kitchen tool into a visual joke.'}));
     }}};
@@ -126,17 +196,6 @@ test('reviewed discovery refuses missing saved-stage capability before a supplie
   let calls=0;t.mock.method(amazon,'searchItems',async()=>{calls++;return[];});
   await assert.rejects(executeCatalog({...parseArgs([]),discoveryEditor:{reviewDiscovery:async()=>[]}},undefined,usage(),{}),/discovery_editor_capability_required/);
   assert.equal(calls,0);
-});
-test('visual admission, not a legacy price band or keyword score, decides expensive and cheap gifts',async t=>{
-  const products=[{...item(5,'Odd mechanical animal sculpture'),price:350},{...item(6,'Tiny ridiculous desk object'),price:.5}],saved=stages(),written=[];
-  t.mock.method(amazon,'searchItems',async()=>products);
-  const options={...parseArgs(['--themes','one','--max-new','1','--backfill-limit','0','--skip-enrichment']),
-    discoveryNewOnly:true,discoveryRunKey:'price-not-taste',editorialStages:saved.stage,
-    discoveryEditor:{async reviewDiscovery(candidates){assert.equal(candidates.length,2);assert.ok(candidates.every(p=>p.qualityScore===0));
-      return candidates.map(p=>({id:p.id,decision:'admit',appeal:'giftable',imageMatches:true,reason:'The actual visible object has a distinctive gift-worthy joke.'}));}}};
-  await executeCatalog(options,undefined,usage(),{getActiveCatalogIdentities:async()=>[],getExistingEditorialWriteups:async()=>[],
-    upsertProduct:async p=>{written.push(p.id);return{inserted:true};},recordEditorialEvent:async()=>{}});
-  assert.deepEqual(written,products.map(p=>p.id));
 });
 test('contradictory same-run observations defer only that identity instead of blocking good unrelated gifts',async t=>{
   const first=item(1,'Alligator oven mitts'),good=item(2,'Chicken-leg socks');let calls=0;const written=[];

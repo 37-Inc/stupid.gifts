@@ -378,10 +378,10 @@ Browser QA uses `utm_medium=qa`; no test purchases or repeated paid queries.
 Keep receipts private and execution source clean. Seven unattended hosted cycles/
 cost belong to a separate follow-up, not local-fixture or manual-recovery proof.
 
-Use isolated branches; review/simplify/test before merge. Relevant suites:
-`test:catalog-automation`, `test:catalog-ops`, `test:catalog-availability`,
-`test:homepage`, `test:search-demand`, `test:staging`, typechecks/lint, plus actual
-production-context build/independent verification. A provider-mutating legacy
+Use isolated branches and [change-based checks](HOSTED_CATALOG.md#verification)
+before merge. Run `npm run test:changed` for routine work. Reserve full staging
+for the integrated candidate or explicit investigation. Preserve the production
+context build and independent verification before release. A provider-mutating legacy
 entry is not a test. Report meaningful completion/failure or exact owner action;
 healthy maintenance/skips stay quiet.
 

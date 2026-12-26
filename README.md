@@ -44,11 +44,13 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Useful checks:
+For local changes and PRs, use the same [test selection as Catalog core](docs/ops/HOSTED_CATALOG.md#verification).
 
 ```bash
-npm run lint
-npm run test:staging
+npm run test:changed -- --list  # Preview the selected files
+npm run test:changed            # Run the selected checks
+npm run test:core               # Force the broader PR checks
+npm run test:staging            # Full release rehearsal on the integrated candidate
 ```
 
 Build the maintained Cloudflare site from clean, committed source using a public

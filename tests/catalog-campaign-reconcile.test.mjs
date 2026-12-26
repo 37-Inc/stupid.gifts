@@ -34,7 +34,12 @@ test('bare and prefixed IDs match; seeing another offer does not erase a receipt
   assert.deepEqual(result.delta.campaigns,[]);
 });
 test('bounded Active evidence preserves the receipt and changes tied search only until expiry',()=>{
-  const [next]=reconcile({...input,review}).delta.campaigns;
+  const firstFeed=reconcile({...input,review}).delta;
+  const [next]=firstFeed.campaigns;
+  // Replaying the same export cannot restart its review window.
+  assert.deepEqual(reconcile({...input,feed:firstFeed,review}).delta,firstFeed);
+  const later='2026-12-09T17:00:00.000Z';
+  assert.throws(()=>reconcile({...input,feed:firstFeed,now:Date.parse(later),review:{...review,activeAt:later}}));
   assert.deepEqual(next.content,saved.content);assert.equal(next.enrollmentEvidence,'original');
   assert.equal(next.expiresAt,proof.validUntil);assert.equal(next.verifiedTotalRate,null);
   const peers=[{...catalog[0],id:'B000000002',slug:'other'},catalog[0]];
@@ -65,12 +70,6 @@ test('a conflicting Active snapshot flags even a still-current preference for re
     assert.deepEqual(rows[0].blockers,[active.length?'check_offer':'not_in_active_export']);
     assert.deepEqual(delta.campaigns,[]);
   }
-});
-test('downloading the same Active file again cannot restart its review window',()=>{
-  const first=reconcile({...input,review}).delta;
-  assert.deepEqual(reconcile({...input,feed:first,review}).delta,first);
-  const later='2026-12-09T17:00:00.000Z';
-  assert.throws(()=>reconcile({...input,feed:first,now:Date.parse(later),review:{...review,activeAt:later}}));
 });
 test('reviewed ordinary Affiliate+ brief needs no submitted URL; explicit obligations and receipts survive',()=>{
   const apply=(content,linkRequired=false)=>reconcile({...input,feed:{...feed,campaigns:[{...saved,content}]},
