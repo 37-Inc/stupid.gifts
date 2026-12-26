@@ -1,6 +1,6 @@
 import type { CatalogSnapshot } from '../../lib/catalog/types.ts';
 import { persistentPublicProduct } from '../../lib/catalog/display.ts';
-import { catalogIndexTerms, catalogSearchTerms } from '../../lib/catalog/search-terms.ts';
+import { catalogIndexTerms, catalogTermGroups } from '../../lib/catalog/search-terms.ts';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
 import type { SearchStorage } from './bindings.ts';
 import {appealPriority,usableCommissionPriority,merchandisingForProduct,productTitleView} from '../../lib/catalog/merchandising.ts';
@@ -26,14 +26,17 @@ export function snapshotKeywordSearch(snapshot: CatalogSnapshot,merchandising:Me
   return async (query, limit, _now, revision) => {
     if (revision !== snapshot.catalogRevision || !Number.isInteger(limit) || limit < 1 || limit > 240)
       throw new Error('snapshot_search_scope');
-    const terms = catalogSearchTerms(query);
     const scores = new Map<number, number>();
-    for (const term of terms) {
+    for (const [term, related] of catalogTermGroups(query)) {
       const matches = index.get(term) || new Map<number, number>();
-      // Prefix lookup is only needed while typing an incomplete word.
+      // Prefix lookup is for incomplete input only, never an expanded term.
       if (!matches.size) for (const [word, postings] of index) if (word.startsWith(term))
         for (const [id, weight] of postings) matches.set(id, Math.max(weight, matches.get(id) || 0));
       for (const [id, weight] of matches) scores.set(id, (scores.get(id) || 0) + 10 + weight);
+      // A related title must not crowd a literal description out of the
+      // candidate pool. Count each requested concept only once per gift.
+      if (related) for (const id of index.get(related)?.keys() || [])
+        if (!matches.has(id)) scores.set(id, (scores.get(id) || 0) + 10);
     }
     return [...scores].map(([id, score]) => ({ product: products[id]!, score,
       signal:merchandisingForProduct(products[id]!,merchandising) }))

@@ -9,6 +9,7 @@ export function catalogIndexTerms(query: string): string[] {
     .map(word => RECIPIENTS.get(word) || word))].slice(0, 20);
   const meaningful = words.filter(word => word.length >= 2 && !FILLER.has(word));
   return (meaningful.length ? meaningful : words).map(word => {
+    if (word === 'puppies' || word === 'bunnies') return word.slice(0, -3) + 'y';
     if (word.length > 5 && word.endsWith("ing")) return word.slice(0, -3);
     return word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
   });
@@ -22,4 +23,18 @@ export function catalogSearchTerms(query: string): string[] {
   // "Funny golf gifts" needs golf candidates, but "funny gifts" still needs funny.
   const topics = terms.filter(term => !GENERIC.has(term));
   return topics.length ? topics : terms;
+}
+
+// Expand the query only. Each group still represents one requested concept.
+// Put the literal term first so a related object cannot outrank an exact one.
+const RELATED = new Map([
+  ['cat', 'kitten'], ['dog', 'puppy'], ['rabbit', 'bunny'],
+  ['necktie', 'tie'], ['tumbler', 'cup'], ['prank', 'gag'], ['bbq', 'barbecue'],
+]);
+
+export function catalogTermGroups(query: string): string[][] {
+  return catalogSearchTerms(query).map(term => {
+    const related = RELATED.get(term);
+    return related ? [term, related] : [term];
+  });
 }
