@@ -90,8 +90,13 @@ Ordinary mornings rotate six searches through 42 mixed themes using the saved
 Pacific day. Demand topics and a fresh campaign batch replace slots, never add
 requests. After availability and exact identity checks, send at most 18 products
 to visual review (128 reviews in the Dec 5–11 baseline week). When oversubscribed,
-take one result per source in turn, using the supplier's order. Exact ASINs
-rejected by visual review in the past week go last, never on a blacklist.
+take one result per source in turn, using the supplier's order. Within that
+rotation, prioritize a new photo and one offer per supplier parent ASIN.
+Exact image URLs already in the catalog or selected for review yield to unseen
+photos. Siblings and repeated photos can still fill spare slots. Use the
+offer's own ASIN when a valid parent is missing. Only
+visual review can judge whether siblings share a design. Exact ASINs rejected
+by visual review in the past week still go last.
 Overflow is deferred before paid work. This does not limit staff additions,
 refreshes or the number of approved products published. Two to five good
 additions daily is an initial expectation, not a minimum, ceiling or promise.
