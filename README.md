@@ -50,7 +50,7 @@ For local changes and PRs, use the same [test selection as Catalog core](docs/op
 npm run test:changed -- --list  # Preview the selected files
 npm run test:changed            # Run the selected checks
 npm run test:core               # Force the broader PR checks
-npm run test:staging            # Full release rehearsal on the integrated candidate
+npm run test:staging            # Full local release suite, no hosted staging environment
 ```
 
 Build the maintained Cloudflare site from clean, committed source using a public
