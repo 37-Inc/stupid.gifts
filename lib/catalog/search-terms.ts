@@ -9,6 +9,7 @@ export function catalogIndexTerms(query: string): string[] {
     .map(word => RECIPIENTS.get(word) || word))].slice(0, 20);
   const meaningful = words.filter(word => word.length >= 2 && !FILLER.has(word));
   return (meaningful.length ? meaningful : words).map(word => {
+    if (word === 'puppies' || word === 'bunnies') return word.slice(0, -3) + 'y';
     if (word.length > 5 && word.endsWith("ing")) return word.slice(0, -3);
     return word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
   });

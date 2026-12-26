@@ -26,6 +26,17 @@ test('related words cover one concept, with complete literals first and no subst
   assert.deepEqual(ranked.slice(0,2).map(p=>p.id),['a','b']);
 });
 
+test('related titles cannot crowd a literal description out before ranking',async()=>{
+  const product=(id,title,description)=>({...p(id,title,description),source:'amazon',eligibleUntil:null});
+  const products=[product('literal','Silk accessory','Wear this necktie to work.'),
+    ...Array.from({length:140},(_,i)=>product('tie'+i,'Hair Tie','For an updo.'))];
+  const search=snapshotKeywordSearch({catalogRevision:'test',products});
+  const hits=await search('necktie',100,new Date(),'test');
+  assert.equal(hits[0].id,'literal');
+  assert.equal(hits.length,100);
+  assert.equal((await search('tie',100,new Date(),'test')).some(p=>p.id==='literal'),false);
+});
+
 test('full ANN page cannot bury an exact literal product; overlap strengthens rank fusion',()=>{
   const exact=p('vase','Raw chicken vase'),generic=p('mug','Chicken mug');
   assert.equal(rankHybridResults('raw chicken vase',[exact],[generic,exact])[0].id,'vase');

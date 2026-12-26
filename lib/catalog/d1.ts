@@ -287,13 +287,20 @@ export async function keywordSearchRevision(db: CatalogD1, query: string, limit:
   const normalized = query.normalize('NFKC').trim();
   if (!revision || !Number.isInteger(limit) || limit < 1 || limit > 240) throw new Error('Revision and 1..240 candidate limit required');
   if (normalized.length < 2 || normalized.length > 200) return [];
-  const words = [...new Set(catalogTermGroups(normalized).flat())];
+  // Prefix only what the shopper typed. Expanding necktie to tie* would
+  // also retrieve unrelated "tiered" products.
+  const words = catalogTermGroups(normalized).flatMap(([term, related]) => {
+    const literal = '"'+term+'"*';
+    if (!related) return [literal];
+    const plural = related.endsWith('y') ? related.slice(0, -1)+'ies' : related+'s';
+    return [literal, '"'+related+'"', '"'+plural+'"'];
+  });
   if (!words.length) return [];
   const result = await db.prepare(`SELECT ${LISTED_DISPLAY} public_display_json FROM catalog_public_products_fts
     CROSS JOIN catalog_public_products v ON v.rowid=catalog_public_products_fts.rowid ${JOIN}
     WHERE catalog_public_products_fts MATCH ? AND v.catalog_revision=? AND ${LISTED}
     ORDER BY bm25(catalog_public_products_fts,4,1,2),v.public_id LIMIT ?`)
-    .bind(words.map((word) => `"${word}"*`).join(' OR '), revision,
+    .bind(words.join(' OR '), revision,
       now.toISOString(),now.toISOString(),now.toISOString(),limit)
     .all<{ public_display_json: string }>();
   return publicRows(result.results, now);
