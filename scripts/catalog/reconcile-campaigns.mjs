@@ -75,7 +75,7 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
   const products=new Map(catalog.map(({id,slug})=>[id,url(slug)]));
   check(products.size===catalog.length&&products.size>0);
   const saved=new Map(feed.campaigns.filter(c=>products.has(c.asin)).map(c=>[key(c),c]));
-  const joined=new Map(active.map(c=>[key(c),c])),offers=new Map((available??[]).map(c=>[key(c),c]));
+  const joined=new Map((active??[]).map(c=>[key(c),c])),offers=new Map((available??[]).map(c=>[key(c),c]));
   const changes=new Map();
   if(review){
     scope(review.scope);
@@ -102,7 +102,7 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
     if(accepted){
       // Absence from a snapshot is not a withdrawal. Never substitute an
       // Available offer for an accepted campaign's current terms.
-      if(!activeOffer)blockers.push('not_in_active_export');
+      if(!activeOffer)blockers.push(active?'not_in_active_export':'active_unchecked');
       else if(!confirmsOffer(row,activeOffer,row.advertisedBonusRate))blockers.push('check_offer');
       if(blockers.includes('ended'))action='ended';
       else if(upcoming(row,blockers))action='upcoming';
@@ -113,10 +113,26 @@ export function reconcile({catalog,feed,active,available,review,activeSha256,now
     return {asin,campaignId:canonicalId(campaignId),productUrl,campaignUrl:prior?.campaignUrl??null,action,blockers,
       savedEnrollment:prior?.enrollment??'unknown',
       advertisedBonus:offer?.bonus??null,ends:offer?.end??null,
-      activeExport:joined.has(id),availableExport:available?offers.has(id):null,fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
+      activeExport:active?joined.has(id):null,availableExport:available?offers.has(id):null,fundedAtExport:offer?.funded??null,slots:offer?.slots??null,
       savedContent:prior?.content?.state??'unknown'};
   });
   return {listed:products.size,rows,delta:readCampaignFeed({...feed,campaigns:[...changes.values()]})};
+}
+
+// Keep one click count per gift, including gifts with no campaign or listing.
+export function campaignPriorities({clicks,catalog,feed,active,available,now=Date.now()}){
+  const {rows}=reconcile({catalog,feed,active,available,now});
+  const listings=new Map(catalog.map(p=>[p.id,p.slug]));
+  const campaigns=Map.groupBy(rows,row=>row.asin);
+  check(Array.isArray(clicks)&&new Set(clicks.map(c=>c.asin)).size===clicks.length);
+  return clicks.map(({asin,clicks})=>{
+    check(typeof asin==='string'&&/^[A-Z0-9]{10}$/.test(asin)&&Number.isSafeInteger(clicks)&&clicks>=0);
+    const slug=listings.get(asin);
+    const matches=campaigns.get(asin)??[];
+    const action=!slug?'check_listing':matches.length?'review_campaigns':
+      available?'no_available_match':'check_available_offers';
+    return {asin,clicks,slug:slug??null,action,campaigns:matches};
+  }).sort((a,b)=>b.clicks-a.clicks||a.asin.localeCompare(b.asin));
 }
 
 async function liveCatalog(){
@@ -126,11 +142,18 @@ async function liveCatalog(){
 }
 async function main(){
   const {values:v}=parseArgs({options:{catalog:{type:'string'},feed:{type:'string'},active:{type:'string'},
-    available:{type:'string'},review:{type:'string'},delta:{type:'boolean'}}});
-  check(v.feed&&v.active&&(!v.delta||v.review));
+    clicks:{type:'string'},available:{type:'string'},review:{type:'string'},delta:{type:'boolean'}}});
+  if(v.clicks!==undefined)check(v.clicks&&v.catalog&&v.feed&&!v.review&&!v.delta);
+  else check(v.feed&&v.active&&(!v.delta||v.review));
   const catalog=v.catalog?read(v.catalog):await liveCatalog();
   const ids=catalog.map(p=>p.id);
-  const active=matches(v.active,ids,'active'),available=v.available?matches(v.available,ids,'available'):null;
+  const active=v.active?matches(v.active,ids,'active'):null,available=v.available?matches(v.available,ids,'available'):null;
+  if(v.clicks){
+    const priorities=campaignPriorities({clicks:read(v.clicks),catalog,feed:read(v.feed),
+      active:active?.matches,available:available?.matches});
+    console.log(JSON.stringify({activeRows:active?.count??null,availableRows:available?.count??null,priorities}));
+    return;
+  }
   const activeSha256=active.sha256;
   const result=reconcile({catalog,feed:read(v.feed),active:active.matches,available:available?.matches,activeSha256,
     review:v.review?read(v.review):null});
