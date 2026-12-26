@@ -31,6 +31,23 @@ approved private working environment.
 npm run --silent catalog:campaigns:check -- --feed website-feed.json --active active.zip
 ```
 
+### Prioritize clicked gifts offline
+
+Use the full website feed, a dated listing snapshot (`id` and `slug`) and one
+QA-excluded aggregate per ASIN for the same click window, for example
+`[{"asin":"B000000001","clicks":7}]`. Keep inputs and output private.
+
+```sh
+npm run --silent catalog:campaigns:check -- --catalog listed.json --feed website-feed.json --clicks clicks.json
+```
+
+Optionally supply confirmed website exports with `--active active.zip` and
+`--available available.zip`. Omitted exports have null counts. Start with the
+most-clicked gifts. Check missing listings before looking for offers. Review
+each exact campaign’s action and blockers separately. Expired evidence needs
+a fresh check. Clicks measure interest and cannot establish earnings. This
+mode reads local files only and cannot produce an import delta.
+
 ### Content requirement facts
 
 Use observed requirements for the exact campaign and product. Preserve unknown

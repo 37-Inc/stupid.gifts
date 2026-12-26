@@ -82,14 +82,14 @@ function editorProduct(row,now,edits){
 
 /** Read accepted public presentation only. Newest, prior favorites and a
  * calendar-driven sweep cover the WHOLE catalog, without category keywords. */
-export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchandising={},edits={},hosted=false){
+export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchandising={},edits={},hosted=false,interest=[]){
   const ids=(await db.prepare('SELECT product_id FROM catalog_public_products WHERE catalog_revision=?').bind(revision).all()).results.map(p=>p.product_id);
   const sample=candidateSweep(ids,day),count=ids.length;
   const query=candidateQuery(hosted);
   const previous=[...prior.anchors,...prior.rotation];
   const signals=Object.entries(merchandising);
   const reviewed=new Set(candidateSweep(signals.filter(([,item])=>item.appeal==='standout').map(([id])=>id),day,20));
-  const directIds=new Set([...reviewed,...signals.filter(([,item])=>usableCommissionPriority(item,now)).map(([id])=>id)]);
+  const directIds=new Set([...interest,...reviewed,...signals.filter(([,item])=>usableCommissionPriority(item,now)).map(([id])=>id)]);
   // Sample the lineup actually applied at the end of each previous Pacific day.
   // Midnight is 07:00Z or 08:00Z; checking the civil date handles both DST transitions.
   const cutoffs=Array.from({length:7},(_,i)=>{
@@ -116,14 +116,19 @@ export async function homepageBrief(db,revision,prior,day,now=Date.now(),merchan
     if(!p)continue;
     const matched=merchandisingForProduct(p,merchandising);
     const signal=matched?.sourceTitle&&matched.sourceDescription?matched:undefined;
+    // A current ordinary review rules out homepage placement, even for a
+    // former favorite. It has no effect on availability elsewhere.
+    if(signal?.appeal==='ordinary')continue;
     const commissionPriority=usableCommissionPriority(signal,now);
+    const rank=interest.indexOf(p.id);
     const lanes=lane==='direct'?[
+      ...(rank>=0?['shopper-interest']:[]),
       ...(signal?.appeal==='standout'&&reviewed.has(p.id)?['reviewed-standout']:[]),...(commissionPriority?['verified-campaign']:[])]:[lane];
     if(!lanes.length)continue;
     const item=candidates.get(p.id)||{id:p.id,title:p.title,
       description:p.description,
       imageUrl:new URL(p.imageUrl,'https://stupid.gifts').href,photoUntil:p.eligibleUntil,url:'https://stupid.gifts/gifts/'+p.slug,
-      merchandising:{appeal:signal?.appeal,variantGroup:signal?.variantGroup},commissionPriority,
+      merchandising:{appeal:signal?.appeal,variantGroup:signal?.variantGroup},commissionPriority,interestPriority:rank<0?0:interest.length-rank,
       daysFeatured:history.filter(ids=>ids.has(p.id)||ids.has(p.publicId)).length,lanes:[]};
     item.lanes.push(...lanes);candidates.set(p.id,item);
   }
@@ -154,11 +159,11 @@ export async function validateSelection(db,revision,edition,edits={},reviewed){
 /** Hosted/editor API seam. The owning coordinator supplies the scoped saved
  * editor and atomic ID-only saver. Failure never changes the current edition.
  */
-export async function automatedHomepage({db,revision,prior,day,merchandising={},edits={},editor,save,now=Date.now()}){
+export async function automatedHomepage({db,revision,prior,day,merchandising={},edits={},interest=[],editor,save,now=Date.now()}){
   if(typeof editor?.selectHomepage!=='function'||typeof save!=='function')throw Error('homepage_editor_capability');
   let phase='brief';
   try{
-    const brief=await homepageBrief(db,revision,prior,day,now,merchandising,edits,true);
+    const brief=await homepageBrief(db,revision,prior,day,now,merchandising,edits,true,interest);
     phase='selection';
     const edition=await editor.selectHomepage(brief);
     phase='validation';

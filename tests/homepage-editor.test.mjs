@@ -36,17 +36,28 @@ function publish(sql,ed,at,revision,state='applied'){
 }
 const reviewedFacts=id=>({sourceTitle:'Unclassified object '+id.slice(1),sourceDescription:fixture.products[0].description});
 
-test('only source-matched standouts and current bonuses get directly considered outside the sweep',async t=>{
+test('source-matched standouts, current bonuses and shopper picks can return outside the sweep',async t=>{
   const {db,sql}=database();t.after(()=>sql.close());
   const day='2026-11-04',excluded=new Set([...candidateSweep(Array.from({length:150},(_,i)=>'p'+i),day),...edition.anchors,...edition.rotation,'p149']);
-  const [winner,promoted,stale,changed]=Array.from({length:150},(_,i)=>'p'+i).filter(id=>!excluded.has(id));
+  const [winner,promoted,stale,changed,popular]=Array.from({length:150},(_,i)=>'p'+i).filter(id=>!excluded.has(id));
   const merch={[winner]:{...reviewedFacts(winner),appeal:'standout'},[promoted]:{...reviewedFacts(promoted),commissionUntil:'2026-11-05T00:00:00Z',commissionPriority:2},
     [stale]:{...reviewedFacts(stale),commissionUntil:'2026-11-04T00:00:00Z',commissionPriority:9},[changed]:{appeal:'standout',sourceTitle:'old',sourceDescription:'old'}};
-  const {candidates,historyDays}=await homepageBrief(db,'accepted',edition,day,Date.parse(day),merch);
+  const {candidates,historyDays}=await homepageBrief(db,'accepted',edition,day,Date.parse(day),merch,{},false,[popular,'missing']);
+  assert.deepEqual(candidates.find(p=>p.id===popular).lanes,['shopper-interest']);
+  assert.ok(!candidates.some(p=>p.id==='missing'));
   assert.equal(historyDays,0);
   assert.deepEqual(candidates.find(p=>p.id===winner).lanes,['reviewed-standout']);
   assert.deepEqual(candidates.find(p=>p.id===promoted).lanes,['verified-campaign']);
   assert.ok(!candidates.some(p=>p.id===stale||p.id===changed));
+});
+
+test('a matching ordinary review retires even a popular, high-bonus weekly favorite',async t=>{
+  const {db,sql}=database();t.after(()=>sql.close());
+  const day='2026-11-04',id=edition.anchors[0];
+  const signal={...reviewedFacts(id),appeal:'ordinary',commissionPriority:99,commissionUntil:'2026-11-05T00:00:00Z'};
+  const candidates=async item=>(await homepageBrief(db,'accepted',edition,day,Date.parse(day),{[id]:item},{},false,[id])).candidates;
+  assert.ok(!(await candidates(signal)).some(p=>p.id===id));
+  assert.ok((await candidates({...signal,sourceTitle:'Different object'})).some(p=>p.id===id));
 });
 
 test('seven published Pacific closings count carryovers once a day, not drafts or edition labels',async t=>{

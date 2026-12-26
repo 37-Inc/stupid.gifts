@@ -68,6 +68,7 @@ jobs:
           CATALOG_ADMIT_ASINS: ${{ inputs.admit_asins }}
           CATALOG_ADMIT_SAVED_RUN: ${{ inputs.admit_saved_run }}
           CATALOG_PHOTO_ASINS: ${{ inputs.photo_asins }}
+          STUPID_GIFTS_HOMEPAGE_INTEREST: ${{ secrets.STUPID_GIFTS_HOMEPAGE_INTEREST }}
           STUPID_GIFTS_WEBSITE_CAMPAIGNS: ${{ secrets.STUPID_GIFTS_WEBSITE_CAMPAIGNS }}
           STUPID_GIFTS_OPERATOR_MODE: hosted
           STUPID_GIFTS_CLOUDFLARE_API_TOKEN: ${{ secrets.STUPID_GIFTS_CLOUDFLARE_API_TOKEN }}
@@ -140,6 +141,7 @@ jobs:
           CATALOG_ADMIT_ASINS: ${{ inputs.admit_asins }}
           CATALOG_ADMIT_SAVED_RUN: ${{ inputs.admit_saved_run }}
           CATALOG_PHOTO_ASINS: ${{ inputs.photo_asins }}
+          STUPID_GIFTS_HOMEPAGE_INTEREST: ${{ secrets.STUPID_GIFTS_HOMEPAGE_INTEREST }}
           STUPID_GIFTS_WEBSITE_CAMPAIGNS: ${{ secrets.STUPID_GIFTS_WEBSITE_CAMPAIGNS }}
           STUPID_GIFTS_OPERATOR_MODE: hosted
           STUPID_GIFTS_CLOUDFLARE_API_TOKEN: ${{ secrets.STUPID_GIFTS_CLOUDFLARE_API_TOKEN }}

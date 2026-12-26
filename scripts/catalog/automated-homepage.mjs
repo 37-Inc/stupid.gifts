@@ -9,11 +9,24 @@ import {CATALOG_SCOPE} from './automation-runtime.mjs';
 import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
 import {repairTitleQueue,INITIAL_TITLE_PRIORITY} from './title-repairs.mjs';
 
+// A weekly aggregate is optional. Pin only eligible input IDs at the first
+// attempt so changes during recovery cannot reorder a saved judgment.
+export function recentInterest(raw,day){
+  if(!raw)return [];
+  try{
+    const {through,ids}=JSON.parse(raw);
+    const age=(Date.parse(day)-Date.parse(through))/86400000;
+    if(age>=1&&age<=7&&new Date(through).toISOString().slice(0,10)===through
+      &&Array.isArray(ids)&&ids.length<=10&&ids.every(id=>typeof id==='string'&&/^[A-Z0-9]{10}$/.test(id)))return [...new Set(ids)];
+  }catch{/* An unavailable report leaves the editor independent of analytics. */}
+  return [];
+}
+
 /** Optional editor, using the SAME protected journal/storage implementation as
  * care. No catalog mutations, ownership takeovers, or extra publishing service.
  * An uncertain model dispatch retains its record and uses the last good edition.
  */
-export async function curateAutomationHomepage({runtime,db,seal,prior,day,merchandising={},edits={},repository,source,complete}){
+export async function curateAutomationHomepage({runtime,db,seal,prior,day,merchandising={},edits={},repository,source,complete,interest=process.env.STUPID_GIFTS_HOMEPAGE_INTEREST}){
   const file=path.join(runtime.care,'homepage',day+'.json');
   let existingEdition;
   try{const edition=readHomepageEdition(JSON.parse(await runtime.state.bytes(file)));
@@ -28,7 +41,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
   let record;
   try{record=JSON.parse(await runtime.state.bytes(recordFile));}
   catch(error){if(error.code!=='ENOENT')return{state:'last_good',edition:prior,attention:'homepage_editor_state_unavailable'};
-    record={config,retention,observedAt:now};
+    record={config,retention,observedAt:now,interest:recentInterest(interest,day)};
     try{await runtime.state.put(recordFile,record);}catch{return{state:'last_good',edition:prior,attention:'homepage_editor_state_unavailable'};}}
   if(canonicalJson(record.config)!==canonicalJson(config))return{state:'last_good',edition:prior,attention:'homepage_editor_source_changed'};
   let workspace;
@@ -54,7 +67,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
       complete=request=>client.chat.completions.create(request);}
     const editor=createCatalogEditorial({complete,stages});
     const result=existingEdition?{state:'already_curated',edition:existingEdition}:await automatedHomepage({
-      db,revision:seal.projectionReceipt.catalog_revision,prior,day,merchandising,edits,editor,save:edition=>runtime.state.put(file,edition)});
+      db,revision:seal.projectionReceipt.catalog_revision,prior,day,merchandising,edits,interest:record.interest,editor,save:edition=>runtime.state.put(file,edition)});
     try{
       const titles=await repairTitleQueue({runtime,db,revision:seal.projectionReceipt.catalog_revision,day,editor,edits,
         exposedIds:[...result.edition.anchors,...result.edition.rotation],priorityIds:INITIAL_TITLE_PRIORITY});

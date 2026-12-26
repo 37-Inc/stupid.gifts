@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {matches,reconcile} from '../scripts/catalog/reconcile-campaigns.mjs';
+import {campaignPriorities,matches,reconcile} from '../scripts/catalog/reconcile-campaigns.mjs';
 import {compileMerchandising,readCampaignFeed,WEBSITE_CAMPAIGN_SCOPE as scope} from '../lib/catalog/campaigns.ts';
 import {rankHybridResults} from '../lib/catalog/hybrid-ranking.ts';
 
@@ -34,7 +34,12 @@ test('bare and prefixed IDs match; seeing another offer does not erase a receipt
   assert.deepEqual(result.delta.campaigns,[]);
 });
 test('bounded Active evidence preserves the receipt and changes tied search only until expiry',()=>{
-  const [next]=reconcile({...input,review}).delta.campaigns;
+  const firstFeed=reconcile({...input,review}).delta;
+  const [next]=firstFeed.campaigns;
+  // Replaying the same export cannot restart its review window.
+  assert.deepEqual(reconcile({...input,feed:firstFeed,review}).delta,firstFeed);
+  const later='2026-12-09T17:00:00.000Z';
+  assert.throws(()=>reconcile({...input,feed:firstFeed,now:Date.parse(later),review:{...review,activeAt:later}}));
   assert.deepEqual(next.content,saved.content);assert.equal(next.enrollmentEvidence,'original');
   assert.equal(next.expiresAt,proof.validUntil);assert.equal(next.verifiedTotalRate,null);
   const peers=[{...catalog[0],id:'B000000002',slug:'other'},catalog[0]];
@@ -65,12 +70,6 @@ test('a conflicting Active snapshot flags even a still-current preference for re
     assert.deepEqual(rows[0].blockers,[active.length?'check_offer':'not_in_active_export']);
     assert.deepEqual(delta.campaigns,[]);
   }
-});
-test('downloading the same Active file again cannot restart its review window',()=>{
-  const first=reconcile({...input,review}).delta;
-  assert.deepEqual(reconcile({...input,feed:first,review}).delta,first);
-  const later='2026-12-09T17:00:00.000Z';
-  assert.throws(()=>reconcile({...input,feed:first,now:Date.parse(later),review:{...review,activeAt:later}}));
 });
 test('reviewed ordinary Affiliate+ brief needs no submitted URL; explicit obligations and receipts survive',()=>{
   const apply=(content,linkRequired=false)=>reconcile({...input,feed:{...feed,campaigns:[{...saved,content}]},
@@ -138,4 +137,34 @@ test('real CSV shape: exact ASIN only, quoted fields, BOM, wrong report type rej
   assert.equal(matches(file,[asin],'active').matches[0].bonus,.2);
   assert.equal(matches(file,['B000000003'],'active').matches.length,0);
   assert.throws(()=>matches(file,[asin],'available'));
+});
+
+test('rank clicked gifts once across multiple campaigns and keep missing listings visible',()=>{
+  const peer='B000000002',missing='B000000003';
+  const clicks=[{asin,clicks:5},{asin:peer,clicks:2},{asin:missing,clicks:9}];
+  const active=[offer,{...offer,campaignId:'OTHER'}];
+  const results=campaignPriorities({...input,catalog:[...catalog,{id:peer,slug:'other'}],
+    clicks,active,available:undefined});
+  assert.deepEqual(results.map(r=>[r.asin,r.clicks,r.action]),[
+    [missing,9,'check_listing'],[asin,5,'review_campaigns'],[peer,2,'check_available_offers']]);
+  assert.deepEqual(results[1].campaigns.map(c=>c.action),['review_saved','verify_acceptance']);
+  assert.ok(results[1].campaigns[0].blockers.includes('refresh_needed'));
+  assert.deepEqual(results[2].campaigns,[]);
+});
+test('clicks never imply enrollment and omitted reports stay unknown',()=>{
+  const clicks=[{asin,clicks:4}];
+  const [savedOnly]=campaignPriorities({catalog,feed,clicks,available:[offer],now:input.now});
+  const [receipt]=savedOnly.campaigns;
+  assert.ok(receipt.blockers.includes('active_unchecked'));
+  assert.equal(receipt.activeExport,null);
+  assert.equal(receipt.availableExport,true);
+  assert.equal(receipt.savedContent,'submitted');
+  assert.equal(receipt.advertisedBonus,null);
+  const empty={...input,clicks,feed:{...feed,campaigns:[]},active:[]};
+  assert.equal(campaignPriorities(empty)[0].action,'no_available_match');
+  const [lead]=campaignPriorities({...empty,available:[offer]});
+  assert.equal(lead.campaigns[0].action,'review_offer');
+  assert.equal(lead.campaigns[0].savedEnrollment,'unknown');
+  for(const bad of [[...clicks,...clicks],[{asin,clicks:null}],[{asin:'potato',clicks:3}]])
+    assert.throws(()=>campaignPriorities({...input,clicks:bad}));
 });

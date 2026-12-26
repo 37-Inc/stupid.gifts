@@ -26,19 +26,15 @@ test("editorial choices determine all24 spots, without keyword, category or lega
   input.products[7].title="An excellent unusual book";
   input.products[8].title="A sculpture with no funny gift keywords";
   const opening=merchandisedBrowseProducts(input, "2026-11-03T16:00:00.000Z",edition).slice(0,24);
-  assert.equal(opening.length,24);
-  assert.deepEqual([0,1,4,8,13,19].map(i=>opening[i].id),edition.anchors);
+  const anchors=items=>[0,1,4,8,13,19].map(i=>items[i].id);
+  assert.deepEqual(anchors(opening),edition.anchors);
   assert.deepEqual(ids(opening).filter(id=>!edition.anchors.includes(id)),edition.rotation);
-});
-
-test("same edition stays stable; the editor changes daily discoveries while keeping weekly highlights",()=>{
-  const input=snapshot(),time="2026-11-03T16:00:00.000Z";
-  const opening=e=>merchandisedBrowseProducts(input,time,e).slice(0,24);
-  assert.deepEqual(ids(opening(edition)),ids(opening(structuredClone(edition))));
+  const rebuilt=merchandisedBrowseProducts(input,"2026-11-03T16:00:00.000Z",structuredClone(edition));
+  assert.deepEqual(ids(rebuilt.slice(0,24)),ids(opening));
   const tomorrow={...edition,day:"2026-11-04",rotation:Array.from({length:18},(_,i)=>"other"+i)};
   const updated=merchandisedBrowseProducts(input,"2026-11-04T16:00:00.000Z",tomorrow).slice(0,24);
-  assert.deepEqual([0,1,4,8,13,19].map(i=>updated[i].id),edition.anchors);
-  assert.notDeepEqual(ids(updated),ids(opening(edition)));
+  assert.deepEqual(anchors(updated),edition.anchors);
+  assert.deepEqual(ids(updated).filter(id=>!edition.anchors.includes(id)),tomorrow.rotation);
 });
 
 test("four weekly favorites move daily, not on a rebuild, with no permanent lead pair",()=>{
@@ -59,15 +55,15 @@ test("four weekly favorites move daily, not on a rebuild, with no permanent lead
 });
 
 test("missing/invalid optional editions and unavailable picks never drop catalog identities",()=>{
-  const input=snapshot(),before=JSON.stringify(input);
+  const input=snapshot();
   input.products=input.products.filter(p=>p.id!=="anchor0");
+  const before=structuredClone(input);
   for(const e of [undefined,{},edition]){
     const all=merchandisedBrowseProducts(input,"2026-11-03T16:00:00.000Z",e);
     assert.deepEqual(ids(all).sort(),ids(input.products).sort());
-    assert.equal(new Set(ids(all)).size,input.products.length);
     assert.equal(all.slice(0,24).length,24);
   }
-  assert.notEqual(JSON.stringify(input),before);
+  assert.deepEqual(input,before);
   const tiny={...input,products:input.products.slice(0,2)};
   assert.equal(merchandisedBrowseProducts(tiny).length,2);
   assert.deepEqual(merchandisedBrowseProducts({...input,products:[]}),[]);
@@ -77,7 +73,6 @@ test("browse release preserves every product once across all24-item static batch
   const input=snapshot(),release=createBrowseRelease(input,"2026-11-03T16:00:00.000Z",edition);
   const all=[...release.opening,...release.feed.initial,...release.shards.filter(s=>s.payload.kind==="feed").flatMap(s=>s.payload.products)];
   assert.deepEqual(ids(all).sort(),ids(input.products).sort());
-  assert.equal(new Set(ids(all)).size,input.products.length);
   assert.notEqual(release.version,createBrowseRelease(input,"2026-11-03T16:00:00.000Z",
     {...edition,rotation:[...edition.rotation].reverse()}).version);
 });

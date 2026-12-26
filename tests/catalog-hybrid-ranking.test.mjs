@@ -47,12 +47,10 @@ test('appeal then verified commission orders comparable matches, never an unrela
   const ordinary=p('net'),funny=p('funny'),higher=p('higher'),irrelevant=p('random','Luxury watch','A watch.');
   const signals={net:{appeal:'ordinary'},funny:{appeal:'standout'},higher:{appeal:'standout',commissionPriority:2,commissionUntil:'2026-11-06T00:00:00.000Z'},
     random:{appeal:'standout',commissionPriority:999,commissionUntil:'2026-11-06T00:00:00.000Z'}};
-  assert.deepEqual(rankHybridResults('fishing',[ordinary,funny,higher],[ordinary,funny,higher,irrelevant],signals,Date.parse('2026-11-05')).map(p=>p.id),['higher','funny','net','random']);
-});
-test('expired commission loses preference on the same cached candidate set',()=>{
-  const a=p('a'),b=p('b'),signals={b:{commissionPriority:2,commissionUntil:'2026-11-05T12:00:00.000Z'}};
-  assert.equal(rankHybridResults('fishing',[a,b],[],signals,Date.parse('2026-11-05T11:00:00Z'))[0].id,'b');
-  assert.equal(rankHybridResults('fishing',[a,b],[],signals,Date.parse('2026-11-05T13:00:00Z'))[0].id,'a');
+  const candidates=[ordinary,funny,higher];
+  const ranked=day=>rankHybridResults('fishing',candidates,[...candidates,irrelevant],signals,Date.parse(day)).map(p=>p.id);
+  assert.deepEqual(ranked('2026-11-05'),['higher','funny','net','random']);
+  assert.deepEqual(ranked('2026-11-06'),['funny','higher','net','random']);
 });
 test('retrieval-lane agreement does not override gag appeal within equal literal relevance',()=>{
   const ordinary=p('net','Fishing net'),funny=p('funny','Fishing joke toy');
@@ -69,7 +67,7 @@ test('bounded lexical retrieval does not discard a reviewed gag gift behind ordi
 test('spread verified designs, not every blanket or category; no identity disappears',()=>{
   const items=[p('a','Cat blanket'),p('b','Cat blanket blue'),p('c','Cat blanket taco'),p('d','Cat blanket stars')];
   const result=rankHybridResults('cat blanket',items,[],{a:{variantGroup:'design1'},b:{variantGroup:'design1'}});
-  assert.equal(result.length,4);assert.equal(new Set(result.map(p=>p.id)).size,4);
+  assert.deepEqual(result.map(p=>p.id).sort(),['a','b','c','d']);
   assert.equal(rankHybridResults('cat blanket blue',items,[],{a:{variantGroup:'design1'},b:{variantGroup:'design1'}})[0].id,'b');
   assert.ok(readMerchandising({a:{appeal:'standout'}}));assert.equal(readMerchandising({a:{rawCommissionRate:50}}),null);
 });
