@@ -95,7 +95,11 @@ Actual provider failures fall back to the last accepted cleared view. Missing
 finite photos affect only those photos; no internal visitor/budget cutoff is
 introduced. HTML is server-rendered, with canonical/OG/JSON-LD, full product
 names and indexable public product pages regardless of optional-article flags.
-Held products stay held/noindex; /h remains noindex.
+Held products stay held/noindex. The [stock alternatives](../../workers/site/retailer-notes.ts)
+pair a few unavailable gifts with a separately labeled, currently listed gift.
+Staff unlisting and other holds suppress this suggestion. The same rule applies
+to a sold-out original on Howie’s Picks. Restocking restores the original
+automatically. The filming page at `/h` remains noindex.
 
 The shared app build is locally measured in hundreds of milliseconds with seven
 assets, not a promise of end-to-end GitHub/provider latency. Measure the first

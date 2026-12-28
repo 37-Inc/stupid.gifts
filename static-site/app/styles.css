@@ -423,6 +423,10 @@ a.product-art:hover img {
   font-size: 52px;
   margin: 14px 0 18px;
 }
+.page-heading > .product-card {
+  max-width: 360px;
+  margin: 24px 0;
+}
 .page-heading > p:not(.eyebrow) {
   max-width: 60ch;
   font-size: 16px;
