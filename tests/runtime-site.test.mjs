@@ -222,7 +222,10 @@ test('runtime props limit guides and photo slots to what each route can display,
   assert.deepEqual(random.photoSlots,slots(pool.products));
   assert.deepEqual(random.guides,[]);
   const guide=await read('/gift-guides/novelty-desk-toys');
-  assert.deepEqual(guide.guides,links.filter(g=>g.slug!==guide.guide.slug).slice(0,8));
+  assert.deepEqual(guide.guides,[
+    {slug:'funny-gifts-for-bosses',title:'Funny Gifts for Bosses'},
+    {slug:'funny-retirement-gifts',title:'Funny Retirement Gifts'},
+  ]);
   assert.equal(guide.guide.keywords,undefined);
   assert.deepEqual(guide.photoSlots,slots(guide.products));
   assert.ok(guide.products.length>24);
@@ -318,7 +321,9 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   const [briefcase]=icons(directory,office);
   assert.ok(briefcase);
   assert.deepEqual(icons(home,office),[briefcase]);
-  assert.deepEqual(icons(elephant,office),[briefcase,briefcase]); // editorial and related links
+  assert.deepEqual(icons(elephant,office),[briefcase]); // already linked in the editorial
+  assert.doesNotMatch(elephant,/href="\/gift-guides\/secret-santa-gag-gifts"/); // no live pick
+  assert.match(elephant,/href="\/gift-guides\/funny-christmas-gifts"/);
   assert.match(directory,/Funny Gifts for Coworkers<small>[^<]+<\/small>/);
   const [microphone]=icons(directory,'/howies-picks');
   assert.ok(microphone&&microphone!==briefcase);
@@ -327,6 +332,23 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   assert.match(adult,/href="\/gift-guides\/white-elephant-gifts"/);
   assert.match(adult,/<em>Wrap it with a very short pencil\.<\/em>/);
   assert.doesNotMatch(elephant,/How to Grow Your Pencil/);
+});
+
+test('guide recommendations follow the topic and available picks',async t=>{
+  const f=await runtimeFixture(t);
+  f.products[0].title='Funny golf ball';
+  const id='B00KOQ560E';
+  Object.assign(f.products[1],{id,title:'Basketball mug',affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  f.products[2].title='Hostess makeup bag';
+  f.products[3].title='Game day shirt';
+  f.head.version++;await f.publish();
+  const html=async slug=>(await f.request('/gift-guides/'+slug)).text();
+  const sports=await html('funny-sports-fan-gifts');
+  assert.match(sports,/<em>Pack mini marshmallows/);
+  assert.doesNotMatch(sports,/Game day shirt|<em>[^<]*penalty shootout/);
+  assert.deepEqual([...sports.matchAll(/href="\/gift-guides\/([^"]+)"/g)].map(m=>m[1]),['funny-golf-gifts']);
+  assert.match(await html('funny-golf-gifts'),/href="\/gift-guides\/funny-sports-fan-gifts"/);
+  assert.doesNotMatch(await html('funny-hostess-gifts'),/Hostess makeup bag|Keep browsing\./);
 });
 
 test('White Elephant copy stands alone when a pick is missing and its note returns with the gift',async t=>{

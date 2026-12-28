@@ -137,12 +137,12 @@ export function RuntimeApp(props:RuntimePageProps){
     <RandomSelection initial={props.cards[0]} poolSize={props.poolSize} poolPath={`/catalog/${props.version}/random.json`} catalogRevision={props.catalogRevision} version={props.version}/></>;
   else if(props.kind==='guide'&&props.guide)content=<><a className="back-link" href="/gift-guides">← Gift guides</a>
     <div className="page-heading"><p className="eyebrow"><GuideIcon slug={props.guide.slug}/>Gift guides</p><h1>{props.guide.h1}</h1><p>{props.guide.intro}</p></div>
-    <section className="guide-selection"><div className="section-heading"><h2>Gift ideas</h2><span className="quiet">{props.products.length} selections</span></div>
+    <section className="guide-selection"><div className="section-heading"><h2>Gift ideas</h2><span className="quiet">{props.products.length} {props.products.length===1?'selection':'selections'}</span></div>
       {props.products.length?<Grid products={props.products} context={`gift_guide:${props.guide.slug}`} notes={props.guide.pickNotes}/>:<p>No matching gifts yet. <a href="/">Browse all gifts.</a></p>}</section>
     {props.guide.editorialSections?.map(s=><section className="section-block" key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}
       {s.links?.map(link=><GuideLink compact key={link.slug} slug={link.slug} title={link.label}/>)}</section>)}
     {Boolean(props.guide.faqs?.length)&&<section className="section-block"><h2>What to know before picking one.</h2>{props.guide.faqs?.map(faq=><article key={faq.question}><h3>{faq.question}</h3><p>{faq.answer}</p></article>)}</section>}
-    <section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</div></section></>;
+    {props.guides.length>0&&<section className="section-block"><h2>Keep browsing.</h2><div className="related-guide-links">{props.guides.map(g=><GuideLink compact key={g.slug} slug={g.slug} title={g.title}/>)}</div></section>}</>;
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
     <div className="guide-links"><GuideLink slug="howies-picks" title="Howie’s Picks" subtitle="See what Howie offered his guests and jump straight to the joke."/>
       {props.guides.map(g=><GuideLink key={g.slug} {...g}/>)}</div></>;
