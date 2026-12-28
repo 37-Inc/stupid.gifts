@@ -87,10 +87,32 @@ function rankCandidates(products: PublicCatalogProduct[], guide: GiftGuideDefini
   return suppressNearDuplicateProducts([...editorial, ...candidates], GUIDE_PRODUCT_LIMIT);
 }
 
-export function relatedGuides(guide: GiftGuideDefinition) {
+// Broad terms like “gag” occur throughout the catalog. Rank by keyword
+// overlap only among guides that make sense for the same shopping trip.
+const guideTopics = [
+  ["white-elephant-gifts", "white-elephant-gifts-for-adults", "dirty-santa-gifts", "secret-santa-gag-gifts"],
+  ["funny-christmas-gifts", "funny-stocking-stuffers", "secret-santa-gag-gifts", "white-elephant-gifts", "dirty-santa-gifts"],
+  ["funny-gifts-for-coworkers", "funny-gifts-for-bosses", "funny-retirement-gifts", "novelty-desk-toys", "office-prank-gifts"],
+  ["prank-gifts-for-friends", "office-prank-gifts", "funny-poop-gifts", "funny-halloween-gifts"],
+  ["weird-kitchen-gadgets", "funny-cooking-gifts", "funny-hostess-gifts", "funny-housewarming-gifts"],
+  ["funny-hostess-gifts", "funny-wine-gifts", "funny-housewarming-gifts"],
+  ["funny-housewarming-gifts", "weird-home-decor-gifts", "optical-illusion-decor-gifts"],
+  ["funny-gifts-for-dads", "funny-gifts-for-dads-who-fish", "funny-gifts-for-men"],
+  ["funny-gifts-for-moms", "funny-gifts-for-women"],
+  ["funny-golf-gifts", "funny-sports-fan-gifts"],
+  ["cat-lover-gag-gifts", "dog-lover-gag-gifts"],
+  ["funny-book-lover-gifts", "adult-coloring-book-gifts"],
+  ["weird-bathroom-gifts", "funny-bath-gifts", "funny-poop-gifts"],
+  ["sarcastic-gifts", "funny-coffee-mugs", "funny-gifts-for-coworkers"],
+  ["funny-birthday-gag-gifts", "prank-gifts-for-friends", "gifts-for-people-who-have-everything"],
+];
+
+export function relatedGuides(guide: GiftGuideDefinition, available = guides) {
+  const topics = guideTopics.filter(group => group.includes(guide.slug));
+  const linked = new Set(guide.editorialSections?.flatMap(section => section.links?.map(link => link.slug) ?? []));
   const keywords = new Set(guide.keywords);
-  return guides
-    .filter((g) => g.slug !== guide.slug)
+  return available
+    .filter(g => g.slug !== guide.slug && !linked.has(g.slug) && topics.some(group => group.includes(g.slug)))
     .map((g) => ({
       guide: g,
       score: g.keywords.filter((k) => keywords.has(k)).length,

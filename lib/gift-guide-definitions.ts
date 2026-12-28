@@ -161,7 +161,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     h1: 'Funny gifts for coworkers',
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
     ...reviewedPicks(
-      'Shopping for office Secret Santa? Try dumpster fire sticky notes for the person who puts out fires, or a grumpy frog for the one who stays on mute.',
+      'Shopping for office Secret Santa? Pick a gift that makes your coworker laugh on Friday and earns a permanent spot on their desk by Monday.',
       [
         ['B0H2WPYYF4', 'Write “tiny favor” on the first flame.'],
         ['B0HTH2XRD5', 'For your lunch buddy. Not your direct report.'],
@@ -370,7 +370,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     h1: 'Dirty Santa gifts worth stealing',
     keywords: ['dirty santa', 'white elephant', 'holiday', 'christmas', 'party', 'exchange', 'gag'],
     ...reviewedPicks(
-      'Bring a fortune-telling pickle to settle disputed steals, or wrap a flock of toilet paper sheep. These Dirty Santa gifts come with a way to play the swap.',
+      'The best Dirty Santa gifts get stolen before the wrapping paper hits the floor. Give yours a job during the swap and see who tries to keep it.',
       [
         ['B0CYKK1167', 'Ask the pickle, “Should I steal this?” Agree in advance whether its ruling is final.'],
         ['B0CRRWZHK1', 'Put a roll on each sheep. Wrap the whole flock together.'],
@@ -649,8 +649,15 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Sports Fan Gifts',
     subtitle: 'For the person who thinks their seat on the couch affects the score.',
     h1: 'Funny sports fan gifts for people who narrate the game from the couch',
-    description: 'Find funny sports fan gifts, soccer finds, game-day gag gifts, and novelty products for competitive people.',
-    intro: 'Sports gifts are easiest when they combine team-day usefulness with a joke that lands before kickoff.',
+    ...reviewedPicks(
+      'For the fan who calls every play from the couch. Pick a game-day ritual you recognize, from the pregame snack to the postgame rant.',
+      [
+        ['B00KOQ560E', 'Pack mini marshmallows for free throws over hot chocolate.'],
+        ['B07SLSJ38C', 'Hand it over before the penalty shootout. The couch cushions have suffered enough.'],
+        ['B00Q61TFKI', 'For the league commissioner who turns every coffee break into a trade negotiation.'],
+        ['B0C5LWBWGF', 'Give every armchair referee a whistle. Only do this if you can watch the game somewhere else.'],
+      ],
+    ),
     keywords: ['sports', 'soccer', 'game', 'fan', 'dad', 'party', 'gadget', 'funny'],
   },
   {
@@ -750,8 +757,15 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Hostess Gifts',
     subtitle: 'A little thank-you for the person who let everyone into their house.',
     h1: 'Funny hostess gifts that do more than replace the wine',
-    description: 'Find funny hostess gifts, party host finds, kitchen jokes, wine-adjacent gifts, and housewarming-ready novelty products.',
-    intro: 'A good host gift should be easy to hand over, useful after the party, and strange enough to remember who brought it.',
+    ...reviewedPicks(
+      'Bring something the host can put straight on the table. Bonus points if it starts a conversation while dinner runs late.',
+      [
+        ['B09WT19P1Y', 'Bring it loaded with cheese. Let the host take the credit for the opening act.'],
+        ['B0D7MQ3MS6', 'For the host who usually supplies all the punch lines.'],
+        ['B0B5RCZ77D', 'Bring the bottle too. The rooster has already volunteered to lie down for the evening.'],
+        ['B08L1526FG', 'Park it by the appetizers and see who makes the first bee joke.'],
+      ],
+    ),
     keywords: ['host', 'hostess', 'party', 'wine', 'kitchen', 'home', 'candle', 'housewarming'],
   },
 ];

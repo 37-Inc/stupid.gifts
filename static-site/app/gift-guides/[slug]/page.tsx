@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import {
   guides,
   selectGuideProducts,
+  createGuideSelector,
   relatedGuides,
   guideSchema,
 } from "../../../lib/guides";
@@ -38,7 +39,9 @@ export default async function Guide({
   const { slug } = await params;
   const guide = guides.find((item) => item.slug === slug);
   if (!guide) notFound();
-  const products = selectGuideProducts(catalog, guide);
+  const select = createGuideSelector(catalog, Date.parse(catalog.generatedAt));
+  const products = select(guide).picks();
+  const related = relatedGuides(guide).filter(item => select(item).available);
   return (
     <main id="main" className="site-main guide-detail">
       <JsonLd data={guideSchema(guide, products)} />
@@ -122,14 +125,16 @@ export default async function Guide({
           ))}
         </section>
       )}
-      <section className="section-block">
-        <h2>Keep browsing.</h2>
-        <div className="related-guide-links">
-          {relatedGuides(guide).map((item) => (
-            <GuideLink compact key={item.slug} slug={item.slug} title={item.title} />
-          ))}
-        </div>
-      </section>
+      {related.length > 0 && (
+        <section className="section-block">
+          <h2>Keep browsing.</h2>
+          <div className="related-guide-links">
+            {related.map((item) => (
+              <GuideLink compact key={item.slug} slug={item.slug} title={item.title} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

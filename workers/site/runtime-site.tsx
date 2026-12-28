@@ -2,7 +2,7 @@ import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
-import {retailerNote} from './retailer-notes.ts';
+import {retailerNote,stockAlternative} from './retailer-notes.ts';
 import {readDetailPlan,type DetailCommon} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
@@ -15,7 +15,7 @@ import {homepageOpening,readHomepageEdition} from '../../lib/catalog/homepage-ed
 import {productTitleView,readMerchandising} from '../../lib/catalog/merchandising.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
-import {guides,createGuideSelector,guideSchema} from '../../static-site/lib/guides.ts';
+import {guides,createGuideSelector,guideSchema,relatedGuides} from '../../static-site/lib/guides.ts';
 import {createRelatedGiftSelector,type RelatedCandidates} from '../../static-site/lib/related-gifts.ts';
 import {createRelatedReader} from './related-candidates.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
@@ -218,8 +218,14 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
     props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
     description='Find Flula Borg’s weather house, Rick Glassman’s dog wig, Trisha Paytas’s raw chicken vase and the gifts Howie offered Jeff Dunham’s Walter.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
-    props.retailerNotes=p.snapshot.heldProducts.filter(h=>ids.has(h.id)).flatMap(h=>retailerNote(h,view)??[]);
-    for(const alternative of alternatives.values())ids.add(alternative);
+    const held=p.snapshot.heldProducts.filter(h=>ids.has(h.id));
+    props.retailerNotes=held.flatMap(h=>retailerNote(h,view)??[]);
+    props.pickAlternatives=Object.fromEntries(alternatives);
+    for(const item of held){
+      const alternative=stockAlternative(item,view);
+      if(alternative)props.pickAlternatives[item.id]=alternative;
+    }
+    for(const alternative of Object.values(props.pickAlternatives))ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
   }
   else if(path==='/gift-guides'){props.kind='guides';props.guides=p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle}));
@@ -227,8 +233,10 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
     if(guide){const {slug,h1,intro,pickNotes,editorialSections,faqs}=guide;
-      props.kind='guide';props.guide={slug,h1,intro,pickNotes,editorialSections,faqs};
-      props.guides=p.listedGuides.filter(g=>g.slug!==slug).slice(0,8).map(link);
+      const sections=editorialSections?.map(section=>({...section,
+        links:section.links?.filter(item=>p.guideProducts.get(item.slug)?.available)}));
+      props.kind='guide';props.guide={slug,h1,intro,pickNotes,editorialSections:sections,faqs};
+      props.guides=relatedGuides(guide,p.listedGuides).map(link);
       props.products=p.guideProducts.get(slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
@@ -242,6 +250,10 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
         props.kind='held';indexable=false;
         const note=held&&retailerNote(held,view);
         if(note)props.retailerNotes=[note];
+        else if(held){
+          const alternative=stockAlternative(held,view);
+          if(alternative)props.products=p.products.filter(product=>product.id===alternative);
+        }
         title=note?.title??'Gift currently unavailable';
         description=note?.description??'This gift is not currently available in the curated catalog.';
       }
@@ -279,10 +291,13 @@ async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptio
   }
   // An SSR read can cross a finite content deadline. Never emit that body.
   if(catalogDeadline(value.props.eligibleUntil)<=now())return json({error:'Catalog data expired'},503);
+  // Messaging clients can cache the preview beyond a supplier photo's deadline.
+  const photo=value.props.kind==='product'?persistentPublicProduct(value.props.products[0])?.imageUrl:null;
+  const preview=photo&&photo!==PHOTO_PLACEHOLDER?new URL(photo,ORIGIN).href:og&&ORIGIN+og;
   const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
     '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
     '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+
-    (og?'<meta property="og:image" content="'+escape(ORIGIN+og)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(ORIGIN+og)+'">':'')+
+    (preview?'<meta property="og:image" content="'+escape(preview)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(preview)+'">':'')+
     '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="'+escape(options.cssPath)+'">'+(value.schema?'<script type="application/ld+json">'+safeJson(value.schema)+'</script>':'')+
     (production&&url.pathname==='/'?'<meta name="msvalidate.01" content="28C91015AE6413474F5D0ADD50655CC5" />':'')+
     '</head><body><div id="runtime-app">'+html+'</div><script id="runtime-props" type="application/json">'+safeJson(value.props)+'</script><script type="module" src="'+escape(options.clientPath)+'"></script></body></html>';

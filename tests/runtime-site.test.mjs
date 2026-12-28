@@ -107,6 +107,8 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   assert.equal(fast.headers.get('X-Catalog-Revision'),catalogRevision);
   const check=(time=at)=>readDetailPlan(db,base.slug,()=>time);
   const html=await fast.text();
+  assert.ok(html.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'),
+    'Expiring supplier photos and placeholders must stay out of social previews');
   const {props}=await check();
   assert.deepEqual(props.photoSlots,[base,...props.related].map(p=>p.id));
   assert.ok(props.photoSlots.length<=4);
@@ -151,6 +153,22 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   await db.prepare('UPDATE catalog_runtime_head SET version=version-1').run();
   await db.prepare("UPDATE catalog_public_bodies SET public_display_json=json_set(public_display_json,'$.title','Other') WHERE public_id=?").bind(base.publicId).run();
   assert.equal(await check(),undefined);
+});
+
+test('gift previews use the cleared photo, a clean canonical and no fallback from a related gift',async t=>{
+  const f=await runtimeFixture(t),[gift,other]=f.products;
+  gift.imageUrl='https://images.example.org/desk.jpg?w=700&h=700';
+  await f.publish();
+  const path='/gifts/'+gift.slug;
+  const html=await (await f.request(path+'?utm_source=gift_share&utm_medium=referral')).text();
+  for(const meta of ['property="og:image"','name="twitter:image"'])
+    assert.ok(html.includes(meta+' content="https://images.example.org/desk.jpg?w=700&amp;h=700"'));
+  assert.ok(html.includes('property="og:url" content="https://stupid.gifts'+path+'"'));
+  assert.ok(html.includes('rel="canonical" href="https://stupid.gifts'+path+'"'));
+  for(const url of ['/gifts/'+other.slug,'/gifts/held-offline']){
+    const body=await (await f.request(url)).text();
+    assert.ok(body.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'));
+  }
 });
 
 test('data-independent app builds without catalog paths or ambient credentials and renders a real SSR catalog',async t=>{
@@ -204,7 +222,10 @@ test('runtime props limit guides and photo slots to what each route can display,
   assert.deepEqual(random.photoSlots,slots(pool.products));
   assert.deepEqual(random.guides,[]);
   const guide=await read('/gift-guides/novelty-desk-toys');
-  assert.deepEqual(guide.guides,links.filter(g=>g.slug!==guide.guide.slug).slice(0,8));
+  assert.deepEqual(guide.guides,[
+    {slug:'funny-gifts-for-bosses',title:'Funny Gifts for Bosses'},
+    {slug:'funny-retirement-gifts',title:'Funny Retirement Gifts'},
+  ]);
   assert.equal(guide.guide.keywords,undefined);
   assert.deepEqual(guide.photoSlots,slots(guide.products));
   assert.ok(guide.products.length>24);
@@ -300,7 +321,9 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   const [briefcase]=icons(directory,office);
   assert.ok(briefcase);
   assert.deepEqual(icons(home,office),[briefcase]);
-  assert.deepEqual(icons(elephant,office),[briefcase,briefcase]); // editorial and related links
+  assert.deepEqual(icons(elephant,office),[briefcase]); // already linked in the editorial
+  assert.doesNotMatch(elephant,/href="\/gift-guides\/secret-santa-gag-gifts"/); // no live pick
+  assert.match(elephant,/href="\/gift-guides\/funny-christmas-gifts"/);
   assert.match(directory,/Funny Gifts for Coworkers<small>[^<]+<\/small>/);
   const [microphone]=icons(directory,'/howies-picks');
   assert.ok(microphone&&microphone!==briefcase);
@@ -309,6 +332,23 @@ test('guide directory pairs short subtitles with the same topic icons used acros
   assert.match(adult,/href="\/gift-guides\/white-elephant-gifts"/);
   assert.match(adult,/<em>Wrap it with a very short pencil\.<\/em>/);
   assert.doesNotMatch(elephant,/How to Grow Your Pencil/);
+});
+
+test('guide recommendations follow the topic and available picks',async t=>{
+  const f=await runtimeFixture(t);
+  f.products[0].title='Funny golf ball';
+  const id='B00KOQ560E';
+  Object.assign(f.products[1],{id,title:'Basketball mug',affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+  f.products[2].title='Hostess makeup bag';
+  f.products[3].title='Game day shirt';
+  f.head.version++;await f.publish();
+  const html=async slug=>(await f.request('/gift-guides/'+slug)).text();
+  const sports=await html('funny-sports-fan-gifts');
+  assert.match(sports,/<em>Pack mini marshmallows/);
+  assert.doesNotMatch(sports,/Game day shirt|<em>[^<]*penalty shootout/);
+  assert.deepEqual([...sports.matchAll(/href="\/gift-guides\/([^"]+)"/g)].map(m=>m[1]),['funny-golf-gifts']);
+  assert.match(await html('funny-golf-gifts'),/href="\/gift-guides\/funny-sports-fan-gifts"/);
+  assert.doesNotMatch(await html('funny-hostess-gifts'),/Hostess makeup bag|Keep browsing\./);
 });
 
 test('White Elephant copy stands alone when a pick is missing and its note returns with the gift',async t=>{
@@ -334,6 +374,7 @@ test('coworker guide renders search metadata and guide-only notes alongside shar
   const card=page.match(/<article class="product-card\b[\s\S]*?<\/article>/)?.[0];
   assert.ok(card);
   assert.match(page,/<title>Funny Gifts for Coworkers and Office Secret Santa — Stupid Gifts<\/title>/);
+  assert.doesNotMatch(page,/grumpy frog|<em>Let the frog/i);
   assert.match(page,/<h1>Funny gifts for coworkers<\/h1>/);
   assert.match(page,/<meta name="description" content="Shopping for office Secret Santa\? [^"]+">/);
   assert.ok(page.includes('<link rel="canonical" href="https://stupid.gifts'+office+'">'));
@@ -342,6 +383,54 @@ test('coworker guide renders search metadata and guide-only notes alongside shar
   assert.match(card,/<em>Write “tiny favor” on the first flame\.<\/em>/);
   assert.doesNotMatch(page,/<em>For your lunch buddy/);
   assert.doesNotMatch(await (await f.request('/gifts/'+product.slug)).text(),/tiny favor/);
+});
+
+test('stock holds suggest listed alternatives and preserve the original episode credit',async t=>{
+  const f=await runtimeFixture(t),held=f.data.snapshot.heldProducts[0];
+  const publish=async()=>{f.head.version++;f.time.now+=6000;await f.publish();};
+  const trisha=async()=>(await(await f.request('/howies-picks')).text()).split('<section id="trisha-paytas"')[1].split('</section>')[0];
+  const alternative=f.products[0];
+  for(const [original,id,title] of [
+    ['B0CYKK1167','B0C2N6XDM1','Yodeling pickle'],
+    ['B0FR5J39PR','B0CM96VWY6','Reading frog'],
+    ['B0G9M9XPSX','B0CTN3S2XK','Popcorn bucket vase'],
+  ]){
+    held.id=original;
+    Object.assign(alternative,{id,title,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+    await publish();
+    const response=await f.request(held.path),html=await response.text();
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('X-Robots-Tag'),/noindex/);
+    assert.match(html,/Gift currently unavailable/);
+    assert.ok(html.includes('href="/gifts/'+alternative.slug+'" aria-label="Alternative: '+title+'"'));
+    assert.doesNotMatch(html,/data-analytics-outbound|application\/ld\+json|Check price on/);
+  }
+  const fallback=await trisha();
+  assert.match(fallback,/she wanted the raw chicken vase/);
+  assert.match(fallback,/aria-label="Alternative: Popcorn bucket vase"/);
+  assert.doesNotMatch(await(await f.request('/gifts/'+alternative.slug)).text(),/howies-picks#trisha-paytas/);
+  const absent=async()=>{
+    await publish();
+    assert.doesNotMatch(await(await f.request(held.path)).text(),/Alternative:|gift_alternative/);
+    assert.match(await trisha(),/Raw chicken vase.*Not currently listed/s);
+  };
+  held.reason='editorial_hold';
+  await absent();
+  held.reason='unavailable';
+  for(const p of [held,alternative]){
+    f.collections.push({name:'/products/'+p.publicId,revision:1,payload_json:'{"visibility":"unlisted"}'});
+    await absent();
+    f.collections.pop();
+  }
+  f.data.snapshot.heldProducts=[];
+  f.products.push({...f.products[1],id:held.id,publicId:held.publicId,slug:held.slug,title:'Raw chicken vase',
+    affiliateUrl:'https://www.amazon.com/dp/'+held.id+'?tag=goose-gifts-37-20'});
+  f.data.productOrder.push(held.publicId);
+  await publish();
+  assert.match(await(await f.request(held.path)).text(),/Check price on/);
+  const restored=await trisha();
+  assert.match(restored,/aria-label="Raw chicken vase"/);
+  assert.doesNotMatch(restored,/Alternative:/);
 });
 
 test('the weather house has an independent retailer only during a stock hold',async t=>{
@@ -497,6 +586,7 @@ test('a curated guide resolves only available picks in editorial order and agree
   f.head.version++;await f.publish();f.time.now+=6000;
   const populated=await getGuide();
   assert.deepEqual(populated.products.map(p=>p.id),[pickle.id,crab.id]);
+  assert.match(populated.html,/<em>Ask the pickle/);
   assert.match(populated.html,/<meta name="robots" content="index, follow"/);
   assert.equal((populated.html.match(/data-analytics-context="gift_guide:dirty-santa-gifts"/g)??[]).length,2);
   assert.equal(populated.response.headers.get('X-Robots-Tag'),null);
@@ -513,7 +603,9 @@ test('a curated guide resolves only available picks in editorial order and agree
 
   f.collections.push({name:'/products/'+pickle.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
   f.head.version++;f.time.now+=6000;
-  assert.deepEqual((await getGuide()).products.map(p=>p.id),[crab.id]);
+  const withoutPickle=await getGuide();
+  assert.deepEqual(withoutPickle.products.map(p=>p.id),[crab.id]);
+  assert.doesNotMatch(withoutPickle.html,/fortune-telling pickle|<em>Ask the pickle/i);
   f.collections.push({name:'/products/'+crab.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
   f.head.version++;f.time.now+=6000;
   const unavailable=await getGuide();
