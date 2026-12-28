@@ -38,6 +38,7 @@ const paths = {
   dice: "M4 3h16v18H4z M8 7h.01 M16 7h.01 M12 12h.01 M8 17h.01 M16 17h.01",
   chevron: "m9 5 7 7-7 7",
   arrow: "M4 12h16 M14 6l6 6-6 6",
+  share: "M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3",
   external: "M7 17 17 7 M7 7h10v10",
 } as const;
 

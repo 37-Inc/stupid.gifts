@@ -5,6 +5,7 @@ import type { CatalogCard } from "../lib/card-shard";
 import { fetchCardShard } from "../lib/card-shard";
 import { eligiblePool, initialRandomIndex, nextRandomIndex } from "../lib/selection";
 import { ProductCard } from "./ProductCard";
+import { ShareGift } from "./ShareGift";
 import { Icon } from "./Icon";
 import { captureRenderedLists, captureStaticRandomSpin } from "../lib/analytics";
 import { catalogDeadline } from "../../lib/catalog/display";
@@ -155,6 +156,7 @@ export function RandomSelection({
             <Icon name="dice" />
             {loading ? "Choosing another…" : "Show me another gift"}
           </button>
+          {!product.illustrative && <ShareGift key={product.slug} gift={product} />}
         </>
       ) : (
         <div className="empty-state">

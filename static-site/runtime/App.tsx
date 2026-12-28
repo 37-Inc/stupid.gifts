@@ -7,6 +7,7 @@ import type {GiftGuideDefinition} from '../../lib/gift-guide-definitions.ts';
 import {privacyPolicySections,privacyPolicyIntro,privacyPolicyUpdated} from '../../lib/privacy-policy.ts';
 import {PUBLIC_CONTACT_EMAIL} from '../../lib/site.ts';
 import {ProductCard} from '../components/ProductCard.tsx';
+import {ShareGift} from '../components/ShareGift.tsx';
 import {GiftBackLink} from '../components/GiftBackLink.tsx';
 import {GiftName} from '../components/GiftName.tsx';
 import {alternatives,episodes} from '../lib/howies-picks.ts';
@@ -110,6 +111,7 @@ function Detail({product,related=[],guides}:{product:PublicCatalogProduct;relate
         data-analytics-expiry={product.eligibleUntil??undefined} data-analytics-permanent={product.eligibleUntil===null?'':undefined}>
         <a data-analytics-outbound="" href={product.affiliateUrl} target="_blank" rel="sponsored noopener noreferrer" className="button">Check price on {retailer}<Icon name="external"/><span className="sr-only"> (opens in a new tab)</span></a>
         <p className="quiet">We may earn a commission if you buy.</p></div>
+      <ShareGift gift={product}/>
       {product.editorialWriteup&&<details className="editorial"><summary>More about this gift</summary>{product.editorialWriteup.split(/\n\s*\n/).map((p,i)=><p key={i}>{p}</p>)}</details>}
     </div></article>
     <FeaturedIn id={product.id} guides={guides}/>

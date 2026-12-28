@@ -593,6 +593,27 @@ a.product-art:hover img {
   background: #9a3412;
   border-color: #9a3412;
 }
+.gift-share .text-action {
+  margin-top: 4px;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.gift-share .text-action:hover {
+  color: var(--accent);
+}
+.gift-share .quiet:not(:empty) {
+  margin-left: 12px;
+}
+.gift-share input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
 .editorial-intro {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -1160,6 +1181,7 @@ body:has(.presentation-main) > .preview-notice {
     white-space: normal;
     text-align: center;
   }
+  .detail-copy .gift-share,
   #gift-retailer-primary .quiet {
     text-align: center;
   }
