@@ -15,7 +15,7 @@ import {homepageOpening,readHomepageEdition} from '../../lib/catalog/homepage-ed
 import {productTitleView,readMerchandising} from '../../lib/catalog/merchandising.ts';
 import {canonicalJson} from '../../lib/catalog/canonical-json.ts';
 import {projectCard} from '../../static-site/lib/card-shard.ts';
-import {guides,createGuideSelector,guideSchema} from '../../static-site/lib/guides.ts';
+import {guides,createGuideSelector,guideSchema,relatedGuides} from '../../static-site/lib/guides.ts';
 import {createRelatedGiftSelector,type RelatedCandidates} from '../../static-site/lib/related-gifts.ts';
 import {createRelatedReader} from './related-candidates.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
@@ -227,8 +227,10 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   else if(path==='/privacy'){props.kind='privacy';title='Privacy Policy';description='How Stupid Gifts handles information and affiliate links.';}
   else if(path.startsWith('/gift-guides/')){const guide=guides.find(g=>path==='/gift-guides/'+g.slug);
     if(guide){const {slug,h1,intro,pickNotes,editorialSections,faqs}=guide;
-      props.kind='guide';props.guide={slug,h1,intro,pickNotes,editorialSections,faqs};
-      props.guides=p.listedGuides.filter(g=>g.slug!==slug).slice(0,8).map(link);
+      const sections=editorialSections?.map(section=>({...section,
+        links:section.links?.filter(item=>p.guideProducts.get(item.slug)?.available)}));
+      props.kind='guide';props.guide={slug,h1,intro,pickNotes,editorialSections:sections,faqs};
+      props.guides=relatedGuides(guide,p.listedGuides).map(link);
       props.products=p.guideProducts.get(slug)?.picks()??[];title=guide.metadataTitle??guide.title;description=intro;
       indexable=props.products.length>0;schema=guideSchema(guide,props.products);}}
   else if(path.startsWith('/gifts/')){const product=p.bySlug.get(path.slice(7));
