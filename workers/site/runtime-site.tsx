@@ -279,10 +279,13 @@ async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptio
   }
   // An SSR read can cross a finite content deadline. Never emit that body.
   if(catalogDeadline(value.props.eligibleUntil)<=now())return json({error:'Catalog data expired'},503);
+  // Messaging clients can cache the preview beyond a supplier photo's deadline.
+  const photo=value.props.kind==='product'?persistentPublicProduct(value.props.products[0])?.imageUrl:null;
+  const preview=photo&&photo!==PHOTO_PLACEHOLDER?new URL(photo,ORIGIN).href:og&&ORIGIN+og;
   const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
     '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
     '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+
-    (og?'<meta property="og:image" content="'+escape(ORIGIN+og)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(ORIGIN+og)+'">':'')+
+    (preview?'<meta property="og:image" content="'+escape(preview)+'"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="'+escape(preview)+'">':'')+
     '<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="'+escape(options.cssPath)+'">'+(value.schema?'<script type="application/ld+json">'+safeJson(value.schema)+'</script>':'')+
     (production&&url.pathname==='/'?'<meta name="msvalidate.01" content="28C91015AE6413474F5D0ADD50655CC5" />':'')+
     '</head><body><div id="runtime-app">'+html+'</div><script id="runtime-props" type="application/json">'+safeJson(value.props)+'</script><script type="module" src="'+escape(options.clientPath)+'"></script></body></html>';

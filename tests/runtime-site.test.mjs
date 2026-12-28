@@ -107,6 +107,8 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   assert.equal(fast.headers.get('X-Catalog-Revision'),catalogRevision);
   const check=(time=at)=>readDetailPlan(db,base.slug,()=>time);
   const html=await fast.text();
+  assert.ok(html.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'),
+    'Expiring supplier photos and placeholders must stay out of social previews');
   const {props}=await check();
   assert.deepEqual(props.photoSlots,[base,...props.related].map(p=>p.id));
   assert.ok(props.photoSlots.length<=4);
@@ -151,6 +153,22 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
   await db.prepare('UPDATE catalog_runtime_head SET version=version-1').run();
   await db.prepare("UPDATE catalog_public_bodies SET public_display_json=json_set(public_display_json,'$.title','Other') WHERE public_id=?").bind(base.publicId).run();
   assert.equal(await check(),undefined);
+});
+
+test('gift previews use the cleared photo, a clean canonical and no fallback from a related gift',async t=>{
+  const f=await runtimeFixture(t),[gift,other]=f.products;
+  gift.imageUrl='https://images.example.org/desk.jpg?w=700&h=700';
+  await f.publish();
+  const path='/gifts/'+gift.slug;
+  const html=await (await f.request(path+'?utm_source=gift_share&utm_medium=referral')).text();
+  for(const meta of ['property="og:image"','name="twitter:image"'])
+    assert.ok(html.includes(meta+' content="https://images.example.org/desk.jpg?w=700&amp;h=700"'));
+  assert.ok(html.includes('property="og:url" content="https://stupid.gifts'+path+'"'));
+  assert.ok(html.includes('rel="canonical" href="https://stupid.gifts'+path+'"'));
+  for(const url of ['/gifts/'+other.slug,'/gifts/held-offline']){
+    const body=await (await f.request(url)).text();
+    assert.ok(body.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'));
+  }
 });
 
 test('data-independent app builds without catalog paths or ambient credentials and renders a real SSR catalog',async t=>{
