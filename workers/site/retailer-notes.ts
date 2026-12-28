@@ -14,11 +14,26 @@ const notes = new Map([
   }],
 ]);
 
-export function retailerNote(held: SafeHeldProduct, view: RuntimeCatalogView) {
-  if (held.reason !== 'unavailable') return;
+// Only suggest a different gift when the original is on a stock hold.
+const substitutions = new Map([
+  ['B0G9M9XPSX', 'B0CTN3S2XK'], // Raw chicken vase → popcorn bucket vase
+  ['B0CYKK1167', 'B0C2N6XDM1'], // Fortune-telling pickle → yodeling pickle
+  ['B0FR5J39PR', 'B0CM96VWY6'], // Grumpy frog → reading frog
+]);
+
+function stockHold(held: SafeHeldProduct, view: RuntimeCatalogView) {
+  if (held.reason !== 'unavailable') return false;
   // A staff unlisting can arrive while the supplier hold is already in place.
   const edit = view.collections['/products/' + held.publicId]?.payload;
-  if (edit && typeof edit === 'object' && 'visibility' in edit && edit.visibility === 'unlisted') return;
+  return !(edit && typeof edit === 'object' && 'visibility' in edit && edit.visibility === 'unlisted');
+}
+
+export function stockAlternative(held: SafeHeldProduct, view: RuntimeCatalogView) {
+  if (stockHold(held, view)) return substitutions.get(held.id);
+}
+
+export function retailerNote(held: SafeHeldProduct, view: RuntimeCatalogView) {
+  if (!stockHold(held, view)) return;
   const note = notes.get(held.id);
   if (note?.slug === held.slug) return {id: held.id, ...note};
 }

@@ -2,7 +2,7 @@ import {RuntimeApp} from '../../static-site/runtime/App.tsx';
 import {alternatives,episodes} from '../../static-site/lib/howies-picks.ts';
 import type {RuntimePageProps} from '../../static-site/runtime/App.tsx';
 import {createRuntimeCatalogReader} from './runtime-data.ts';
-import {retailerNote} from './retailer-notes.ts';
+import {retailerNote,stockAlternative} from './retailer-notes.ts';
 import {readDetailPlan,type DetailCommon} from './detail-plan.ts';
 import type {RuntimeCatalogEnv,RuntimeCatalogView,RuntimeContext} from './runtime-data.ts';
 import {runtimeDigest,runtimeAssetKey} from '../../lib/catalog/runtime-catalog.ts';
@@ -218,8 +218,14 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
     props.kind='picks';title='Howie’s Picks: Gifts from Howie Mandel Does Stuff';
     description='Find Flula Borg’s weather house, Rick Glassman’s dog wig, Trisha Paytas’s raw chicken vase and the gifts Howie offered Jeff Dunham’s Walter.';
     const ids=new Set<string>(episodes.flatMap(e=>e.gifts.map(([id])=>id)));
-    props.retailerNotes=p.snapshot.heldProducts.filter(h=>ids.has(h.id)).flatMap(h=>retailerNote(h,view)??[]);
-    for(const alternative of alternatives.values())ids.add(alternative);
+    const held=p.snapshot.heldProducts.filter(h=>ids.has(h.id));
+    props.retailerNotes=held.flatMap(h=>retailerNote(h,view)??[]);
+    props.pickAlternatives=Object.fromEntries(alternatives);
+    for(const item of held){
+      const alternative=stockAlternative(item,view);
+      if(alternative)props.pickAlternatives[item.id]=alternative;
+    }
+    for(const alternative of Object.values(props.pickAlternatives))ids.add(alternative);
     props.products=p.products.filter(product=>ids.has(product.id));
   }
   else if(path==='/gift-guides'){props.kind='guides';props.guides=p.listedGuides.map(({slug,title,subtitle})=>({slug,title,subtitle}));
@@ -242,6 +248,10 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
         props.kind='held';indexable=false;
         const note=held&&retailerNote(held,view);
         if(note)props.retailerNotes=[note];
+        else if(held){
+          const alternative=stockAlternative(held,view);
+          if(alternative)props.products=p.products.filter(product=>product.id===alternative);
+        }
         title=note?.title??'Gift currently unavailable';
         description=note?.description??'This gift is not currently available in the curated catalog.';
       }

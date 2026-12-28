@@ -334,6 +334,7 @@ test('coworker guide renders search metadata and guide-only notes alongside shar
   const card=page.match(/<article class="product-card\b[\s\S]*?<\/article>/)?.[0];
   assert.ok(card);
   assert.match(page,/<title>Funny Gifts for Coworkers and Office Secret Santa — Stupid Gifts<\/title>/);
+  assert.doesNotMatch(page,/grumpy frog|<em>Let the frog/i);
   assert.match(page,/<h1>Funny gifts for coworkers<\/h1>/);
   assert.match(page,/<meta name="description" content="Shopping for office Secret Santa\? [^"]+">/);
   assert.ok(page.includes('<link rel="canonical" href="https://stupid.gifts'+office+'">'));
@@ -342,6 +343,54 @@ test('coworker guide renders search metadata and guide-only notes alongside shar
   assert.match(card,/<em>Write “tiny favor” on the first flame\.<\/em>/);
   assert.doesNotMatch(page,/<em>For your lunch buddy/);
   assert.doesNotMatch(await (await f.request('/gifts/'+product.slug)).text(),/tiny favor/);
+});
+
+test('stock holds suggest listed alternatives and preserve the original episode credit',async t=>{
+  const f=await runtimeFixture(t),held=f.data.snapshot.heldProducts[0];
+  const publish=async()=>{f.head.version++;f.time.now+=6000;await f.publish();};
+  const trisha=async()=>(await(await f.request('/howies-picks')).text()).split('<section id="trisha-paytas"')[1].split('</section>')[0];
+  const alternative=f.products[0];
+  for(const [original,id,title] of [
+    ['B0CYKK1167','B0C2N6XDM1','Yodeling pickle'],
+    ['B0FR5J39PR','B0CM96VWY6','Reading frog'],
+    ['B0G9M9XPSX','B0CTN3S2XK','Popcorn bucket vase'],
+  ]){
+    held.id=original;
+    Object.assign(alternative,{id,title,affiliateUrl:'https://www.amazon.com/dp/'+id+'?tag=goose-gifts-37-20'});
+    await publish();
+    const response=await f.request(held.path),html=await response.text();
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('X-Robots-Tag'),/noindex/);
+    assert.match(html,/Gift currently unavailable/);
+    assert.ok(html.includes('href="/gifts/'+alternative.slug+'" aria-label="Alternative: '+title+'"'));
+    assert.doesNotMatch(html,/data-analytics-outbound|application\/ld\+json|Check price on/);
+  }
+  const fallback=await trisha();
+  assert.match(fallback,/she wanted the raw chicken vase/);
+  assert.match(fallback,/aria-label="Alternative: Popcorn bucket vase"/);
+  assert.doesNotMatch(await(await f.request('/gifts/'+alternative.slug)).text(),/howies-picks#trisha-paytas/);
+  const absent=async()=>{
+    await publish();
+    assert.doesNotMatch(await(await f.request(held.path)).text(),/Alternative:|gift_alternative/);
+    assert.match(await trisha(),/Raw chicken vase.*Not currently listed/s);
+  };
+  held.reason='editorial_hold';
+  await absent();
+  held.reason='unavailable';
+  for(const p of [held,alternative]){
+    f.collections.push({name:'/products/'+p.publicId,revision:1,payload_json:'{"visibility":"unlisted"}'});
+    await absent();
+    f.collections.pop();
+  }
+  f.data.snapshot.heldProducts=[];
+  f.products.push({...f.products[1],id:held.id,publicId:held.publicId,slug:held.slug,title:'Raw chicken vase',
+    affiliateUrl:'https://www.amazon.com/dp/'+held.id+'?tag=goose-gifts-37-20'});
+  f.data.productOrder.push(held.publicId);
+  await publish();
+  assert.match(await(await f.request(held.path)).text(),/Check price on/);
+  const restored=await trisha();
+  assert.match(restored,/aria-label="Raw chicken vase"/);
+  assert.doesNotMatch(restored,/Alternative:/);
 });
 
 test('the weather house has an independent retailer only during a stock hold',async t=>{
@@ -497,6 +546,7 @@ test('a curated guide resolves only available picks in editorial order and agree
   f.head.version++;await f.publish();f.time.now+=6000;
   const populated=await getGuide();
   assert.deepEqual(populated.products.map(p=>p.id),[pickle.id,crab.id]);
+  assert.match(populated.html,/<em>Ask the pickle/);
   assert.match(populated.html,/<meta name="robots" content="index, follow"/);
   assert.equal((populated.html.match(/data-analytics-context="gift_guide:dirty-santa-gifts"/g)??[]).length,2);
   assert.equal(populated.response.headers.get('X-Robots-Tag'),null);
@@ -513,7 +563,9 @@ test('a curated guide resolves only available picks in editorial order and agree
 
   f.collections.push({name:'/products/'+pickle.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
   f.head.version++;f.time.now+=6000;
-  assert.deepEqual((await getGuide()).products.map(p=>p.id),[crab.id]);
+  const withoutPickle=await getGuide();
+  assert.deepEqual(withoutPickle.products.map(p=>p.id),[crab.id]);
+  assert.doesNotMatch(withoutPickle.html,/fortune-telling pickle|<em>Ask the pickle/i);
   f.collections.push({name:'/products/'+crab.publicId,revision:1,payload_json:JSON.stringify({visibility:'unlisted'})});
   f.head.version++;f.time.now+=6000;
   const unavailable=await getGuide();

@@ -161,7 +161,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     h1: 'Funny gifts for coworkers',
     keywords: ['coworker', 'office', 'desk', 'boss', 'meeting', 'work', 'safe'],
     ...reviewedPicks(
-      'Shopping for office Secret Santa? Try dumpster fire sticky notes for the person who puts out fires, or a grumpy frog for the one who stays on mute.',
+      'Shopping for office Secret Santa? Pick a gift that makes your coworker laugh on Friday and earns a permanent spot on their desk by Monday.',
       [
         ['B0H2WPYYF4', 'Write “tiny favor” on the first flame.'],
         ['B0HTH2XRD5', 'For your lunch buddy. Not your direct report.'],
@@ -370,7 +370,7 @@ export const giftGuides: GiftGuideDefinition[] = [
     h1: 'Dirty Santa gifts worth stealing',
     keywords: ['dirty santa', 'white elephant', 'holiday', 'christmas', 'party', 'exchange', 'gag'],
     ...reviewedPicks(
-      'Bring a fortune-telling pickle to settle disputed steals, or wrap a flock of toilet paper sheep. These Dirty Santa gifts come with a way to play the swap.',
+      'The best Dirty Santa gifts get stolen before the wrapping paper hits the floor. Give yours a job during the swap and see who tries to keep it.',
       [
         ['B0CYKK1167', 'Ask the pickle, “Should I steal this?” Agree in advance whether its ruling is final.'],
         ['B0CRRWZHK1', 'Put a roll on each sheep. Wrap the whole flock together.'],

@@ -9,7 +9,7 @@ import {PUBLIC_CONTACT_EMAIL} from '../../lib/site.ts';
 import {ProductCard} from '../components/ProductCard.tsx';
 import {GiftBackLink} from '../components/GiftBackLink.tsx';
 import {GiftName} from '../components/GiftName.tsx';
-import {alternatives,episodes} from '../lib/howies-picks.ts';
+import {episodes} from '../lib/howies-picks.ts';
 import {CatalogPhotos,CatalogImage,CatalogDescription,CatalogDisclosure} from '../components/CatalogPhotos.tsx';
 import {Search} from '../components/Search.tsx';
 import {CatalogFeed} from '../components/CatalogFeed.tsx';
@@ -32,6 +32,7 @@ export interface RuntimePageProps {
   photoIndex:string|null;photoSlots:string[];initialPhotoIndex?:PhotoIndex;
   initialShowPhotos?:Record<string,CatalogPhoto>;eligibleUntil:string|null;
   retailerNotes?:RetailerNote[];
+  pickAlternatives?:Record<string,string>;
 }
 function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean}){
   return <>{analytics&&<StaticAnalytics/>}<a className="skip-link" href="#main">Skip to content</a>
@@ -53,7 +54,7 @@ function episodeTime(seconds:number){
   const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
   return (hours?hours+':'+String(minutes).padStart(2,'0'):minutes)+':'+String(seconds%60).padStart(2,'0');
 }
-function HowiesPicks({products,retailerNotes}:Pick<RuntimePageProps,'products'|'retailerNotes'>){
+function HowiesPicks({products,retailerNotes,pickAlternatives}:Pick<RuntimePageProps,'products'|'retailerNotes'|'pickAlternatives'>){
   return <><a className="back-link" href="/gift-guides">← Gift guides</a>
   <div className="page-heading"><p className="eyebrow"><GuideIcon slug="howies-picks"/>Howie Mandel Does Stuff</p>
     <h1>Howie’s Picks</h1><p>Find the gifts from the podcast, see what each guest wanted, or skip straight to the joke.</p>
@@ -71,7 +72,7 @@ function HowiesPicks({products,retailerNotes}:Pick<RuntimePageProps,'products'|'
       if(!original&&note)return <p key={id} className="quiet">
         <a href={'/gifts/'+note.slug} className="text-action">{name} · {note.model}<Icon name="arrow"/></a>
       </p>;
-      const product=original??products.find(p=>p.id===alternatives.get(id));
+      const product=original??products.find(p=>p.id===pickAlternatives?.[id]);
       if(!product)return <p key={id} className="quiet">{name} · Not currently listed</p>;
       return <ProductCard key={id} product={product} context={'howies-picks:'+e.anchor}
         displayName={original?name:'Alternative: '+shortProductName(product.title)}/>;
@@ -144,11 +145,16 @@ export function RuntimeApp(props:RuntimePageProps){
   else if(props.kind==='guides')content=<><div className="page-heading"><p className="eyebrow">Gift guides</p><h1>Find the right kind of stupid.</h1></div>
     <div className="guide-links"><GuideLink slug="howies-picks" title="Howie’s Picks" subtitle="See what Howie offered his guests and jump straight to the joke."/>
       {props.guides.map(g=><GuideLink key={g.slug} {...g}/>)}</div></>;
-  else if(props.kind==='picks')content=<HowiesPicks products={props.products} retailerNotes={props.retailerNotes}/>;
+  else if(props.kind==='picks')content=<HowiesPicks {...props}/>;
   else if(props.kind==='privacy')content=<div className="prose"><h1>Privacy Policy</h1><p className="quiet">Last updated {privacyPolicyUpdated}</p><p>{privacyPolicyIntro.replaceAll('goose.gifts','stupid.gifts')}</p>
     {privacyPolicySections.map(s=><section key={s.title}><h2>{s.title}</h2>{s.body.map(p=><p key={p}>{p.replaceAll('goose.gifts','stupid.gifts')}</p>)}</section>)}</div>;
   else if(props.kind==='howie')content=<div className="page-heading"><h1>From the show</h1><a className="button" href="/howies-picks"><GuideIcon slug="howies-picks"/>See Howie’s Picks</a></div>;
-  else content=<div className="page-heading"><h1>{props.kind==='held'?'Gift currently unavailable.':'That gift wandered off.'}</h1><p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p><a className="button" href="/">Browse all gifts</a></div>;
+  else content=<div className="page-heading">
+    <h1>{props.kind==='held'?'Gift currently unavailable.':'That gift wandered off.'}</h1>
+    {props.kind==='held'&&props.products[0]
+      ?<ProductCard product={props.products[0]} context="gift_alternative" displayName={'Alternative: '+shortProductName(props.products[0].title)}/>
+      :<p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p>}
+    <a className="button" href="/">Browse all gifts</a></div>;
   return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
     initialPhotos={props.initialShowPhotos} editorialDisclosures={props.disclosures}>
     <Expiry until={props.eligibleUntil}><main id="main" className={`site-main${props.kind==='guide'?' guide-detail':''}`}>{content}</main></Expiry></CatalogPhotos></Chrome>;
