@@ -182,7 +182,10 @@ test('data-independent app builds without catalog paths or ambient credentials a
   assert.match(html,/<title>Gag Gifts, Pranks &amp; White Elephant Ideas — Stupid Gifts<\/title>/);
   assert.match(html,/<meta name="description" content="Browse funny gifts for friends and coworkers/);
   assert.match(html,/<h1>Stupid gifts\. <span>Excellent taste\.<\/span><\/h1>/);
-  assert.match(await (await f.request('/page/2')).text(),/<title>Browse gifts · Page 2 — Stupid Gifts<\/title>/);
+  assert.match(html,/<a href="\/gift-guides">Gift guides<\/a><a href="\/#catalog-search" class="nav-search nav-secondary">Search/);
+  const second=await (await f.request('/page/2')).text();
+  assert.match(second,/<title>Browse gifts · Page 2 — Stupid Gifts<\/title>/);
+  assert.match(second,/<a href="\/#catalog-search" class="nav-search">Search/);
   assert.match(html,/<meta name="msvalidate\.01" content="28C91015AE6413474F5D0ADD50655CC5" \/><\/head>/);
   assert.equal((html.match(/data-analytics-card=""/g)??[]).length,24);assert.match(html,/runtime-props/);assert.match(html,/rel="canonical" href="https:\/\/stupid.gifts\/"/);
   assert.match(html,/application\/ld\+json/);assert.equal(response.headers.get('Cache-Control'),'no-store');
