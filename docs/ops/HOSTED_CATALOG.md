@@ -288,8 +288,20 @@ rotation; all hot/due-photo work, current unavailable rechecks and unresolved
 negative labels are additional priority work. Supplier requests use exact chunks
 of ten. One hundred is not a business quota.
 
-Daily discovery combines the finite ordinary-theme cohort, optional repeated
-zero/sparse search topics, and a small saved campaign-lead observation batch.
+Daily discovery keeps six supplier batches and up to 18 visual reviews.
+Campaign leads and up to two gap searches share those batches with the
+ordinary rotation. Alternate which end of the rotation yields each week
+so all 42 regular themes get a turn within two weeks.
+
+A word from the published catalog or a guide can qualify after two searches
+with at most three results and no selection over seven complete UTC days.
+At least one must be from yesterday. D1 returns vocabulary positions only.
+Supplier searches use catalog vocabulary, keeping shopper phrases private.
+Skip words already covered by more than three listed titles. If a slot is
+free, rotate one guide with at most three matching titles, skipping curated
+lineups. If the optional demand read fails, ordinary discovery continues.
+Check the next normal morning's admissions against accepted membership.
+
 Deduplicate all identities before visual admission. Only admitted candidates get
 short-copy drafting/review and one embedding; no mandatory article. Saved model
 and supplier stages are not refetched on restart. Publication membership is the

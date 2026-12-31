@@ -1,6 +1,6 @@
 import type { CatalogSnapshot } from '../../lib/catalog/types.ts';
 import { persistentPublicProduct } from '../../lib/catalog/display.ts';
-import { catalogIndexTerms, catalogTermGroups } from '../../lib/catalog/search-terms.ts';
+import { catalogIndexTerms, catalogTermGroups, fanAlias } from '../../lib/catalog/search-terms.ts';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
 import type { SearchStorage } from './bindings.ts';
 import {appealPriority,usableCommissionPriority,merchandisingForProduct,productTitleView} from '../../lib/catalog/merchandising.ts';
@@ -29,14 +29,26 @@ export function snapshotKeywordSearch(snapshot: CatalogSnapshot,merchandising:Me
     const scores = new Map<number, number>();
     for (const [term, related] of catalogTermGroups(query)) {
       const matches = index.get(term) || new Map<number, number>();
-      // Prefix lookup is for incomplete input only, never an expanded term.
-      if (!matches.size) for (const [word, postings] of index) if (word.startsWith(term))
+      const alternatives = related && index.get(related);
+      // Complete words beat prefix guesses. Never prefix-search an expansion.
+      if (!matches.size && !alternatives) for (const [word, postings] of index) if (word.startsWith(term))
         for (const [id, weight] of postings) matches.set(id, Math.max(weight, matches.get(id) || 0));
       for (const [id, weight] of matches) scores.set(id, (scores.get(id) || 0) + 10 + weight);
       // A related title must not crowd a literal description out of the
       // candidate pool. Count each requested concept only once per gift.
-      if (related) for (const id of index.get(related)?.keys() || [])
-        if (!matches.has(id)) scores.set(id, (scores.get(id) || 0) + 10);
+      // A plural such as "watches" needs the noun, not just "watching".
+      const singular = related && term === related + 'e' ? new RegExp('\\b' + related + '\\b', 'i') : null;
+      if (alternatives) for (const id of alternatives.keys()) {
+        if (matches.has(id)) continue;
+        const product = products[id]!;
+        if (singular && !singular.test([product.title, product.description, ...(product.humorTags || [])].join(' '))) continue;
+        scores.set(id, (scores.get(id) || 0) + 10);
+      }
+      // On a miss inspect just the existing surname postings.
+      const alias = !matches.size && !alternatives && fanAlias(term);
+      if (alias) for (const id of index.get(alias.stem)?.keys() || []) {
+        if (alias.matches(products[id]!)) scores.set(id, (scores.get(id) || 0) + 10);
+      }
     }
     return [...scores].map(([id, score]) => ({ product: products[id]!, score,
       signal:merchandisingForProduct(products[id]!,merchandising) }))

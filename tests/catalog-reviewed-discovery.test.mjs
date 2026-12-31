@@ -39,6 +39,12 @@ test('seven pinned mornings cover 42 themes; demand and campaign leads replace r
   assert.deepEqual(await run(mixed),themes);
   assert.equal(gets,1);
   assert.equal(searches,47);
+  // Even if the full three lead slots are used every day, each of the
+  // original 42 themes still gets a turn over two weeks.
+  const leads={leadAsins:[item(1).id],searchTopics:['funny guitar gifts','funny saxophone gifts']};
+  const ordinary=[];
+  for(let day=12;day<=25;day++)ordinary.push(...(await run(dailyOptions(day,leads))).slice(2));
+  assert.deepEqual(new Set(ordinary),new Set(week));
 });
 
 test('daily review balances unseen offers after holds; overflow is deferred, not rejected',async t=>{

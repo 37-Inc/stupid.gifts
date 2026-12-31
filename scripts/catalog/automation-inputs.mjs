@@ -3,8 +3,9 @@ import baseline from '../../content/catalog-merchandising.json' with {type:'json
 import {readCampaignFeed,compileMerchandising} from '../../lib/catalog/campaigns.ts';
 import {productPresentation} from '../../lib/catalog/presentation.ts';
 import {resolvePublicProduct} from '../../lib/catalog/display.ts';
+import {giftGuides,giftGuideFocusKeywordGroups,guideTitleMatcher} from '../../lib/gift-guide-definitions.ts';
 import {searchDemandTopic} from '../../lib/search-demand.ts';
-import {searchDemandReportSql} from '../ops/search-demand-report.mjs';
+import {catalogIndexTerms,catalogSearchTerms} from '../../lib/catalog/search-terms.ts';
 import {applyTitleReviews,savedTitleRepairs} from './title-repairs.mjs';
 
 const optional=async(runtime,file,fallback)=>{
@@ -36,11 +37,61 @@ export async function loadAutomationMerchandising(options){
   return signals;
 }
 
+// Use the published titles. Maintenance also covers gifts shoppers cannot see.
+async function discoveryThemes(db,revision,now){
+  const {results:catalog}=await db.prepare('SELECT title FROM catalog_public_products WHERE catalog_revision=? ORDER BY public_id')
+    .bind(revision).all();
+  const coverage=new Map();
+  for(const word of Object.values(giftGuideFocusKeywordGroups).flat(2)){
+    if(/^[a-z]+$/.test(word))coverage.set(word,0);
+  }
+  for(const product of catalog){
+    const terms=new Set(catalogSearchTerms(product.title));
+    for(const word of new Set(product.title.toLowerCase().match(/\b[a-z]{3,24}\b/g))){
+      if(terms.has(catalogIndexTerms(word)[0]))coverage.set(word,(coverage.get(word)??0)+1);
+    }
+  }
+  const words=[...coverage].filter(([,count])=>count<=3).map(([word])=>word);
+
+  // Group different phrases inside D1. Require two observations and
+  // fresh evidence yesterday, so one burst cannot occupy a slot all week.
+  // Only indexes into our vocabulary leave D1. Never forward a shopper phrase.
+  const day=new Date(now).toISOString().slice(0,10);
+  const rows=await db.prepare(`WITH RECURSIVE words(id,day,term,rest) AS (
+      SELECT id,day,'',topic||' ' FROM search_demand
+      WHERE day>=date(?,'-7 days') AND day<? AND expires_at>?
+        AND outcome='results' AND result_count<=3 AND selected_rank IS NULL
+      UNION ALL
+      SELECT id,day,substr(rest,1,instr(rest,' ')-1),substr(rest,instr(rest,' ')+1)
+      FROM words WHERE rest!=''
+    ), unmet AS (
+      SELECT term,COUNT(DISTINCT day) AS days,COUNT(DISTINCT id) AS misses
+      FROM words WHERE term!='' GROUP BY term HAVING misses>=2 AND MAX(day)=date(?,'-1 day')
+    )
+    SELECT vocabulary.key AS position FROM json_each(?) vocabulary
+    JOIN unmet ON unmet.term=vocabulary.value
+    ORDER BY days DESC,misses DESC,vocabulary.key LIMIT 2`)
+    .bind(day,day,Math.floor(now/1000),day,JSON.stringify(words)).all();
+  const topics=rows.results.map(({position})=>searchDemandTopic(`funny ${words[position]} gifts`)).filter(Boolean);
+  if(topics.length===2||!catalog.length)return topics;
+
+  // One rotating guide can use a spare slot. Count the same title matches as
+  // the storefront and leave hand-picked lineups to their editors.
+  const thin=giftGuides.filter(guide=>{
+    if(guide.curatedProductIds)return false;
+    const matches=guideTitleMatcher(guide);
+    return !topics.some(matches)&&catalog.filter(p=>matches(p.title)).length<=3;
+  });
+  const guide=thin.length && searchDemandTopic(thin[Math.floor(now/86400000)%thin.length].title);
+  if(guide&&!topics.includes(guide))topics.push(guide);
+  return topics;
+}
+
 /** A finite input cohort, not an earnings forecast or a taste/acceptance gate.
- * Only aggregate repeated zero/sparse topics become optional search hints.
+ * Search hints use repeated misses and gaps in the published guides.
  * All existing/held identities are deduplicated before a new lead is fetched.
  */
-export async function loadAutomationDiscoveryInputs({runtime,db,now=Date.now()}){
+export async function loadAutomationDiscoveryInputs({runtime,db,revision,now=Date.now()}){
   let leads=[];try{leads=await optional(runtime,path.join(runtime.care,'campaigns/research-leads.json'),[]);}catch{/* optional */}
   const fresh=Array.isArray(leads)?leads.filter(lead=>Number.isFinite(Date.parse(lead.observedAt))
     &&Date.parse(lead.observedAt)<=now&&Date.parse(lead.observedAt)>now-7*86400000
@@ -51,10 +102,8 @@ export async function loadAutomationDiscoveryInputs({runtime,db,now=Date.now()})
   const existing=new Set(fresh.length?(await db.prepare('SELECT id FROM products').all()).results.map(p=>p.id):[]);
   const leadAsins=[...new Set(fresh.flatMap(lead=>Array.isArray(lead.discoveryAsins)?lead.discoveryAsins:lead.asins??[]))]
     .filter(id=>typeof id==='string'&&/^[A-Z0-9]{10}$/.test(id)&&!existing.has(id)).slice(0,10);
-  let topics=[];try{const report=(await db.prepare(searchDemandReportSql(7)).all()).results;
-    topics=report.filter(row=>Number(row.completed_searches)>=3&&Number(row.zero_result_searches)+Number(row.sparse_searches)>=2)
-      .map(row=>searchDemandTopic(row.topic)).filter(Boolean).slice(0,2);
-  }catch{/* Telemetry cannot prevent ordinary discovery. */}
+  let topics=[];
+  try{if(revision)topics=await discoveryThemes(db,revision,now);}catch{/* Telemetry cannot prevent ordinary discovery. */}
   // One full theme cycle, pinned with the run so retries don't reselect from live history.
   let recentRejects=[];
   try {

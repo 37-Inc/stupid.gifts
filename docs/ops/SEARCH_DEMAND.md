@@ -89,6 +89,27 @@ and a late selection alone cannot establish that earlier gifts were
 irrelevant. Compare future runs on the same cases and review the private
 aggregates separately.
 
+## Recipient fit and wording
+
+An explicit child age or intended young recipient changes both retrieval and
+ranking. With an interest, the keyword lookup uses the interest alone. Age-only
+requests use audience terms. Both keyword and semantic candidates go through
+the same check for conflicting birthdays, age ranges and adult themes in the
+public copy. This improves relevance but cannot establish product safety or
+age suitability. A price or a child giving a gift to an adult should not
+trigger the filter.
+
+Literal wording, common plurals and related hobby terms share a concept.
+When an entire word is missing, the snapshot index can also recognize a fan
+nickname formed from a surname if a full name and media context appear in
+the listing. This last fallback is specific to the in-memory public index.
+No vector rebuild or new model call is required.
+
+Run the recipient and vocabulary fixtures alongside the original replay with
+`node --import tsx --test tests/catalog-search-*.test.mjs tests/catalog-hybrid-ranking.test.mjs`.
+Check both the first few cards and the empty results. Filling an absent
+interest with otherwise unrelated gifts for the right age masks a gap.
+
 ## Verification
 
 - `npm run test:search-demand` covers normalization, strict schema, settlement/edit/submit/click cancellation, opt-out, dependency/transport failures, SQLite migration/upsert/idempotence, original retention, report math and slow bodies.

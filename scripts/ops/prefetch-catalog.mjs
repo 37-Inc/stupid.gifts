@@ -1885,6 +1885,9 @@ async function executeCatalog(options, editorialSeedProducts, telemetry, store =
     ? themePool.slice(0, options.themeLimit)
     : daily?.day ? selectRotatingThemes(themePool, options.themeLimit, new Date(daily.day))
     : selectRotatingThemes(themePool, options.themeLimit, new Date(), options.discoveryRunKey);
+  // Swap which end gives way to discovery leads so recurring demand cannot
+  // permanently displace the same ordinary themes every week.
+  if (daily?.day && !options.themes && Math.floor(utcDayNumber(new Date(daily.day)) / 7) % 2) ordinaryThemes.reverse();
   const campaign = reviewedDiscovery && options.discoveryLeadAsins?.length
     ? [{theme:'saved campaign gift leads',asins:options.discoveryLeadAsins}] : [];
   const topics = reviewedDiscovery ? options.discoverySearchTopics ?? [] : [];
