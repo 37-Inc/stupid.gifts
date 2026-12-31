@@ -9,7 +9,7 @@ const groups = {
     'static-site-homepage', 'static-site-merchandising', 'static-site-presentation'],
   editorial: ['catalog-reviewed-discovery', 'catalog-reviewed-provider-phases', 'catalog-title-repairs'],
   presentation: ['static-site-homepage', 'static-site-presentation', 'static-site-photo-client', 'related-candidates'],
-  search: ['catalog-hybrid-ranking', 'catalog-search-relevance', 'site-worker-search', 'static-site-search'],
+  search: ['catalog-hybrid-ranking', 'catalog-search-*', 'site-worker-search', 'static-site-search'],
   discovery: ['catalog-reviewed-discovery', 'catalog-reviewed-provider-phases', 'catalog-exact-admission',
     'catalog-visual-editor', 'catalog-short-copy*', 'catalog-ops', 'catalog-daily', 'catalog-revalidation',
     'catalog-provider-evidence', 'catalog-maintenance-store', 'catalog-telemetry-d1',

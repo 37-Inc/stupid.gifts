@@ -1,6 +1,7 @@
 import {
   giftGuides,
-  giftGuideFocusKeywordGroups,
+  guideTitleMatcher,
+  keywordPattern,
 } from "../../lib/gift-guide-definitions";
 import type { GiftGuideDefinition } from "../../lib/gift-guide-definitions";
 import { suppressNearDuplicateProducts } from "../../lib/db/product-scoring";
@@ -15,15 +16,6 @@ import { siteIdentity } from "./site-identity";
 
 export const guides = giftGuides;
 export const GUIDE_PRODUCT_LIMIT = 36;
-
-function keywordPattern(keyword: string): RegExp {
-  const words = keyword.toLowerCase().match(/[a-z0-9]+/g) || [];
-  if (!words.length) return /(?!)/;
-  return new RegExp(
-    `(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}([^\\p{L}\\p{N}]|$)`,
-    "iu",
-  );
-}
 
 /** Same canonical title-focus groups and conservative family dedup as production.
  * Do not use its broad generated-keyword fallback: a thin immutable sample must
@@ -49,11 +41,8 @@ export function createGuideSelector(snapshot: CatalogSnapshot, now: number) {
 function guideSelection(products: PublicCatalogProduct[], byId: Map<string, PublicCatalogProduct>, guide: GiftGuideDefinition) {
   const picked = new Set(guide.curatedProductIds);
   const curatedOnly = guide.curatedProductIds && !guide.includeKeywordMatches;
-  const groups = curatedOnly ? [] : (giftGuideFocusKeywordGroups[guide.slug] || [
-    guide.keywords.slice(0, 1),
-  ]).map((group) => group.map(keywordPattern));
-  const matches = (p: PublicCatalogProduct) => picked.has(p.id) ||
-    (!curatedOnly && groups.every(group => group.some(pattern => pattern.test(p.title))));
+  const titleMatch = guideTitleMatcher(guide);
+  const matches = (p: PublicCatalogProduct) => picked.has(p.id) || (!curatedOnly && titleMatch(p.title));
   let result: PublicCatalogProduct[] | undefined;
   const picks = () => result ??= rank();
   function rank() {

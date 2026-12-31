@@ -96,6 +96,21 @@ export const giftGuideFocusKeywordGroups: Record<string, string[][]> = {
   'funny-hostess-gifts': [['hostess', 'host gift', 'host gifts', 'party host']],
 };
 
+export function keywordPattern(keyword: string): RegExp {
+  const words = keyword.toLowerCase().match(/[a-z0-9]+/g) || [];
+  if (!words.length) return /(?!)/;
+  return new RegExp(
+    `(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}([^\\p{L}\\p{N}]|$)`,
+    "iu",
+  );
+}
+
+export function guideTitleMatcher(guide: GiftGuideDefinition) {
+  const groups = (giftGuideFocusKeywordGroups[guide.slug] || [guide.keywords.slice(0, 1)])
+    .map(group => group.map(keywordPattern));
+  return (title: string) => groups.every(group => group.some(pattern => pattern.test(title)));
+}
+
 // One ordered list keeps the guide notes attached to the right gifts when a pick drops out.
 function reviewedPicks(intro: string, picks: [id: string, note: string][]) {
   return {

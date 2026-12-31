@@ -328,7 +328,7 @@ async function prepare(directory,calendar,photosOnly=false,admitAsins,canaryId,a
   const automated=freshness?{schemaVersion:1,refreshIds:freshness.refreshIds,discovery:!photosOnly&&automation.discovery}:null;
   const needsModel=!canaryId&&(admitAsins||!photosOnly&&(automated?automated.discovery:calendar.monday));
   let discoveryInputs;
-  if(automated?.discovery){try{discoveryInputs=await loadAutomationDiscoveryInputs({runtime:RUNTIME,db});}
+  if(automated?.discovery){try{discoveryInputs=await loadAutomationDiscoveryInputs({runtime:RUNTIME,db,revision:seal.projectionReceipt.catalog_revision});}
     catch{discoveryInputs={leadAsins:[],searchTopics:[]};console.warn(JSON.stringify({notice:'discovery_leads_unavailable',catalogBlocked:false}));}}
   if(discoveryInputs?.leadAsins.length)automated.leadAsins=discoveryInputs.leadAsins;
   if(discoveryInputs?.recentRejects?.length)automated.recentRejects=discoveryInputs.recentRejects;
