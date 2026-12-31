@@ -53,8 +53,10 @@ export function applyTitleReviews(signals,reviews){
 /** One pass per exact source. A stock/photo refresh raises priority, never invalidates a review. */
 function byPriority(exposedIds,priorityIds,edits){
   const visible=new Set([...exposedIds,...Object.values(SHOW_PRESETS).flat(),...giftGuides.flatMap(g=>g.curatedProductIds??[])]);
-  for(const [name,{payload}] of Object.entries(edits))
-    if(name.startsWith('/collections/')&&Array.isArray(payload?.ids))for(const id of payload.ids)visible.add(id);
+  for(const [name,{payload}] of Object.entries(edits)){
+    if(!name.startsWith('/collections/')||!Array.isArray(payload?.ids))continue;
+    for(const id of payload.ids)visible.add(id);
+  }
   const shown=p=>visible.has(p.id)||visible.has(p.publicId)||visible.has(p.slug);
   const ranked=new Map((Array.isArray(priorityIds)?priorityIds:[]).map((id,i)=>[id,i]));
   return (a,b)=>Number(shown(b))-Number(shown(a))
@@ -83,7 +85,8 @@ export async function titleRepairPlan({db,revision,state,edits={},exposedIds=[],
       const p=productPresentation(base);
       const intake=row.intake_copy&&JSON.parse(row.intake_copy);
       if(p.title!==base.title&&!clipped(p.title))continue;
-      const clipping=clipped(p.title)?(clipped(shortProductName(p.title))?2:1):0;
+      // A truncated card needs help sooner than a suffix hidden by the formatter.
+      const clipping=clipped(shortProductName(p.title))?2:clipped(p.title)?1:0;
       const item={id:p.id,publicId:row.public_id,slug:p.slug,title:p.title,description:p.description,checkedAt:row.checked_day,clipping};
       const current=intake&&p.title===intake[0]&&p.description===intake[1];
       const prior=reviewed(p,state);
