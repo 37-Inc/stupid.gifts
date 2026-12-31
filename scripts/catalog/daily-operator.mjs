@@ -304,8 +304,8 @@ async function prepare(directory,calendar,photosOnly=false,admitAsins,canaryId,a
   const merchandising=bundled?await loadAutomationMerchandising({runtime:RUNTIME,db,seal}):await routineMerchandising();
   if(automation?.homepage&&!photosOnly){try{
     const {curateAutomationHomepage}=await import('./automated-homepage.mjs');
-    const rows=runtimeCatalog?(await db.prepare("SELECT c.name,c.revision,c.payload_json FROM catalog_runtime_collections c WHERE c.name LIKE '/products/%' AND c.revision=(SELECT max(v.revision) FROM catalog_runtime_collections v WHERE v.name=c.name)").all()).results:[];
-    const edits=Object.fromEntries(rows.map(row=>[row.name,{revision:row.revision,payload:JSON.parse(row.payload_json)}]));
+    const {currentCollections}=await import('../../workers/site/runtime-data.ts');
+    const edits=runtimeCatalog?await currentCollections(db):{};
     const result=await curateAutomationHomepage({runtime:RUNTIME,db,seal,prior:homepageEdition,day:calendar.day,merchandising,edits,repository:ROOT,source:SOURCE});
     if(readHomepageEdition(result.edition))homepageEdition=result.edition;
     applyTitleReviews(merchandising,result.titleReviews??{});

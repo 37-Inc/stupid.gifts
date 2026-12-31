@@ -11,6 +11,16 @@ import { guides } from "../static-site/lib/guides.ts";
 import { siteIdentity } from "../static-site/lib/site-identity.ts";
 import homepage from "../content/homepage.json" with { type: "json" };
 
+test("a comma in a short joke does not hide the punch line or the gift", () => {
+  for (const title of [
+    "“Might Be Makeup, Might Be Snacks” bag",
+    "Paddle Faster, I Hear Banjos shirt",
+    "Fishing apron, “Hook ’Em & Cook ’Em”",
+  ]) assert.equal(shortProductName(title), title);
+  assert.equal(shortProductName("Sleepy sloth mug, Ceramic Coffee Cup"), "Sleepy sloth mug");
+  assert.equal(shortProductName("Funny birthday gifts, Penguin coffee mug with ..."), "Penguin coffee mug");
+});
+
 test("merchant names get a concise, factual presentation without changing the source", () => {
   const title = "OTOTO Jar Scraper Spatula - Silicone Scraper, Cute Kitchen Accessories, Gifts for Foodies";
   assert.equal(shortProductName(title), "OTOTO Jar Scraper Spatula");

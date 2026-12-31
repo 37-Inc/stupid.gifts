@@ -12,6 +12,8 @@ import {readMerchandising,productTitleView} from '../lib/catalog/merchandising.t
 import {catalogDisplayView} from '../lib/catalog/display.ts';
 import {GIFT_NAME_RULES,SHORT_COPY_PROMPT_VERSION,resolveShortDescriptionAttempt} from '../scripts/ops/catalog-editorial-core.mjs';
 import {snapshotKeywordSearch} from '../workers/site/snapshot-search.ts';
+import {giftGuides} from '../lib/gift-guide-definitions.ts';
+import {SHOW_PRESETS} from '../static-site/lib/show-rehearsal.ts';
 
 const description='A book teaching how to draw optical illusions.';
 const product=(id='book')=>({id,slug:id,title:'The Art of Drawing Optical Illusions: More ...',description,eligibleUntil:null});
@@ -33,6 +35,17 @@ function database(t,products){
   }
   return {prepare:query=>({bind:(...args)=>({all:async()=>({results:sql.prepare(query).all(...args)})})})};
 }
+test('prioritize current picks and visible truncation over clipped supplier suffixes',async t=>{
+  const guide=giftGuides.find(g=>g.curatedProductIds?.length).curatedProductIds[0];
+  const show=SHOW_PRESETS.matan[0];
+  const products=[product('visible'),{...product('suffix'),title:'Penguin coffee mug, fun kitchenware ...',checkedAt:'2026-12-10'},
+    {...product(show),slug:'saved-show-gift',title:'Complete show name'}, {...product(guide),title:'Complete guide name'}];
+  products.push({...product('saved'),title:'Complete saved gift name'});
+  const edits={'/collections/lineup':{payload:{ids:['saved']}}};
+  const plan=await titleRepairPlan({db:database(t,products),revision:'accepted',state:empty(),edits});
+  assert.deepEqual(new Set(plan.products.slice(0,3).map(p=>p.id)),new Set([guide,show,'saved']));
+  assert.deepEqual(plan.products.slice(3).map(p=>p.id),['visible','suffix']);
+});
 test('current exposure and measured interest first; complete but weak legacy names also get a turn',async t=>{
   const products=['a','b','c','d'].map(id=>product(id));
   products.push({...product('complete'),title:'Complete book name'});

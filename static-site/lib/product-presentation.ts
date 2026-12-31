@@ -7,6 +7,9 @@ export function shortProductName(title: string): string {
   // from the same supplied title rather than inventing a replacement.
   const first = /\bgifts?\b/i.test(parts[0]) && !object.test(parts[0])
     ? parts.find(part => object.test(part)) || parts[0] : parts[0];
+  // A short label can put the punch line or even the object after the comma.
+  if (first === parts[0] && parts.length === 2 && clean.includes(",") && clean.length <= 60 &&
+      !/(?:\.{3}|…)$/.test(clean) && (/“[^”]+”|"[^"]+"/.test(clean) || (!object.test(first) && object.test(parts[1])))) return clean;
   const name = first.length >= 12 ? first : clean;
   // A clipped merchant suffix can leave a dangling connector. Drop only that
   // unfinished qualifier; do not guess missing words or clip a complete name.
