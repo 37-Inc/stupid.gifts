@@ -35,11 +35,12 @@ export interface RuntimePageProps {
   retailerNotes?:RetailerNote[];
   pickAlternatives?:Record<string,string>;
 }
-function Chrome({children,analytics}:{children:React.ReactNode;analytics:boolean}){
+function Chrome({children,analytics,home}:{children:React.ReactNode;analytics:boolean;home:boolean}){
   return <>{analytics&&<StaticAnalytics/>}<a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header"><a className="wordmark" href="/" aria-label="Stupid Gifts home">stupid<span>.</span>gifts</a>
       <nav aria-label="Main navigation"><a className="nav-random" href="/random-gift"><Icon name="dice"/>Surprise me</a>
-        <a className="nav-secondary" href="/gift-guides">Gift guides</a><a href="/#catalog-search" className="nav-search">Search</a></nav></header>
+        <a className={home?undefined:'nav-secondary'} href="/gift-guides">Gift guides</a>
+        <a href="/#catalog-search" className={home?'nav-search nav-secondary':'nav-search'}>Search</a></nav></header>
     {children}<footer><a className="wordmark" href="/">stupid<span>.</span>gifts</a>
       <p className="quiet">We may earn a commission. As an Amazon Associate we earn from qualifying purchases.</p>
       <p className="footer-partner"><a href={`mailto:${PUBLIC_CONTACT_EMAIL}?subject=Stupid%20Gifts%20partnership`}>Selling something stupid? Partner with us!</a></p>
@@ -157,7 +158,7 @@ export function RuntimeApp(props:RuntimePageProps){
       ?<ProductCard product={props.products[0]} context="gift_alternative" displayName={'Alternative: '+shortProductName(props.products[0].title)}/>
       :<p>{props.kind==='held'?'This gift is not currently available in the curated catalog.':'We couldn’t find that page.'}</p>}
     <a className="button" href="/">Browse all gifts</a></div>;
-  return <Chrome analytics={props.analytics}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
+  return <Chrome analytics={props.analytics} home={props.kind==='home'&&props.page===1}><CatalogPhotos indexPath={props.photoIndex} photoSlots={props.photoSlots} initialIndex={props.initialPhotoIndex}
     initialPhotos={props.initialShowPhotos} editorialDisclosures={props.disclosures}>
     <Expiry until={props.eligibleUntil}><main id="main" className={`site-main${props.kind==='guide'?' guide-detail':''}`}>{content}</main></Expiry></CatalogPhotos></Chrome>;
 }

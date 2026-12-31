@@ -206,7 +206,10 @@ export function page(path:string,view:RuntimeCatalogView,p:Prepared,now:()=>numb
   const browse=p.pages.get(path);
   if(browse){props.kind='home';props.page=browse.number;props.cards=browse.cards;props.next=browse.next;indexable=props.cards.length>0;
     if(browse.number===1)props.guides=p.listedGuides.slice(0,2).map(link);
-    title=path==='/'?'Stupid gifts. Excellent taste.':'Browse gifts · Page '+browse.number;description='Stupid Gifts: Very bad ideas. Carefully considered.';
+    title=path==='/'?'Gag Gifts, Pranks & White Elephant Ideas':'Browse gifts · Page '+browse.number;
+    description=path==='/'
+      ?'Browse funny gifts for friends and coworkers, from ridiculous desk toys to oddly useful kitchen gadgets. Search by interest or let us surprise you.'
+      :'Stupid Gifts: Very bad ideas. Carefully considered.';
     schema={'@context':'https://schema.org','@type':'ItemList',numberOfItems:props.cards.length,itemListElement:props.cards.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.title,url:ORIGIN+'/gifts/'+p.slug}))};}
   else if(path==='/h'||/^\/h\/[a-z0-9][a-z0-9-]{0,59}$/.test(path)&&p.names.has(path.slice(3))){
     const showName=path==='/h'?p.activeName:path.slice(3);

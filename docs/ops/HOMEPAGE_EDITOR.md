@@ -196,8 +196,10 @@ and its distinguishing joke without seller keywords or invented details.
 Check the rendered card and the saved repair separately. A display fallback
 can change what shoppers see without changing the saved copy.
 
-Priority: today's opening and show picks, the historical click seed, clipped
-names, then recently checked products (longer names first within a day).
+Review the current opening, saved show lineups and curated guide picks first.
+Within each group prefer the same optional recent interest used by the editor,
+then names still cut off on the card, then clipped supplier suffixes hidden
+on display, then recently checked products (longer names first within a day).
 Refresh affects priority, not eligibility: changing a photo or stock status
 does not buy another review. A refresh today can affect tomorrow's selection.
 Skip staff copy, manual admissions, matching new-policy intake copy and names

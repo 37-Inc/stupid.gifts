@@ -7,7 +7,7 @@ import {createCatalogEditorial,createEditorialStages,HOMEPAGE_REQUEST_TIMEOUT_MS
 import {automatedHomepage} from './homepage-editor.mjs';
 import {CATALOG_SCOPE} from './automation-runtime.mjs';
 import {readHomepageEdition} from '../../lib/catalog/homepage-edition.ts';
-import {repairTitleQueue,INITIAL_TITLE_PRIORITY} from './title-repairs.mjs';
+import {repairTitleQueue} from './title-repairs.mjs';
 
 // A weekly aggregate is optional. Pin only eligible input IDs at the first
 // attempt so changes during recovery cannot reorder a saved judgment.
@@ -70,7 +70,7 @@ export async function curateAutomationHomepage({runtime,db,seal,prior,day,mercha
       db,revision:seal.projectionReceipt.catalog_revision,prior,day,merchandising,edits,interest:record.interest,editor,save:edition=>runtime.state.put(file,edition)});
     try{
       const titles=await repairTitleQueue({runtime,db,revision:seal.projectionReceipt.catalog_revision,day,editor,edits,
-        exposedIds:[...result.edition.anchors,...result.edition.rotation],priorityIds:INITIAL_TITLE_PRIORITY});
+        exposedIds:[...result.edition.anchors,...result.edition.rotation],priorityIds:record.interest});
       return{...result,titleReviews:titles.state.reviews,titleRepair:{selected:titles.selected,approved:titles.approved,reopened:titles.reopened??0,
         remaining:titles.remaining,deferred:titles.deferred,attention:titles.attention}};
     }catch{return{...result,titleRepair:{attention:'title_repair_unavailable'}};}
