@@ -8,9 +8,9 @@ function search(...rows) {
     id, title, description, rankScore: index, source: 'amazon', eligibleUntil: null,
   }));
   const keyword = snapshotKeywordSearch({ catalogRevision: 'test', products });
-  return async query => {
+  return async (query, neighbors = []) => {
     const candidates = await keyword(query, 36, new Date(), 'test');
-    return rankHybridResults(query, candidates, []).map(product => product.id);
+    return rankHybridResults(query, candidates, neighbors).map(product => product.id);
   };
 }
 
@@ -36,6 +36,8 @@ test('on a miss, a fan nickname needs a full name and matching catalog context',
   const find = search(['a', 'Lena Arden tour poster'], ['b', 'Vinyl album', 'Music by Theo Coast.'],
     ['c', 'Ardenne music festival'], ['d', 'Coast travel book'], ['e', 'Dark Brown Towels']);
   assert.deepEqual(await find('Ardenies'), ['a']);
+  const generic = { id: 'generic', title: 'Novelty gift', description: 'A party favor' };
+  assert.deepEqual(await find('funny gifts for Ardenies', [generic]), ['a', 'generic']);
   assert.deepEqual(await find('Coastie'), ['b']);
   assert.deepEqual(await find('brownie'), []);
   const exact = search(['a', 'Lena Arden tour poster'], ['b', 'Ardenie Magnet']);

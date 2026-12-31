@@ -50,6 +50,18 @@ function relatedTerm(term: string): string | undefined {
   if (/(?:sh|ch|ss|x|z)$/.test(term)) return term + 'e';
 }
 
+// Some fan nicknames append -ie to a surname. Require a full name and
+// media context to avoid guessing from arbitrary word endings.
+export function fanAlias(term: string) {
+  if (!/^[a-z]{5,}ie$/.test(term)) return;
+  const stem = term.slice(0, -2);
+  const name = new RegExp('\\b[A-Z][a-z]+ ' + stem[0].toUpperCase() + stem.slice(1) + '\\b');
+  const media = /\b(album|artist|band|book|concert|fan|film|movie|music|record|song|tour|vinyl)s?\b/i;
+  return { stem, matches({title, description}: {title: string; description: string}) {
+    return (name.test(title) || name.test(description)) && media.test(title + ' ' + description);
+  }};
+}
+
 // Bare numbers can be prices or sizes. Only interpret explicit age phrases.
 const AGE = /\b(?:(?:age|turning) (\d{1,2})|(\d{1,2})(?: ?(?:yo|y o|yrs? olds?|years? olds?)|(?:st|nd|rd|th)(?= birthday)))\b/;
 const CONTEXT = new Set('birthday boy girl kid child children toddler teen teenager tween youth son daughter grandson granddaughter nephew niece mom dad husband wife men women'.split(' '));

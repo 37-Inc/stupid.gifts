@@ -1,6 +1,6 @@
 import type { CatalogSnapshot } from '../../lib/catalog/types.ts';
 import { persistentPublicProduct } from '../../lib/catalog/display.ts';
-import { catalogIndexTerms, catalogTermGroups } from '../../lib/catalog/search-terms.ts';
+import { catalogIndexTerms, catalogTermGroups, fanAlias } from '../../lib/catalog/search-terms.ts';
 import { productPresentation } from '../../lib/catalog/presentation.ts';
 import type { SearchStorage } from './bindings.ts';
 import {appealPriority,usableCommissionPriority,merchandisingForProduct,productTitleView} from '../../lib/catalog/merchandising.ts';
@@ -44,17 +44,10 @@ export function snapshotKeywordSearch(snapshot: CatalogSnapshot,merchandising:Me
         if (singular && !singular.test([product.title, product.description, ...(product.humorTags || [])].join(' '))) continue;
         scores.set(id, (scores.get(id) || 0) + 10);
       }
-      // A fan nickname may append -ie to a surname. Only on a miss, check
-      // existing surname postings for a full name. Never prefix-search a stem.
-      if (!matches.size && !alternatives && /^[a-z]{5,}ie$/.test(term)) {
-        const stem = term.slice(0, -2);
-        const name = new RegExp('\\b[A-Z][a-z]+ ' + stem[0].toUpperCase() + stem.slice(1) + '\\b');
-        for (const id of index.get(stem)?.keys() || []) {
-          const product = products[id]!;
-          const media = /\b(album|artist|band|book|concert|fan|film|movie|music|record|song|tour|vinyl)s?\b/i;
-          if ((name.test(product.title) || name.test(product.description)) && media.test(product.title + ' ' + product.description))
-            scores.set(id, (scores.get(id) || 0) + 10);
-        }
+      // On a miss inspect just the existing surname postings.
+      const alias = !matches.size && !alternatives && fanAlias(term);
+      if (alias) for (const id of index.get(alias.stem)?.keys() || []) {
+        if (alias.matches(products[id]!)) scores.set(id, (scores.get(id) || 0) + 10);
       }
     }
     return [...scores].map(([id, score]) => ({ product: products[id]!, score,

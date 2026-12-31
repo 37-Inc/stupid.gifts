@@ -1,5 +1,5 @@
 import type { PublicCatalogProduct } from './types.ts';
-import { catalogIndexTerms, catalogQuery, YOUTH } from './search-terms.ts';
+import { catalogIndexTerms, catalogQuery, fanAlias, YOUTH } from './search-terms.ts';
 import { appealPriority, usableCommissionPriority, merchandisingForProduct } from './merchandising.ts';
 import type { Merchandising } from './merchandising.ts';
 
@@ -43,6 +43,7 @@ export function rankHybridResults<T extends RankedProduct>(query:string,lexical:
   }
   const {child, age, groups: groupsForQuery, interests: topics} = catalogQuery(query);
   const needle = normalized(query);
+  const aliases = new Map(groupsForQuery.map(group => [group, fanAlias(group[0])]));
   const ranked=[...candidates.values()].map(entry=>{
     const audience = child ? childFit(entry.product, age) : 0;
     if (audience < 0) return null;
@@ -51,14 +52,16 @@ export function rankHybridResults<T extends RankedProduct>(query:string,lexical:
     const words=new Set([...names,...catalogIndexTerms(entry.product.description)]);
     const exact=title===needle || groupsForQuery.length>1&&(' '+title+' ').includes(' '+needle+' ');
     const literal=groupsForQuery.every(([term])=>words.has(term));
-    const related=groupsForQuery.every(group=>group.some(term=>words.has(term)));
+    const covers = (group: string[]) => group.some(term => words.has(term))
+      || (Number.isFinite(entry.lexicalRank) && aliases.get(group)?.matches(entry.product));
+    const related = groupsForQuery.every(covers);
     const titleMatches=groupsForQuery.filter(group=>group.some(term=>names.has(term))).length;
     // Keep full literal coverage ahead of synonyms, and synonyms ahead of
     // partial matches. Appeal and economics can only break ties within a tier.
-    const relevance=literal?40:related?30:titleMatches*2>=groupsForQuery.length?20:10;
+    const relevance = literal ? 40 : related ? 30 : titleMatches * 2 >= groupsForQuery.length ? 20 : 10;
     const signal=merchandisingForProduct(entry.product,merchandising);
     // A specific interest beats matching only the occasion or recipient.
-    const interests = topics.filter(group => group.some(term => words.has(term))).length;
+    const interests = topics.filter(covers).length;
     return{...entry,exact,relevance,interests,audience,appeal:appealPriority(signal?.appeal),
       commission:usableCommissionPriority(signal,now),group:signal?.variantGroup};
   }).filter(entry=>entry!==null).sort((a,b)=>Number(b.exact)-Number(a.exact)
