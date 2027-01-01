@@ -110,6 +110,24 @@ test("guide membership needs every canonical title focus group, not generated ta
     select("office-prank-gifts"),
   );
 });
+test("desk, prank and kitchen guides lead with available picks and keep other matches", () => {
+  for (const [slug, title] of [
+    ["novelty-desk-toys", "Magnetic desk toy"],
+    ["prank-gifts-for-friends", "Prank greeting card"],
+    ["weird-kitchen-gadgets", "Shark oven mitt"],
+  ]) {
+    const guide = giftGuides.find(g => g.slug === slug);
+    const [first, second] = guide.curatedProductIds ?? [];
+    assert.ok(first && second && guide.pickNotes[second], slug);
+    const match = product("extra", title);
+    const ids = (...items) => selectGuideProducts(snapshot([match, ...items]), guide).map(p => p.id);
+    const next = product(second, "Second choice");
+    assert.deepEqual(ids(next, product(first, "First choice")), [first, second, match.id], slug);
+    assert.deepEqual(ids(next), [second, match.id], slug);
+    assert.deepEqual(ids(), [match.id], slug);
+  }
+});
+
 test("coworker guide keeps reviewed picks and skips unavailable ones without keyword filler", () => {
   const guide = giftGuides.find((g) => g.slug === "funny-gifts-for-coworkers");
   const holder = product("B0H2WPYYF4", "Dumpster Fire Sticky Note Holder");

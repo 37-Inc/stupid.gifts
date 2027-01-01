@@ -279,8 +279,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     subtitle: 'Tools that look like a joke until you need one.',
     metadataTitle: 'Funny Kitchen Gadgets and Weird Kitchen Gifts',
     h1: 'Funny kitchen gadgets that earn drawer space',
-    description: 'Browse funny kitchen gadgets and weird kitchen gifts, with practical checks for usefulness, cleanup, storage, and cook-friendly fit.',
-    intro: 'The best weird kitchen gadget earns its laugh without becoming one more awkward tool the cook has to store.',
+    ...reviewedPicks(
+      'Pick a job your cook does every week, from peeling potatoes to slicing Friday night pizza. Then find the strangest tool for it.',
+      [
+        ['B07VLBVQBP', 'For the cook who leaves a spoon-shaped puddle of tomato sauce on the counter.'],
+        ['B0DC6FG4XX', 'Give the family mashed-potato champion a knighthood.'],
+        ['B001XSFW42', 'For the friend who measures twice and still cuts eight uneven slices.'],
+        ['B094NTCSDJ', 'For a baker with a strong stomach. The egg white comes out of the beak.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['kitchen', 'cook', 'cooking', 'mug', 'coffee', 'ramen', 'food'],
     editorialHeading: 'Make the weird part do some work',
     editorialAside: 'Usefulness, cleanup, and kitchen fit',
@@ -328,8 +336,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Novelty Desk Toys',
     subtitle: 'Something to do with your hands while the meeting runs over.',
     h1: 'Novelty desk toys for bored hands and bad meetings',
-    description: 'Find novelty desk toys, office gadgets, fidgets, and small funny gifts for workspaces and home offices.',
-    intro: 'Small desk gifts earn their spot by being glanceable, fiddly, and just distracting enough between calls.',
+    ...reviewedPicks(
+      'How close is the next desk? Pick a fidget for a shared office or give someone who works from home a very loud new colleague.',
+      [
+        ['B0CYKK1167', 'Ask it “Could this meeting have been an email?” and accept the ruling.'],
+        ['B0D4DXSDRW', 'For the pen spinner who keeps losing pens under the desk.'],
+        ['B0FZDRNRH4', 'For the coworker who always remembers to hit mute.'],
+        ['B0BGXLMHRV', 'Point his tiny chair at the inbox. He should see what you’re dealing with.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['desk', 'toy', 'office', 'fidget', 'work', 'meeting', 'gadget'],
   },
   {
@@ -450,8 +466,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Prank Gifts for Friends',
     subtitle: 'A few seconds of panic, followed by a much longer laugh.',
     h1: 'Prank gifts for friends who can take the joke',
-    description: 'Find prank gifts for friends, fake product boxes, gag accessories, and funny surprise gifts with real links.',
-    intro: 'A good prank gift should land quickly and still leave the recipient with something worth keeping, hiding, or telling people about.',
+    ...reviewedPicks(
+      'For a friend who reads every word on the box, hide a real present in fake packaging. For the one who tears right in, pick a prank that goes off when the lid opens.',
+      [
+        ['B0757WW6KB', 'Hide a perfectly sensible housewarming gift inside. Let them read the age recommendation.'],
+        ['B07H75BJWW', 'For the friend who always gets called in to catch the spider.'],
+        ['B00A26IUJK', 'Put a treat inside for the dog. The promise of clean floors is for the owner.'],
+        ['B01KR3SAIS', 'For the newlyweds who want to reenact the proposal with sound effects.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['prank', 'fake', 'friend', 'friends', 'gag', 'joke', 'surprise', 'party'],
   },
   {
