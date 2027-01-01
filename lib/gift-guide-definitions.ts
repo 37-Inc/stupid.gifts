@@ -546,8 +546,15 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Housewarming Gifts',
     subtitle: 'Help them make the new place a little less respectable.',
     h1: 'Funny housewarming gifts for people with enough normal candles',
-    description: 'Find funny housewarming gifts, weird home decor, novelty kitchen gifts, and practical gag finds.',
-    intro: 'Housewarming gifts should survive the party and still make sense on a shelf, counter, or drawer a week later.',
+    ...reviewedPicks(
+      'Pick the first spot they showed you on the tour. A bare wall needs a portrait, and a brand-new coffee table needs protection from the housewarming party.',
+      [
+        ['B0H3P21YPW', 'For a gallery wall. Introduce him as a distant relative and see who nods.'],
+        ['B0HML521VZ', 'For the apartment advertised as having a basement.'],
+        ['B0BGR9H9CF', 'Bring these with a six-pack for the cat owner who just bought a nice table.'],
+        ['B0GL7JRG81', 'Add a little plant and tuck a bookstore gift card behind the chair.'],
+      ],
+    ),
     keywords: ['housewarming', 'home', 'decor', 'kitchen', 'candle', 'bath', 'novelty', 'gag'],
   },
   {
@@ -598,8 +605,15 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Gifts for People Who Have Everything',
     subtitle: 'A few things they almost certainly didn’t think to buy.',
     h1: 'Funny gifts for people who have everything except this nonsense',
-    description: 'Find funny gifts for people who have everything, weird catalog picks, practical gag gifts, and oddball products.',
-    intro: 'When someone already owns the sensible options, specificity and absurdity become the advantage.',
+    ...reviewedPicks(
+      'When someone buys themselves everything they want, give them a twist on a habit you know by heart. Start with movie night, a hobby or their daily commute.',
+      [
+        ['B082SHCSH6', 'For the person who rolls up in a blanket before the opening credits. Add guacamole.'],
+        ['B082PSJYYP', 'Challenge the family bowling champion to a rematch at the dinner table.'],
+        ['B07B4PP1BB', 'For the family historian. Put it in a frame and write “Uncle Frank, date unknown” on the back.'],
+        ['B00ZAK89DA', 'For the friend who picks you up at the airport every time. Give it with gas money.'],
+      ],
+    ),
     keywords: ['everything', 'hard to shop', 'weird', 'novelty', 'gag', 'odd', 'unique', 'funny'],
   },
   {
@@ -711,10 +725,17 @@ export const giftGuides: GiftGuideDefinition[] = [
   {
     slug: 'funny-bath-gifts',
     title: 'Funny Bath Gifts',
-    subtitle: 'For people who take their soaking time very seriously.',
-    h1: 'Funny bath gifts for people who deserve dramatic relaxation',
-    description: 'Find funny bath gifts, bath bombs, spa gag gifts, self-care novelty products, and weird bathroom finds.',
-    intro: 'Bath gifts can be soothing and ridiculous at the same time, which is exactly why they work.',
+    subtitle: 'A little nonsense before the first cup of coffee.',
+    h1: 'Funny bath gifts for the morning routine',
+    ...reviewedPicks(
+      'A little counter space is enough for a funny bath gift. For a bigger surprise, check the shower curtain size and give the whole bathroom a new face.',
+      [
+        ['B0D1VXBZ36', 'For the couple whose toothbrushes just moved in together.'],
+        ['B0DNHXZL4F', 'For a guest bath where visitors already feel a little too comfortable.'],
+        ['B0FG7VPYKF', 'For the dog person who has a pug in every room except this one.'],
+        ['B078XK6CN6', 'For the trek from the bathroom to the coffee maker. Check their shoe size first.'],
+      ],
+    ),
     keywords: ['bath', 'bath bomb', 'spa', 'self care', 'skincare', 'bathroom', 'candle', 'novelty'],
   },
   {
