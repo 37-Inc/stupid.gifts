@@ -228,8 +228,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     subtitle: 'Give him some new material. You’ve heard the old stuff.',
     metadataTitle: 'Funny Dad Gifts and Dad Joke Gifts',
     h1: 'Funny dad gifts for birthdays, holidays, and bad puns',
-    description: 'Browse funny dad gifts and dad joke gifts for birthdays and holidays, with practical novelty ideas for fishing, grilling, and everyday routines.',
-    intro: 'The strongest funny gift for a dad starts with something recognizably his: the pun he repeats, the hobby he disappears into, or the everyday job he has quietly claimed as his department.',
+    ...reviewedPicks(
+      'What does Dad insist on doing himself? Start with the home repairs, the weekend grilling or the jokes he tells before anyone else is awake.',
+      [
+        ['B0BYNCRTBB', 'For the dad who needs a wrench even on a coffee break.'],
+        ['B0CRRWZHK1', 'He already counts the spare rolls. Give him a flock to look after.'],
+        ['1492675377', 'Bookmark a joke he hasn’t told you yet. This may take a while.'],
+        ['B071DVYV82', 'For the angler who tells you how big dinner was before it got away.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['dad', 'father', 'grandpa', 'pun', 'joke', 'gadget', 'grill'],
     editorialHeading: 'Pick the dad before the punchline',
     editorialAside: 'Dad joke, hobby joke, or useful oddity?',
@@ -621,8 +629,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Gifts for Men',
     subtitle: 'For his oddly specific hobbies and deeply questionable taste.',
     h1: 'Funny gifts for men that are better than another multitool',
-    description: 'Browse funny gifts for men, dad jokes, practical novelty products, and weird finds for hard-to-shop-for guys.',
-    intro: 'The best funny gifts for men are specific enough to feel chosen and useful enough not to vanish into a drawer.',
+    ...reviewedPicks(
+      'Pick a gift for the guy you know best. The friend who runs game night and the brother who collects bicycles deserve different punchlines.',
+      [
+        ['B000L70MQO', 'Put this within reach of the guy who always catches a bluff at poker night.'],
+        ['B0H17W776Q', 'For the cyclist with no room for another bike. Check his wall space.'],
+        ['0762462876', 'Give his tiny home office the grand opening it deserves.'],
+        ['B0CQP2F1WJ', 'For the late-night drive-through regular. Check his shoe size before ordering the combo.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['men', 'man', 'dad', 'grandpa', 'gadget', 'joke', 'sports', 'grill'],
   },
   {
@@ -630,8 +646,16 @@ export const giftGuides: GiftGuideDefinition[] = [
     title: 'Funny Gifts for Women',
     subtitle: 'For her running jokes, favorite things, and stranger obsessions.',
     h1: 'Funny gifts for women that are playful without being lazy',
-    description: 'Find funny gifts for women, friend gifts, beauty gag gifts, self-care jokes, and novelty products.',
-    intro: 'Funny gifts work best when they match a real interest first and make the joke second.',
+    ...reviewedPicks(
+      'Think of the last thing she sent you because it made her laugh. Was it a cat with a grudge, an art joke or a very specific pickle meme?',
+      [
+        ['B0GSW1X3P4', 'For the friend who narrates her cat’s inner monologue in a threatening voice.'],
+        ['B00SRGPELO', 'Bring soup to her housewarming and let a lake monster surface in the pot.'],
+        ['B0FHKFPH5V', 'For the art lover with a shelf just outside the frame of her work calls.'],
+        ['B0DJW52YJD', 'Tuck a little emotional support into a care package for the friend who always takes your pickle.'],
+      ],
+    ),
+    includeKeywordMatches: true,
     keywords: ['women', 'woman', 'friend', 'beauty', 'makeup', 'self care', 'spa', 'birthday'],
   },
   {

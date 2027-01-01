@@ -156,8 +156,9 @@ CREATE VIEW catalog_public_products AS SELECT m.catalog_revision,m.public_id,b.p
 });
 
 test('gift previews use the cleared photo, a clean canonical and no fallback from a related gift',async t=>{
-  const f=await runtimeFixture(t),[gift,other]=f.products;
+  const f=await runtimeFixture(t),[gift,other,framed]=f.products;
   gift.imageUrl='https://images.example.org/desk.jpg?w=700&h=700';
+  framed.imageUrl='https://m.media-amazon.com/images/I/banner._TSa%7Cb-src%3Asale.png%7Cpi-src%3Atoy.jpg%7Cpi-pos%3A0,0.json';
   await f.publish();
   const path='/gifts/'+gift.slug;
   const html=await (await f.request(path+'?utm_source=gift_share&utm_medium=referral')).text();
@@ -165,6 +166,11 @@ test('gift previews use the cleared photo, a clean canonical and no fallback fro
     assert.ok(html.includes(meta+' content="https://images.example.org/desk.jpg?w=700&amp;h=700"'));
   assert.ok(html.includes('property="og:url" content="https://stupid.gifts'+path+'"'));
   assert.ok(html.includes('rel="canonical" href="https://stupid.gifts'+path+'"'));
+  const shared=await (await f.request('/gifts/'+framed.slug)).text();
+  const photo='https://m.media-amazon.com/images/I/toy.jpg';
+  assert.ok(shared.includes('<img src="'+photo+'"'));
+  for(const meta of ['property="og:image"','name="twitter:image"'])
+    assert.ok(shared.includes(meta+' content="'+photo+'"'));
   for(const url of ['/gifts/'+other.slug,'/gifts/held-offline']){
     const body=await (await f.request(url)).text();
     assert.ok(body.includes('property="og:image" content="https://stupid.gifts'+f.output.metadata.brandOgPath+'"'));
