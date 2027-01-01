@@ -21,6 +21,7 @@ import {createRelatedReader} from './related-candidates.ts';
 import {SHOW_PRESETS,ACTIVE_SHOW_PRESET} from '../../static-site/lib/show-rehearsal.ts';
 import {SHOW_PRIORITY_COUNT} from '../../static-site/lib/show-lineup.ts';
 import {buildGiftPageSchema} from '../../lib/gift-page-schema.ts';
+import {productImageUrl} from '../../lib/image-utils.ts';
 import {shortProductName} from '../../static-site/lib/product-presentation.ts';
 import {PHOTO_SHARD_SIZE,PHOTO_PLACEHOLDER} from '../../static-site/lib/photo-shard.ts';
 import type {CatalogPhoto} from '../../static-site/lib/photo-shard.ts';
@@ -296,7 +297,7 @@ async function renderPage(value:ReturnType<typeof page>,options:RuntimeSiteOptio
   if(catalogDeadline(value.props.eligibleUntil)<=now())return json({error:'Catalog data expired'},503);
   // Messaging clients can cache the preview beyond a supplier photo's deadline.
   const photo=value.props.kind==='product'?persistentPublicProduct(value.props.products[0])?.imageUrl:null;
-  const preview=photo&&photo!==PHOTO_PLACEHOLDER?new URL(photo,ORIGIN).href:og&&ORIGIN+og;
+  const preview=photo&&photo!==PHOTO_PLACEHOLDER?new URL(productImageUrl(photo),ORIGIN).href:og&&ORIGIN+og;
   const document='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(value.title)+' — Stupid Gifts</title>'+
     '<meta name="description" content="'+escape(value.description)+'"><link rel="canonical" href="'+escape(canonical)+'"><meta name="robots" content="'+(indexable?'index, follow':'noindex, follow')+'">'+
     '<meta property="og:type" content="website"><meta property="og:title" content="'+escape(value.title)+'"><meta property="og:description" content="'+escape(value.description)+'"><meta property="og:url" content="'+escape(canonical)+'">'+

@@ -1,6 +1,7 @@
-/**
- * Clean and normalize image URLs from Amazon and other sources
- */
+/** Use the same product shot on the page and in a shared link. */
+export function productImageUrl(url: string): string {
+  return url.includes('media-amazon.com') ? cleanAmazonImageUrl(url) : url;
+}
 
 /**
  * Strip Amazon's image transformation parameters from the URL

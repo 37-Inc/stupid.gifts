@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { cleanAmazonImageUrl } from '@/lib/image-utils';
+import { productImageUrl } from '@/lib/image-utils';
 
 interface ProductImageProps {
   imageUrl: string;
@@ -13,10 +13,7 @@ interface ProductImageProps {
 }
 
 export function ProductImage(props: ProductImageProps) {
-  const { imageUrl } = props;
-  const normalizedImageUrl = imageUrl.includes('media-amazon.com')
-    ? cleanAmazonImageUrl(imageUrl)
-    : imageUrl;
+  const normalizedImageUrl = productImageUrl(props.imageUrl);
 
   return <ImageContent key={normalizedImageUrl} {...props} imageUrl={normalizedImageUrl} />;
 }
