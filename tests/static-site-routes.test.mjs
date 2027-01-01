@@ -110,34 +110,32 @@ test("guide membership needs every canonical title focus group, not generated ta
     select("office-prank-gifts"),
   );
 });
-test("desk, prank and kitchen guides lead with available picks and keep other matches", () => {
-  for (const [slug, title] of [
-    ["novelty-desk-toys", "Magnetic desk toy"],
-    ["prank-gifts-for-friends", "Prank greeting card"],
-    ["weird-kitchen-gadgets", "Shark oven mitt"],
+test("guides keep reviewed picks in order and only use keyword matches where intended", () => {
+  for (const [slug, title, keepMatches] of [
+    ["novelty-desk-toys", "Magnetic desk toy", true],
+    ["prank-gifts-for-friends", "Prank greeting card", true],
+    ["weird-kitchen-gadgets", "Shark oven mitt", true],
+    ["funny-gifts-for-coworkers", "Coworker Calendar", false],
+    ["funny-housewarming-gifts", "Housewarming Card", false],
+    ["gifts-for-people-who-have-everything", "For People Who Have Everything", false],
+    ["funny-bath-gifts", "Bath Soap", false],
   ]) {
     const guide = giftGuides.find(g => g.slug === slug);
     const [first, second] = guide.curatedProductIds ?? [];
-    assert.ok(first && second && guide.pickNotes[second], slug);
+    assert.ok(first && second && guide.pickNotes[first] && guide.pickNotes[second], slug);
+    if (slug === "funny-gifts-for-coworkers") assert.deepEqual([first, second], ["B0H2WPYYF4", "B0HTH2XRD5"]);
     const match = product("extra", title);
-    const ids = (...items) => selectGuideProducts(snapshot([match, ...items]), guide).map(p => p.id);
-    const next = product(second, "Second choice");
-    assert.deepEqual(ids(next, product(first, "First choice")), [first, second, match.id], slug);
-    assert.deepEqual(ids(next), [second, match.id], slug);
-    assert.deepEqual(ids(), [match.id], slug);
+    const tail = keepMatches ? [match.id] : [];
+    const select = (...items) => createGuideSelector(snapshot([match, ...items]), Date.parse(generatedAt))(guide);
+    const ids = (...items) => select(...items).picks().map(p => p.id);
+    const a = product(first, "First choice"), b = product(second, "Second choice");
+    assert.deepEqual(ids(b, a), [first, second, ...tail], slug);
+    assert.deepEqual(ids(b, { ...a, isActive: false }), [second, ...tail], slug);
+    assert.deepEqual(ids(), tail, slug);
+    assert.equal(select().available, keepMatches, slug);
   }
 });
 
-test("coworker guide keeps reviewed picks and skips unavailable ones without keyword filler", () => {
-  const guide = giftGuides.find((g) => g.slug === "funny-gifts-for-coworkers");
-  const holder = product("B0H2WPYYF4", "Dumpster Fire Sticky Note Holder");
-  const book = product("B0HTH2XRD5", "How to Look Busy While Doing Nothing");
-  const coworker = product("calendar", "Coworker Calendar");
-  const ids = (...items) => selectGuideProducts(snapshot([coworker, ...items]), guide).map(p => p.id);
-  assert.deepEqual(ids(book, holder), [holder.id, book.id]);
-  assert.deepEqual(ids({ ...book, isActive: false }, holder), [holder.id]);
-  assert.deepEqual(ids({ ...holder, isActive: false }), []);
-});
 test("the two exchanges keep their own paperbacks without filling both lists with the same keyword matches", () => {
   const pencil = product("B0HTCBDVYJ", "How to Grow Your Pencil");
   const dinner = product("B0HTH638Z6", "How to Survive a Family Dinner");
